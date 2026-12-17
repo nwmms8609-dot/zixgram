@@ -170,6 +170,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     val openExternalUrl: (String) -> Unit = { url ->
         runCatching {
             val trimmed = url.trim()
+            require(trimmed.isNotBlank()) { "empty url" }
             val normalized = if (
                 trimmed.startsWith("http://", ignoreCase = true) ||
                 trimmed.startsWith("https://", ignoreCase = true) ||
@@ -181,7 +182,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             appContext.startActivity(intent)
         }.onFailure {
-            viewModel.showDemoMessage("לא ניתן לפתוח את הקישור: $url")
+            viewModel.showDemoMessage("לא ניתן לפתוח את הקישור")
         }
     }
 
@@ -227,9 +228,9 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     }
 
     val featureStates = state.prefs.featureStates
-    val glassEnabled = featureStates.getOrElse(ZixFeaturesCatalog.IDX_GLASS_LOOK) { true }
-    val blurTransitions = featureStates.getOrElse(ZixFeaturesCatalog.IDX_BLUR_TRANSITIONS) { true }
-    val floatingNav = featureStates.getOrElse(ZixFeaturesCatalog.IDX_FLOATING_NAV) { true }
+    val glassEnabled = featureStates.getOrElse(ZixFeaturesCatalog.IDX_GLASS_LOOK) { false }
+    val blurTransitions = featureStates.getOrElse(ZixFeaturesCatalog.IDX_BLUR_TRANSITIONS) { false }
+    val floatingNav = featureStates.getOrElse(ZixFeaturesCatalog.IDX_FLOATING_NAV) { false }
     val snowEnabled = featureStates.getOrElse(ZixFeaturesCatalog.IDX_SNOW) { false }
     val customAccent = featureStates.getOrElse(ZixFeaturesCatalog.IDX_CUSTOM_ACCENT) { true }
     val largeText = featureStates.getOrElse(ZixFeaturesCatalog.IDX_LARGE_TEXT) { false }
