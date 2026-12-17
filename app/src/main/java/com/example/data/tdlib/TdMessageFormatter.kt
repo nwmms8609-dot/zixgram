@@ -221,7 +221,7 @@ object TdMessageFormatter {
             upper.contains("PASSWORD_HASH_INVALID") ->
                 "סיסמת האימות הדו-שלבי שגויה."
             upper.contains("API_ID_INVALID") || upper.contains("API_HASH_INVALID") ->
-                "מזהי ה-API של טלגרם (API_ID / API_HASH) אינם תקינים."
+                "חסרים או שגויים מזהי החיבור לטלגרם (API_ID / API_HASH). כדי להתחבר צריך להגדיר אותם בהגדרות הפרויקט (Secrets) עם ערכים תקינים מ-my.telegram.org, ואז לבנות ולהתקין את האפליקציה מחדש."
             upper.contains("EMAIL_INVALID") ->
                 "כתובת האימייל אינה תקינה."
             upper.contains("EMAIL_NOT_ALLOWED") ->
