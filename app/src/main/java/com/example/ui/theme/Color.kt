@@ -4,29 +4,29 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-val ZixAccentBlue = Color(0xFF3B8DE0)
-val ZixAccentBlueDeep = Color(0xFF2F7FD6)
-val ZixAccentBlueBright = Color(0xFF5BB0F0)
+val ZixAccentBlue = Color(0xFF2AABEE)
+val ZixAccentBlueDeep = Color(0xFF229ED9)
+val ZixAccentBlueBright = Color(0xFF2AABEE)
 
-val ZixBgLight = Color(0xFFE8ECF1)
+val ZixBgLight = Color(0xFFFFFFFF)
 val ZixCardLight = Color(0xFFFFFFFF)
-val ZixInkLight = Color(0xFF141A22)
-val ZixMutLight = Color(0xFF6A7584)
-val ZixGlassLight = Color(0x85FFFFFF)
-val ZixGlassBorderLight = Color(0xCCFFFFFF)
-val ZixShadowLight = Color(0x29142846)
-val ZixSnowLight = Color(0x593B8DE0)
-val ZixLineLight = Color(0x12142846)
+val ZixInkLight = Color(0xFF000000)
+val ZixMutLight = Color(0xFF707579)
+val ZixGlassLight = Color(0xFFFFFFFF)
+val ZixGlassBorderLight = Color(0xFFE6E8EB)
+val ZixShadowLight = Color(0x14000000)
+val ZixSnowLight = Color(0x142AABEE)
+val ZixLineLight = Color(0xFFE6E8EB)
 
-val ZixBgDark = Color(0xFF0C1118)
-val ZixCardDark = Color(0xFF161D28)
-val ZixInkDark = Color(0xFFEEF2F7)
-val ZixMutDark = Color(0xFF8B97A8)
-val ZixGlassDark = Color(0x80222E40)
-val ZixGlassBorderDark = Color(0x29FFFFFF)
+val ZixBgDark = Color(0xFF0E1621)
+val ZixCardDark = Color(0xFF17212B)
+val ZixInkDark = Color(0xFFF5F5F5)
+val ZixMutDark = Color(0xFF7F91A4)
+val ZixGlassDark = Color(0xFF17212B)
+val ZixGlassBorderDark = Color(0xFF242F3D)
 val ZixShadowDark = Color(0x8C000000)
-val ZixSnowDark = Color(0x73FFFFFF)
-val ZixLineDark = Color(0x12FFFFFF)
+val ZixSnowDark = Color(0x1AFFFFFF)
+val ZixLineDark = Color(0xFF242F3D)
 
 val ZixDangerRed = Color(0xFFDC4D5C)
 val ZixSuccessGreen = Color(0xFF3DAE5A)
@@ -61,8 +61,8 @@ data class ZixColors(
     val isDark: Boolean
 )
 
-val ZixDarkGlassBubble = Color(0xE01A2538)
-val ZixDarkGlassBubbleBorder = Color(0x28FFFFFF)
+val ZixDarkGlassBubble = Color(0xFF182533)
+val ZixDarkGlassBubbleBorder = Color(0xFF242F3D)
 
 @Immutable
 data class ChatThemePreset(
@@ -75,11 +75,11 @@ data class ChatThemePreset(
 
 val ZixChatThemePresets = listOf(
     ChatThemePreset(0, "כחול Zix", ZixAccentBlue, ZixAccentBlueDeep, ZixAccentBlueBright),
-    ChatThemePreset(1, "אמרלד", Color(0xFF1E9B7D), Color(0xFF148F77), Color(0xFF38C9A7)),
-    ChatThemePreset(2, "סגול ניאון", Color(0xFF7B5BF2), Color(0xFF6D4AFF), Color(0xFF9E82FF)),
-    ChatThemePreset(3, "ורד שקיעה", Color(0xFFE05776), Color(0xFFD84B6E), Color(0xFFF5836B)),
-    ChatThemePreset(4, "ענבר", Color(0xFFD97D28), Color(0xFFC96A1B), Color(0xFFF2A44D)),
-    ChatThemePreset(5, "טורקיז", Color(0xFF1D95B0), Color(0xFF0C7C98), Color(0xFF4CC2DB))
+    ChatThemePreset(1, "אמרלד", Color(0xFF0E9F6E), Color(0xFF0E9F6E), Color(0xFF0E9F6E)),
+    ChatThemePreset(2, "סגול", Color(0xFF8774E1), Color(0xFF8774E1), Color(0xFF8774E1)),
+    ChatThemePreset(3, "ורד", Color(0xFFD9577B), Color(0xFFD9577B), Color(0xFFD9577B)),
+    ChatThemePreset(4, "ענבר", Color(0xFFE08A2E), Color(0xFFE08A2E), Color(0xFFE08A2E)),
+    ChatThemePreset(5, "טורקיז", Color(0xFF1C9DB4), Color(0xFF1C9DB4), Color(0xFF1C9DB4))
 )
 
 fun chatThemePresetFor(id: Int?): ChatThemePreset =
@@ -94,12 +94,12 @@ data class ChatWallpaperPreset(
 )
 
 val ZixChatWallpaperPresets = listOf(
-    ChatWallpaperPreset(0, "ברירת מחדל", listOf(ZixBgDark, Color(0xFF101826)), listOf(ZixBgLight, Color(0xFFDFE6F0))),
-    ChatWallpaperPreset(1, "לילה עמוק", listOf(Color(0xFF0A1424), Color(0xFF152942)), listOf(Color(0xFF152942), Color(0xFF233F63))),
-    ChatWallpaperPreset(2, "אמרלד", listOf(Color(0xFF0B2220), Color(0xFF123B35)), listOf(Color(0xFF143C36), Color(0xFF1E564E))),
-    ChatWallpaperPreset(3, "שקיעה חמה", listOf(Color(0xFF2B1626), Color(0xFF422229)), listOf(Color(0xFF4B243A), Color(0xFF6A313D))),
-    ChatWallpaperPreset(4, "אבן בהיר", listOf(Color(0xFF2A323E), Color(0xFF3A4454)), listOf(Color(0xFFE9EFF6), Color(0xFFDCE6F2))),
-    ChatWallpaperPreset(5, "אורורה", listOf(Color(0xFF14112B), Color(0xFF232B52)), listOf(Color(0xFF232B52), Color(0xFF39467A)))
+    ChatWallpaperPreset(0, "ברירת מחדל", listOf(Color(0xFF0E1621), Color(0xFF0E1621)), listOf(Color(0xFFDCE6F0), Color(0xFFDCE6F0))),
+    ChatWallpaperPreset(1, "לילה עמוק", listOf(Color(0xFF0B141D), Color(0xFF0B141D)), listOf(Color(0xFF1B2A3A), Color(0xFF1B2A3A))),
+    ChatWallpaperPreset(2, "אמרלד", listOf(Color(0xFF0E1F1C), Color(0xFF0E1F1C)), listOf(Color(0xFFDCEDE6), Color(0xFFDCEDE6))),
+    ChatWallpaperPreset(3, "חם", listOf(Color(0xFF21161B), Color(0xFF21161B)), listOf(Color(0xFFF0E2DC), Color(0xFFF0E2DC))),
+    ChatWallpaperPreset(4, "אבן בהיר", listOf(Color(0xFF242F3D), Color(0xFF242F3D)), listOf(Color(0xFFE9EFF6), Color(0xFFE9EFF6))),
+    ChatWallpaperPreset(5, "סגול כהה", listOf(Color(0xFF17141F), Color(0xFF17141F)), listOf(Color(0xFFE6E1F2), Color(0xFFE6E1F2)))
 )
 
 fun lightZixColors(accent: Color = ZixAccentBlue): ZixColors = ZixColors(
