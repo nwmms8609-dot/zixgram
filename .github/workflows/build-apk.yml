@@ -46,6 +46,14 @@ jobs:
       # (required by AI Studio). That file is gitignored and not in the repo,
       # so generate a standard Android debug keystore here instead of
       # changing the project's signing config.
+      - name: Restore stable debug keystore
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            echo "$DEBUG_KEYSTORE_B64" | base64 -d > debug.keystore
+          fi
+
       - name: Generate debug keystore
         run: |
           if [ ! -f debug.keystore ]; then
