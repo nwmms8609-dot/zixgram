@@ -71,7 +71,7 @@ fun ZixBackgroundLayer(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.linearGradient(presetColors))
+                        .background(presetColors.firstOrNull() ?: c.bg)
                 )
             }
             ZixBackgroundType.IMAGE -> {
@@ -98,7 +98,7 @@ fun ZixBackgroundLayer(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Brush.linearGradient(presetColors))
+                            .background(presetColors.firstOrNull() ?: c.bg)
                     )
                 }
             }
@@ -171,7 +171,7 @@ fun ZixBackgroundLayer(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Brush.linearGradient(presetColors))
+                            .background(presetColors.firstOrNull() ?: c.bg)
                     )
                 }
             }
@@ -247,7 +247,7 @@ private fun LiveAnimatedWallpaperCanvas(
         val cy1 = size.height * (0.28f + 0.10f * sin(phase))
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(palette[2].copy(alpha = 0.42f), Color.Transparent),
+                colors = listOf(palette[2].copy(alpha = 0.12f), Color.Transparent),
                 center = Offset(cx1, cy1),
                 radius = size.minDimension * 0.65f
             ),
@@ -258,7 +258,7 @@ private fun LiveAnimatedWallpaperCanvas(
         val cy2 = size.height * (0.72f + 0.12f * cos(phase))
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(palette[2].copy(alpha = 0.34f), Color.Transparent),
+                colors = listOf(palette[2].copy(alpha = 0.10f), Color.Transparent),
                 center = Offset(cx2, cy2),
                 radius = size.minDimension * 0.6f
             ),
@@ -266,7 +266,7 @@ private fun LiveAnimatedWallpaperCanvas(
             center = Offset(cx2, cy2)
         )
         drawCircle(
-            color = palette[2].copy(alpha = 0.14f),
+            color = palette[2].copy(alpha = 0.05f),
             radius = size.minDimension * 0.44f,
             center = Offset(size.width * 0.5f, size.height * 0.5f),
             style = Stroke(width = 2f)
