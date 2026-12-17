@@ -86,7 +86,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -235,25 +234,10 @@ fun MessageBubbleRow(
     }
 
     val isSticker = message.media?.kind == MediaKind.STICKER
-    val gradientShift by if (animatedBubbleThemes && message.isOutgoing && !isSticker) {
-        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "bubbleGrad")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = tween(durationMillis = 3600),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-            ),
-            label = "bubbleGradShift"
-        )
-    } else {
-        remember { mutableStateOf(0f) }
-    }
-    val outgoingBrush = remember(themePreset, gradientShift) {
-        val c1 = androidx.compose.ui.graphics.lerp(themePreset.gradientStart, themePreset.gradientEnd, gradientShift * 0.35f)
-        val c2 = androidx.compose.ui.graphics.lerp(themePreset.gradientEnd, themePreset.gradientStart, gradientShift * 0.35f)
-        Brush.linearGradient(listOf(c1, c2))
-    }
+    // Flat outgoing bubble colour, like Telegram. The previous animated
+    // gradient ran an infinite transition for every outgoing bubble,
+    // which cost battery and made the chat look artificial.
+    val outgoingColor = themePreset.accent
 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (showQuickReactionsBar && canReact) {
@@ -392,7 +376,7 @@ fun MessageBubbleRow(
 
                 val incomingShadowMod = if (!message.isOutgoing && !isSticker && !c.isDark) {
                     Modifier.shadow(
-                        elevation = 3.dp,
+                        elevation = 1.dp,
                         shape = bubbleShape,
                         ambientColor = Color.Black.copy(alpha = 0.14f),
                         spotColor = Color.Black.copy(alpha = 0.14f)
@@ -401,7 +385,7 @@ fun MessageBubbleRow(
 
                 val bubbleBgMod = when {
                     isSticker -> Modifier.background(Color.Transparent)
-                    message.isOutgoing -> Modifier.background(outgoingBrush)
+                    message.isOutgoing -> Modifier.background(outgoingColor)
                     c.isDark -> Modifier.background(ZixDarkGlassBubble)
                     else -> Modifier.background(Color.White)
                 }
