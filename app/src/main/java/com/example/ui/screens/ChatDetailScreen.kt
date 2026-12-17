@@ -126,7 +126,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -862,9 +861,9 @@ fun ChatDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(c.card)
-                        .border(1.dp, c.ac.copy(alpha = 0.5f), RoundedCornerShape(26.dp))
+                        .border(1.dp, c.ac.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -926,9 +925,9 @@ fun ChatDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(if (glassEnabled) c.gl else c.card.copy(alpha = 0.96f))
-                        .border(0.9.dp, if (glassEnabled) c.gb else c.line, RoundedCornerShape(26.dp))
+                        .border(0.9.dp, if (glassEnabled) c.gb else c.line, RoundedCornerShape(16.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1372,9 +1371,9 @@ fun ChatDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(c.card)
-                            .border(1.dp, ZixDangerRed.copy(alpha = 0.45f), RoundedCornerShape(26.dp))
+                            .border(1.dp, ZixDangerRed.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                             .padding(horizontal = 16.dp, vertical = 14.dp)
                             .testTag("chat_banned_banner"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1406,7 +1405,7 @@ fun ChatDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(c.ac)
                             .clickable(onClick = onJoinChat)
                             .padding(horizontal = 18.dp, vertical = 14.dp)
@@ -1426,9 +1425,9 @@ fun ChatDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(c.card)
-                            .border(1.dp, c.line, RoundedCornerShape(26.dp))
+                            .border(1.dp, c.line, RoundedCornerShape(16.dp))
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1492,9 +1491,9 @@ fun ChatDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(c.card)
-                            .border(1.dp, c.line, RoundedCornerShape(26.dp))
+                            .border(1.dp, c.line, RoundedCornerShape(16.dp))
                             .padding(horizontal = 16.dp, vertical = 14.dp)
                             .testTag("chat_restricted_banner"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1564,9 +1563,9 @@ fun ChatDetailScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(26.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(c.card)
-                                .border(1.dp, ZixDangerRed.copy(alpha = 0.55f), RoundedCornerShape(26.dp))
+                                .border(1.dp, ZixDangerRed.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -1749,9 +1748,9 @@ fun ChatDetailScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(28.dp))
+                                .clip(RoundedCornerShape(18.dp))
                                 .background(c.card)
-                                .border(1.dp, c.ac.copy(alpha = 0.45f), RoundedCornerShape(28.dp))
+                                .border(1.dp, c.ac.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1867,9 +1866,9 @@ fun ChatDetailScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(28.dp))
+                                .clip(RoundedCornerShape(18.dp))
                                 .background(if (glassEnabled) c.gl else c.card)
-                                .border(0.9.dp, if (glassEnabled) c.gb else c.line, RoundedCornerShape(28.dp))
+                                .border(0.9.dp, if (glassEnabled) c.gb else c.line, RoundedCornerShape(18.dp))
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -2466,7 +2465,7 @@ fun ChatDetailScreen(
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(preset.gradientStart, preset.gradientEnd)))
+                                    .background(preset.accent)
                             )
                             Text(
                                 text = preset.label,
@@ -2522,7 +2521,7 @@ fun ChatDetailScreen(
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Brush.verticalGradient(cols))
+                                    .background(cols.firstOrNull() ?: c.card)
                             )
                             Text(
                                 text = preset.label,
