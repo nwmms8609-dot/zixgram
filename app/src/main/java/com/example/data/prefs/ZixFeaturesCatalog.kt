@@ -78,7 +78,11 @@ object ZixFeaturesCatalog {
         ZixFeatureItem(
             index = index,
             title = title,
-            defaultEnabled = index < 44 && index != IDX_SNOW
+            // Glass look, blur transitions, floating nav and snow are
+            // opt-in: the default look is flat and Telegram-like.
+            defaultEnabled = index < 44 && index !in setOf(
+                IDX_GLASS_LOOK, IDX_BLUR_TRANSITIONS, IDX_FLOATING_NAV, IDX_SNOW
+            )
         )
     }
 }
