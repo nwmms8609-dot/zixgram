@@ -315,7 +315,7 @@ class TdLibRepository private constructor(
             val (heb, raw) = TdMessageFormatter.formatAuthError(400, "API_ID_INVALID")
             appendAuthLog("initClient FAILED: $raw")
             _authState.value = AuthUiState.NativeError(
-                message = "מזהי ה-API של TDLib אינם מוגדרים עבור buildType=${BuildConfig.BUILD_TYPE}. $heb",
+                message = heb,
                 rawError = raw
             )
             return
