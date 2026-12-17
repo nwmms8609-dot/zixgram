@@ -113,8 +113,9 @@ internal object TdChatMapper {
         // Link preview
         var linkPreview: LinkPreviewUi? = null
         val content = msg.content
-        if (content is TdApi.MessageText && content.linkPreview != null) {
-            val lp = content.linkPreview!!
+        val linkPreviewContent = (content as? TdApi.MessageText)?.linkPreview
+        if (linkPreviewContent != null) {
+            val lp = linkPreviewContent
             val lpPhotoFile = when (val lt = lp.type) {
                 is TdApi.LinkPreviewTypePhoto -> lt.photo?.sizes?.lastOrNull()?.photo
                 is TdApi.LinkPreviewTypeArticle -> lt.photo?.sizes?.lastOrNull()?.photo
