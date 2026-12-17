@@ -155,7 +155,7 @@ fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
-    var encodedMessages by rememberSaveable(saver = ZixMessagesSaver) {
+    var encodedMessages by rememberSaveable(stateSaver = ZixMessagesSaver) {
         mutableStateOf(listOf(zixEncodeMessage(false, zixNowTime(), zixGreetingText())))
     }
     var draft by rememberSaveable { mutableStateOf("") }
