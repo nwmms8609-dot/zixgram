@@ -57,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -76,7 +75,6 @@ import coil.compose.AsyncImage
 import com.example.ZixImageRequests
 import com.example.ui.ZixTab
 import com.example.ui.theme.LocalZixColors
-import com.example.ui.theme.ZixAccentBlueBright
 import com.example.ui.theme.ZixAccentBlueDeep
 import com.example.ui.theme.ZixAvatarPalette
 import com.google.zxing.BarcodeFormat
@@ -89,30 +87,26 @@ import kotlin.random.Random
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(26.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     glassEnabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val c = LocalZixColors.current
-    val bgColor = if (glassEnabled) c.gl else c.card
-    val thinLightBorder = if (c.isDark) Color(0x3DFFFFFF) else Color(0xE6FFFFFF)
-    val specularHighlight = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (c.isDark) 0.16f else 0.50f),
-            Color.Transparent
-        )
-    )
+    // Flat, solid surface (Telegram-like). glassEnabled is kept for API
+    // compatibility with existing callers/settings, but no longer adds
+    // translucency or a specular highlight.
+    val bgColor = c.card
+    val thinLightBorder = c.line
     Box(
         modifier = modifier
             .shadow(
-                elevation = if (glassEnabled) 14.dp else 4.dp,
+                elevation = 1.dp,
                 shape = shape,
                 ambientColor = c.sh,
                 spotColor = c.sh
             )
             .clip(shape)
             .background(bgColor)
-            .background(specularHighlight)
             .border(1.dp, thinLightBorder, shape),
         content = content
     )
@@ -168,11 +162,7 @@ fun ZixAvatar(
             .clip(CircleShape)
             .then(
                 if (isHeroGradient) {
-                    Modifier.background(
-                        Brush.sweepGradient(
-                            listOf(ZixAccentBlueDeep, ZixAccentBlueBright, ZixAccentBlueDeep)
-                        )
-                    )
+                    Modifier.background(ZixAccentBlueDeep)
                 } else {
                     Modifier.background(bgColor)
                 }
@@ -188,7 +178,9 @@ fun ZixAvatar(
             )
         } else {
             Text(
-                text = initials,
+                text = initials.ifBlank {
+                    title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "ז"
+                },
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = fontSizeSp.sp
@@ -267,9 +259,10 @@ fun ZixLiquidBottomBar(
     val c = LocalZixColors.current
     val activeIndex = zixNavTabs.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
 
-    // Always float cleanly as a rounded pill with 14.dp horizontal margin and breathing room above system nav bar
-    val horizontalMargin = 14.dp
-    val bottomLift = if (floatingEnabled) 14.dp else 10.dp
+    // Default look is a flat full-width bar like Telegram; the floating
+    // pill is only used when the user explicitly enables it in settings.
+    val horizontalMargin = if (floatingEnabled) 14.dp else 0.dp
+    val bottomLift = if (floatingEnabled) 14.dp else 0.dp
 
     Box(
         modifier = modifier
@@ -283,8 +276,8 @@ fun ZixLiquidBottomBar(
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .height(66.dp),
-            shape = RoundedCornerShape(33.dp),
+                .height(62.dp),
+            shape = if (floatingEnabled) RoundedCornerShape(24.dp) else RoundedCornerShape(0.dp),
             glassEnabled = glassEnabled
         ) {
             BoxWithConstraints(
@@ -308,7 +301,7 @@ fun ZixLiquidBottomBar(
                         .offset(x = pillOffset)
                         .width(tabWidth)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(27.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(c.acs)
                 )
 
@@ -327,7 +320,7 @@ fun ZixLiquidBottomBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(27.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .testTag(spec.testTag)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -465,7 +458,7 @@ fun QrCodeCard(
             )
         } else {
             Text(
-                text = "טוען קוד...",
+                text = if (content.isBlank()) "אין קוד להצגה" else "לא ניתן ליצור קוד QR",
                 color = Color(0xFF141A22),
                 style = MaterialTheme.typography.bodyMedium
             )
