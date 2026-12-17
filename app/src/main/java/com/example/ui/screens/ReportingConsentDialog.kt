@@ -91,7 +91,7 @@ fun ReportingConsentDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "כדי לעזור לצוות Zix לשפר את האפליקציה ולשלוח עדכונים חשובים, Zixgram מדווחת ל-Zix אך ורק את הפרטים הבאים:",
+                    text = "כדי לעזור לצוות Zix לשפר את האפליקציה ולשלוח עדכונים חשובים, 2ixgram מדווחת ל-Zix אך ורק את הפרטים הבאים:",
                     color = c.ink,
                     fontSize = 13.5.sp,
                     lineHeight = 19.sp

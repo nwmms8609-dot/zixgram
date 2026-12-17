@@ -6,6 +6,7 @@ import android.media.MediaRecorder
 import android.media.PlaybackParams
 import android.os.Build
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -104,6 +105,12 @@ class AudioPlaybackManager {
             mp.seekTo(positionMs.coerceIn(0, mp.duration.coerceAtLeast(1)))
             _state.value = _state.value.copy(positionMs = mp.currentPosition)
         }
+    }
+
+    /** Cancel the internal scope; call when the owner ViewModel clears. */
+    fun release() {
+        stop()
+        scope.cancel()
     }
 
     fun stop() {

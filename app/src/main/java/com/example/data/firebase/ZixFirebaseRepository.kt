@@ -49,7 +49,7 @@ class ZixFirebaseRepository(context: Context) {
     }
 
     private val auth: FirebaseAuth? by lazy {
-        if (firebaseApp == null) null else runCatching { FirebaseAuth.getInstance(firebaseApp!!) }.getOrNull()
+        firebaseApp?.let { app -> runCatching { FirebaseAuth.getInstance(app) }.getOrNull() }
     }
 
     private val databaseId: String by lazy {

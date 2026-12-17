@@ -152,7 +152,7 @@ fun AppLockOverlay(
             Box(contentAlignment = Alignment.BottomEnd) {
                 Image(
                     painter = painterResource(id = R.drawable.zixgram_logo_mark),
-                    contentDescription = "Zixgram",
+                    contentDescription = "2ixgram",
                     modifier = Modifier
                         .size(62.dp)
                         .clip(RoundedCornerShape(16.dp))
@@ -174,7 +174,7 @@ fun AppLockOverlay(
             }
 
             Text(
-                text = "Zixgram נעול",
+                text = "2ixgram נעול",
                 color = c.ink,
                 fontSize = 21.sp,
                 fontWeight = FontWeight.Bold

@@ -320,7 +320,7 @@ fun ChatInfoScreen(
                         }
                         Text(subtitle, color = c.mut, fontSize = 13.5.sp)
                         if (info.username.isNotBlank()) {
-                            Text("@${info.username}", color = c.ac, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("\u2066@${info.username}", color = c.ac, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                         if (info.privatePhone.isNotBlank()) {
                             Text(info.privatePhone, color = c.mut, fontSize = 12.5.sp)
@@ -661,8 +661,8 @@ fun ChatInfoScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(c.card)
-                        .border(1.dp, c.line, RoundedCornerShape(18.dp))
+                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+                        .border(1.dp, c.gb, RoundedCornerShape(18.dp))
                         .clickable { selectedMember = member }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -679,7 +679,7 @@ fun ChatInfoScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(member.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val sub = buildList {
-                            if (member.username.isNotBlank()) add("@${member.username}")
+                            if (member.username.isNotBlank()) add("\u2066@${member.username}\u2069")
                             if (member.tag.isNotBlank()) add(member.tag)
                         }.joinToString(" • ")
                         if (sub.isNotBlank()) {

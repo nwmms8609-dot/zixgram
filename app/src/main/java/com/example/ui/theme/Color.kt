@@ -12,21 +12,21 @@ val ZixBgLight = Color(0xFFFFFFFF)
 val ZixCardLight = Color(0xFFFFFFFF)
 val ZixInkLight = Color(0xFF000000)
 val ZixMutLight = Color(0xFF707579)
-val ZixGlassLight = Color(0xFFFFFFFF)
-val ZixGlassBorderLight = Color(0xFFE6E8EB)
+val ZixGlassLight = Color(0xB3FFFFFF)
+val ZixGlassBorderLight = Color(0xCCFFFFFF)
 val ZixShadowLight = Color(0x14000000)
 val ZixSnowLight = Color(0x142AABEE)
 val ZixLineLight = Color(0xFFE6E8EB)
 
-val ZixBgDark = Color(0xFF0E1621)
-val ZixCardDark = Color(0xFF17212B)
+val ZixBgDark = Color(0xFF0A121C)
+val ZixCardDark = Color(0xFF16212D)
 val ZixInkDark = Color(0xFFF5F5F5)
 val ZixMutDark = Color(0xFF7F91A4)
-val ZixGlassDark = Color(0xFF17212B)
-val ZixGlassBorderDark = Color(0xFF242F3D)
+val ZixGlassDark = Color(0xB31C2A3A)
+val ZixGlassBorderDark = Color(0x38FFFFFF)
 val ZixShadowDark = Color(0x8C000000)
 val ZixSnowDark = Color(0x1AFFFFFF)
-val ZixLineDark = Color(0xFF242F3D)
+val ZixLineDark = Color(0x1AFFFFFF)
 
 val ZixDangerRed = Color(0xFFDC4D5C)
 val ZixSuccessGreen = Color(0xFF3DAE5A)
@@ -62,7 +62,7 @@ data class ZixColors(
 )
 
 val ZixDarkGlassBubble = Color(0xFF182533)
-val ZixDarkGlassBubbleBorder = Color(0xFF242F3D)
+val ZixDarkGlassBubbleBorder = Color(0x2EFFFFFF)
 
 @Immutable
 data class ChatThemePreset(
@@ -94,7 +94,7 @@ data class ChatWallpaperPreset(
 )
 
 val ZixChatWallpaperPresets = listOf(
-    ChatWallpaperPreset(0, "ברירת מחדל", listOf(Color(0xFF0E1621), Color(0xFF0E1621)), listOf(Color(0xFFDCE6F0), Color(0xFFDCE6F0))),
+    ChatWallpaperPreset(0, "ברירת מחדל", listOf(Color(0xFF0D1826), Color(0xFF08101A)), listOf(Color(0xFFDCE6F0), Color(0xFFDCE6F0))),
     ChatWallpaperPreset(1, "לילה עמוק", listOf(Color(0xFF0B141D), Color(0xFF0B141D)), listOf(Color(0xFF1B2A3A), Color(0xFF1B2A3A))),
     ChatWallpaperPreset(2, "אמרלד", listOf(Color(0xFF0E1F1C), Color(0xFF0E1F1C)), listOf(Color(0xFFDCEDE6), Color(0xFFDCEDE6))),
     ChatWallpaperPreset(3, "חם", listOf(Color(0xFF21161B), Color(0xFF21161B)), listOf(Color(0xFFF0E2DC), Color(0xFFF0E2DC))),
@@ -108,7 +108,7 @@ fun lightZixColors(accent: Color = ZixAccentBlue): ZixColors = ZixColors(
     ink = ZixInkLight,
     mut = ZixMutLight,
     ac = accent,
-    acs = accent.copy(alpha = 0.15f),
+    acs = accent.copy(alpha = 0.18f),
     gl = ZixGlassLight,
     gb = ZixGlassBorderLight,
     sh = ZixShadowLight,
@@ -123,7 +123,7 @@ fun darkZixColors(accent: Color = ZixAccentBlue): ZixColors = ZixColors(
     ink = ZixInkDark,
     mut = ZixMutDark,
     ac = accent,
-    acs = accent.copy(alpha = 0.15f),
+    acs = accent.copy(alpha = 0.24f),
     gl = ZixGlassDark,
     gb = ZixGlassBorderDark,
     sh = ZixShadowDark,

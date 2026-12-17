@@ -41,7 +41,7 @@ enum class ZixSendButtonStyle(val label: String) {
 @Immutable
 data class ZixPrefsState(
     val featureStates: List<Boolean> = ZixFeaturesCatalog.all.map { it.defaultEnabled },
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val walletRegistered: Boolean = false,
     val chatWallpaperId: Int = 0,
     val chatFontSizeScale: Float = 1.0f,
@@ -153,7 +153,7 @@ class ZixPreferencesRepository(private val context: Context) {
             prefs[Keys.featureKey(item.index)] ?: item.defaultEnabled
         }
         val themeStr = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
-        val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.SYSTEM)
+        val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.DARK)
         ZixPrefsState(
             featureStates = features,
             themeMode = themeMode,

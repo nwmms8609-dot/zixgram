@@ -17,7 +17,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -50,13 +52,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -64,6 +71,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -84,32 +92,75 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
 
+/**
+ * Liquid-glass surface: translucent gradient fill, a bright hairline border
+ * (brighter at the top, like light catching glass) and a soft shadow.
+ * Used for every card, bar and round button so the whole app shares the
+ * same glass look from the reference screenshots.
+ */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(16.dp),
+    shape: Shape = RoundedCornerShape(20.dp),
     glassEnabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val c = LocalZixColors.current
-    // Flat, solid surface (Telegram-like). glassEnabled is kept for API
-    // compatibility with existing callers/settings, but no longer adds
-    // translucency or a specular highlight.
-    val bgColor = c.card
-    val thinLightBorder = c.line
+    val fillBrush = remember(c.gl, c.card, c.isDark, glassEnabled) {
+        if (glassEnabled) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    c.gl.copy(alpha = if (c.isDark) 0.82f else 0.72f),
+                    c.card.copy(alpha = if (c.isDark) 0.78f else 0.82f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(colors = listOf(c.card, c.card))
+        }
+    }
+    val borderBrush = remember(c.gb, c.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (c.isDark) 0.28f else 0.85f),
+                c.gb.copy(alpha = if (c.isDark) 0.12f else 0.55f)
+            )
+        )
+    }
     Box(
         modifier = modifier
             .shadow(
-                elevation = 1.dp,
+                elevation = 10.dp,
                 shape = shape,
                 ambientColor = c.sh,
                 spotColor = c.sh
             )
             .clip(shape)
-            .background(bgColor)
-            .border(1.dp, thinLightBorder, shape),
+            .background(fillBrush)
+            .border(1.dp, borderBrush, shape),
         content = content
     )
+}
+
+/**
+ * Spring press feedback shared by buttons across the app: scales down
+ * slightly while pressed and springs back on release. Cheap (one float
+ * animation, no recomposition of siblings) so lists stay smooth.
+ */
+@Composable
+fun Modifier.zixPressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.92f
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "zixPressScale"
+    )
+    return this.scale(scale)
 }
 
 @Composable
@@ -121,11 +172,17 @@ fun GlassCircleButton(
     glassEnabled: Boolean = true,
     tint: Color = LocalZixColors.current.ink
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     LiquidGlassSurface(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .size(44.dp)
-            .clickable(onClick = onClick),
+            .zixPressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         shape = CircleShape,
         glassEnabled = glassEnabled
     ) {
@@ -214,10 +271,13 @@ fun ZixSwitch(
             .height(30.dp)
             .clip(RoundedCornerShape(15.dp))
             .background(trackColor)
-            .clickable(
+            .toggleable(
+                value = checked,
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onCheckedChange(!checked) }
+                indication = null,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
             .padding(3.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -259,10 +319,11 @@ fun ZixLiquidBottomBar(
     val c = LocalZixColors.current
     val activeIndex = zixNavTabs.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
 
-    // Default look is a flat full-width bar like Telegram; the floating
-    // pill is only used when the user explicitly enables it in settings.
-    val horizontalMargin = if (floatingEnabled) 14.dp else 0.dp
-    val bottomLift = if (floatingEnabled) 14.dp else 0.dp
+    // Floating liquid-glass pill, exactly like the reference design.
+    // floatingEnabled is kept for settings compatibility; the pill is
+    // always floating now, it just sits a little lower when disabled.
+    val horizontalMargin = 14.dp
+    val bottomLift = if (floatingEnabled) 12.dp else 8.dp
 
     Box(
         modifier = modifier
@@ -276,8 +337,8 @@ fun ZixLiquidBottomBar(
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .height(62.dp),
-            shape = if (floatingEnabled) RoundedCornerShape(24.dp) else RoundedCornerShape(0.dp),
+                .height(66.dp),
+            shape = RoundedCornerShape(28.dp),
             glassEnabled = glassEnabled
         ) {
             BoxWithConstraints(
@@ -301,8 +362,20 @@ fun ZixLiquidBottomBar(
                         .offset(x = pillOffset)
                         .width(tabWidth)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(c.acs)
+                        .clip(RoundedCornerShape(21.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    c.ac.copy(alpha = 0.34f),
+                                    c.ac.copy(alpha = 0.18f)
+                                )
+                            )
+                        )
+                        .border(
+                            1.dp,
+                            Color.White.copy(alpha = if (c.isDark) 0.22f else 0.5f),
+                            RoundedCornerShape(21.dp)
+                        )
                 )
 
                 Row(
@@ -310,6 +383,7 @@ fun ZixLiquidBottomBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     zixNavTabs.forEach { spec ->
+                        val tabInteraction = remember(spec.tab) { MutableInteractionSource() }
                         val isSelected = spec.tab == activeTab
                         val itemColor by animateColorAsState(
                             targetValue = if (isSelected) c.ac else c.ink,
@@ -320,10 +394,11 @@ fun ZixLiquidBottomBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(21.dp))
                                 .testTag(spec.testTag)
+                                .zixPressScale(tabInteraction, pressedScale = 0.9f)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = tabInteraction,
                                     indication = null
                                 ) { onSelectTab(spec.tab) },
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -343,9 +418,20 @@ fun ZixLiquidBottomBar(
                                 )
                                 if (spec.tab == ZixTab.CHATS && unreadCount > 0) {
                                     val badgeText = if (unreadCount > 99) "\u200E99+" else "\u200E$unreadCount"
+                                    var badgePopped by remember(unreadCount) { mutableStateOf(false) }
+                                    LaunchedEffect(unreadCount) { badgePopped = true }
+                                    val badgeScale by androidx.compose.animation.core.animateFloatAsState(
+                                        targetValue = if (badgePopped) 1f else 0.5f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        ),
+                                        label = "navBadgePop"
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
+                                            .scale(badgeScale)
                                             .offset(x = (-1).dp, y = (-2).dp)
                                             .clip(RoundedCornerShape(9.dp))
                                             .background(c.ac)

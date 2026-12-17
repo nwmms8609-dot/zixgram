@@ -78,7 +78,7 @@ fun MemberActionDialog(
                 val sub = buildList {
                     add(member.role.label)
                     if (member.tag.isNotBlank()) add(member.tag)
-                    if (member.username.isNotBlank()) add("@${member.username}")
+                    if (member.username.isNotBlank()) add("\u2066@${member.username}\u2069")
                 }.joinToString(" • ")
                 Text(sub, color = c.mut, fontSize = 12.5.sp)
             }
@@ -410,7 +410,7 @@ fun AddGroupMemberDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(contact.fullName, color = c.ink, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                                 if (contact.username.isNotBlank()) {
-                                    Text("@${contact.username}", color = c.mut, fontSize = 12.sp)
+                                    Text("\u2066@${contact.username}", color = c.mut, fontSize = 12.sp)
                                 }
                             }
                         }

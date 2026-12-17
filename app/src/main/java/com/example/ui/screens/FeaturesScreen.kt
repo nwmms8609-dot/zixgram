@@ -102,7 +102,7 @@ fun FeaturesScreen(
                     .padding(bottom = 12.dp)
                     .height(46.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(c.card)
+                    .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -151,7 +151,7 @@ fun FeaturesScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(26.dp))
-                        .background(c.card)
+                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
                         .padding(20.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -178,7 +178,7 @@ fun FeaturesScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(shape)
-                        .background(c.card)
+                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
                         .clickable { onToggleFeature(feature.index, !isOn) }
                         .testTag("feature_row_${feature.index}")
                 ) {

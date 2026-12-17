@@ -1,10 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -86,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -234,10 +231,24 @@ fun MessageBubbleRow(
     }
 
     val isSticker = message.media?.kind == MediaKind.STICKER
-    // Flat outgoing bubble colour, like Telegram. The previous animated
-    // gradient ran an infinite transition for every outgoing bubble,
-    // which cost battery and made the chat look artificial.
-    val outgoingColor = themePreset.accent
+    // Static liquid-glass gradient for outgoing bubbles (no animation —
+    // a per-bubble infinite transition would cost battery and jank).
+    val outgoingBrush = remember(themePreset.accent, themePreset.gradientEnd) {
+        Brush.verticalGradient(
+            colors = listOf(
+                themePreset.gradientEnd.copy(alpha = 0.95f),
+                themePreset.accent.copy(alpha = 0.88f)
+            )
+        )
+    }
+    val incomingBrush = remember(c.isDark) {
+        if (c.isDark) Brush.verticalGradient(
+            colors = listOf(
+                ZixDarkGlassBubble.copy(alpha = 0.92f),
+                ZixDarkGlassBubble.copy(alpha = 0.78f)
+            )
+        ) else Brush.verticalGradient(colors = listOf(Color.White, Color.White))
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (showQuickReactionsBar && canReact) {
@@ -385,13 +396,15 @@ fun MessageBubbleRow(
 
                 val bubbleBgMod = when {
                     isSticker -> Modifier.background(Color.Transparent)
-                    message.isOutgoing -> Modifier.background(outgoingColor)
-                    c.isDark -> Modifier.background(ZixDarkGlassBubble)
-                    else -> Modifier.background(Color.White)
+                    message.isOutgoing -> Modifier.background(outgoingBrush)
+                    else -> Modifier.background(incomingBrush)
                 }
 
                 val bubbleBorderMod = when {
-                    isSticker || message.isOutgoing -> Modifier
+                    isSticker -> Modifier
+                    message.isOutgoing -> Modifier.border(
+                        0.8.dp, Color.White.copy(alpha = 0.28f), bubbleShape
+                    )
                     c.isDark -> Modifier.border(0.9.dp, ZixDarkGlassBubbleBorder, bubbleShape)
                     else -> Modifier.border(0.6.dp, c.line, bubbleShape)
                 }

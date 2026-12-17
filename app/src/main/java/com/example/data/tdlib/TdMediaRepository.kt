@@ -60,6 +60,7 @@ class TdMediaRepository(private val tdRepo: TdLibRepository) {
         onDone: (String?) -> Unit
     ) {
         tdRepo.registerTempUploadPath(localPath)
+        tdRepo.preliminaryUpload(localPath, PendingAttachmentKind.PHOTO)
         val formatted = if (caption.isNotBlank()) TdApi.FormattedText(caption.trim(), null) else null
         val photo = TdApi.InputPhoto(TdApi.InputFileLocal(localPath), null, null, intArrayOf(), width, height)
         val content = TdApi.InputMessagePhoto(photo, formatted, false, selfDestructType, false)
@@ -80,6 +81,7 @@ class TdMediaRepository(private val tdRepo: TdLibRepository) {
         onDone: (String?) -> Unit
     ) {
         tdRepo.registerTempUploadPath(localPath)
+        tdRepo.preliminaryUpload(localPath, PendingAttachmentKind.VIDEO)
         val formatted = if (caption.isNotBlank()) TdApi.FormattedText(caption.trim(), null) else null
         val video = TdApi.InputVideo(TdApi.InputFileLocal(localPath), null, null, 0, intArrayOf(), durationSec, width, height, true)
         val content = TdApi.InputMessageVideo(video, formatted, false, selfDestructType, false)
@@ -98,6 +100,7 @@ class TdMediaRepository(private val tdRepo: TdLibRepository) {
         onDone: (String?) -> Unit
     ) {
         tdRepo.registerTempUploadPath(localPath)
+        tdRepo.preliminaryUpload(localPath, PendingAttachmentKind.AUDIO)
         val formatted = if (caption.isNotBlank()) TdApi.FormattedText(caption.trim(), null) else null
         val cleanTitle = title.substringBeforeLast('.').ifBlank { title }
         val audio = TdApi.InputAudio(TdApi.InputFileLocal(localPath), null, durationSec, cleanTitle, "")
@@ -115,6 +118,9 @@ class TdMediaRepository(private val tdRepo: TdLibRepository) {
         onDone: (String?) -> Unit
     ) {
         tdRepo.registerTempUploadPath(localPath)
+        // Documents go up uncompressed at max priority, with no app-side
+        // size limit (Telegram allows 2GB, 4GB with Premium).
+        tdRepo.preliminaryUpload(localPath, PendingAttachmentKind.DOCUMENT)
         val formatted = if (caption.isNotBlank()) TdApi.FormattedText(caption.trim(), null) else null
         val doc = TdApi.InputDocument(TdApi.InputFileLocal(localPath), null, false)
         val content = TdApi.InputMessageDocument(doc, formatted)
@@ -333,7 +339,7 @@ class TdMediaRepository(private val tdRepo: TdLibRepository) {
             val outFile = File(uploadSubDir, finalName)
             val copied = runCatching {
                 resolver.openInputStream(uri)?.use { input ->
-                    outFile.outputStream().use { output -> input.copyTo(output) }
+                    outFile.outputStream().use { output -> input.copyTo(output, bufferSize = 256 * 1024) }
                 }
                 outFile.exists() && outFile.length() > 0L
             }.getOrDefault(false)

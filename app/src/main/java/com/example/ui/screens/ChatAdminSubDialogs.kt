@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -296,7 +297,7 @@ fun InviteLinksDialog(
                     Text("+ צור קישור חדש")
                 }
                 LazyColumn(modifier = Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(links, key = { it.inviteLink }) { l ->
+                    itemsIndexed(links, key = { index, link -> "invite_${link.inviteLink}_$index" }) { _, l ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

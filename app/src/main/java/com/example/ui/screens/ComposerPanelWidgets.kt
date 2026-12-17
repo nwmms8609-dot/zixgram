@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -693,7 +694,7 @@ fun EmojiStickerGifPanel(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(builtInEmojis) { emoji ->
+                    items(builtInEmojis, key = { it }) { emoji ->
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
@@ -785,7 +786,7 @@ fun EmojiStickerGifPanel(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(savedGifs, key = { it.fileId }, contentType = { "gif" }) { gif ->
+                        itemsIndexed(savedGifs, key = { index, gif -> "gif_${gif.fileId}_$index" }, contentType = { _, _ -> "gif" }) { _, gif ->
                             val context = LocalContext.current
                             val thumbReq = remember(gif.thumbPath) {
                                 val p = gif.thumbPath?.takeIf { it.isNotBlank() }

@@ -100,7 +100,7 @@ fun QrInfoSheet(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "כרטיס Zixgram וחיבור",
+                    text = "כרטיס 2ixgram וחיבור",
                     color = c.ink,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold

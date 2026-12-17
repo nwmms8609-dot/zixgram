@@ -219,7 +219,7 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 val subtitle = buildList {
                     if (profile.phone.isNotBlank()) add(profile.phone)
-                    if (profile.username.isNotBlank()) add("@${profile.username}")
+                    if (profile.username.isNotBlank()) add("\u2066@${profile.username}\u2069")
                     if (isEmpty()) add("מחובר/ת")
                 }.joinToString(" • ")
                 Text(
@@ -336,7 +336,7 @@ fun ProfileScreen(
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
                         .clip(RoundedCornerShape(26.dp))
-                        .background(c.card)
+                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
                         .padding(18.dp)
                         .testTag("profile_wallet_card")
                 ) {
@@ -544,7 +544,7 @@ private fun TriActionCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(22.dp))
-            .background(c.card)
+            .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

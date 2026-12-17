@@ -87,7 +87,7 @@ fun MandatoryUpdateOverlay(
             }
 
             Text(
-                text = "נדרש עדכון חובה ל-Zixgram",
+                text = "נדרש עדכון חובה ל-2ixgram",
                 color = c.ink,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -133,7 +133,7 @@ fun MandatoryUpdateOverlay(
                 }
                 is UpdateDownloadState.NeedsInstallPermission -> {
                     Text(
-                        text = "כדי להשלים את ההתקנה יש לאפשר \"התקנת יישומים לא מוכרים\" עבור Zixgram.",
+                        text = "כדי להשלים את ההתקנה יש לאפשר \"התקנת יישומים לא מוכרים\" עבור 2ixgram.",
                         color = ZixDangerRed,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center

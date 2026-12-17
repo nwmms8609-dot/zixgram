@@ -76,9 +76,11 @@ class TdLibRepository private constructor(
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mappingDispatcher = Dispatchers.Default.limitedParallelism(1)
 
-    // Shim wrapper delegating to clientGateway so existing callsites remain concise
-    private val client: TdClientGateway?
-        get() = if (clientGateway.hasClient()) clientGateway else null
+    // Always delegate to the gateway: when the native client is not ready
+    // yet, gateway.send reports an error to the callback instead of the
+    // call being silently swallowed (which left loading states stuck).
+    private val client: TdClientGateway
+        get() = clientGateway
     internal val chatsMap = ConcurrentHashMap<Long, TdApi.Chat>()
     internal val usersMap = ConcurrentHashMap<Long, TdApi.User>()
     internal val supergroupsMap = ConcurrentHashMap<Long, TdApi.Supergroup>()
@@ -785,10 +787,11 @@ class TdLibRepository private constructor(
                     (Build.VERSION.RELEASE ?: "").ifBlank { "14" },
                     "1.0"
                 )
-                client?.send(params) { result ->
+                client.send(params) { result ->
                     if (result is TdApi.Ok) {
                         appendAuthLog("SetTdlibParameters -> Ok")
                         tdlibParametersAccepted = true
+                        applyFastTransferOptions()
                     } else if (result is TdApi.Error) {
                         tdlibParametersAccepted = false
                         val (heb, raw) = TdMessageFormatter.formatAuthError(result.code, result.message)
@@ -1086,7 +1089,7 @@ class TdLibRepository private constructor(
     private fun sendQrRequestInternal() {
         qrRequestInFlight = true
         appendAuthLog("RequestQrCodeAuthentication -> sending")
-        client?.send(TdApi.RequestQrCodeAuthentication(longArrayOf())) { result ->
+        client.send(TdApi.RequestQrCodeAuthentication(longArrayOf())) { result ->
             qrRequestInFlight = false
             if (result is TdApi.Ok) {
                 appendAuthLog("RequestQrCodeAuthentication -> Ok")
@@ -1276,7 +1279,7 @@ class TdLibRepository private constructor(
             null
         )
         appendAuthLog("SetAuthenticationPhoneNumber(digits=*${normalizedDigits.takeLast(4)}, len=${normalizedDigits.length}) -> sending")
-        client?.send(TdApi.SetAuthenticationPhoneNumber(normalizedDigits, settings)) { result ->
+        client.send(TdApi.SetAuthenticationPhoneNumber(normalizedDigits, settings)) { result ->
             if (result is TdApi.Ok) {
                 appendAuthLog("SetAuthenticationPhoneNumber -> Ok")
             } else if (result is TdApi.Error) {
@@ -1315,7 +1318,7 @@ class TdLibRepository private constructor(
         }
         _authState.value = current.copy(isLoading = true, errorMessage = null, errorRaw = null)
         appendAuthLog("CheckAuthenticationCode(len=${code.length}) -> sending")
-        client?.send(TdApi.CheckAuthenticationCode(code)) { result ->
+        client.send(TdApi.CheckAuthenticationCode(code)) { result ->
             if (result is TdApi.Ok) {
                 appendAuthLog("CheckAuthenticationCode -> Ok")
             } else if (result is TdApi.Error) {
@@ -1331,7 +1334,7 @@ class TdLibRepository private constructor(
         val current = _authState.value as? AuthUiState.WaitCode ?: return
         _authState.value = current.copy(isLoading = true, errorMessage = null, errorRaw = null)
         appendAuthLog("ResendAuthenticationCode -> sending")
-        client?.send(TdApi.ResendAuthenticationCode(null)) { result ->
+        client.send(TdApi.ResendAuthenticationCode(null)) { result ->
             val latest = _authState.value as? AuthUiState.WaitCode ?: return@send
             if (result is TdApi.Ok) {
                 appendAuthLog("ResendAuthenticationCode -> Ok")
@@ -1354,7 +1357,7 @@ class TdLibRepository private constructor(
         }
         _authState.value = current.copy(isLoading = true, errorMessage = null, errorRaw = null)
         appendAuthLog("SetAuthenticationEmailAddress -> sending")
-        client?.send(TdApi.SetAuthenticationEmailAddress(email)) { result ->
+        client.send(TdApi.SetAuthenticationEmailAddress(email)) { result ->
             if (result is TdApi.Ok) {
                 appendAuthLog("SetAuthenticationEmailAddress -> Ok")
             } else if (result is TdApi.Error) {
@@ -1376,7 +1379,7 @@ class TdLibRepository private constructor(
         }
         _authState.value = current.copy(isLoading = true, errorMessage = null, errorRaw = null)
         appendAuthLog("CheckAuthenticationEmailCode(code) -> sending")
-        client?.send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code))) { result ->
+        client.send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code))) { result ->
             if (result is TdApi.Ok) {
                 appendAuthLog("CheckAuthenticationEmailCode -> Ok")
             } else if (result is TdApi.Error) {
@@ -1396,7 +1399,7 @@ class TdLibRepository private constructor(
             else -> return
         }
         appendAuthLog("CheckAuthenticationEmailCode(GoogleId) -> sending")
-        client?.send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationGoogleId(idToken))) { result ->
+        client.send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationGoogleId(idToken))) { result ->
             if (result is TdApi.Ok) {
                 appendAuthLog("CheckAuthenticationEmailCode(GoogleId) -> Ok")
             } else if (result is TdApi.Error) {
@@ -1434,7 +1437,7 @@ class TdLibRepository private constructor(
         val current = _authState.value as? AuthUiState.WaitEmailCode ?: return
         _authState.value = current.copy(isLoading = true, errorMessage = null, errorRaw = null)
         appendAuthLog("ResetAuthenticationEmailAddress -> sending")
-        client?.send(TdApi.ResetAuthenticationEmailAddress()) { result ->
+        client.send(TdApi.ResetAuthenticationEmailAddress()) { result ->
             if (result is TdApi.Ok) {
                 appendAuthLog("ResetAuthenticationEmailAddress -> Ok")
             } else if (result is TdApi.Error) {
@@ -1457,7 +1460,7 @@ class TdLibRepository private constructor(
         }
         _authState.value = current.copy(isLoading = true, errorMessage = null, errorRaw = null)
         appendAuthLog("CheckAuthenticationPassword -> sending")
-        client?.send(TdApi.CheckAuthenticationPassword(password)) { result ->
+        client.send(TdApi.CheckAuthenticationPassword(password)) { result ->
             if (result is TdApi.Ok) {
                 appendAuthLog("CheckAuthenticationPassword -> Ok")
             } else if (result is TdApi.Error) {
@@ -1479,7 +1482,7 @@ class TdLibRepository private constructor(
         }
         _authState.value = current.copy(isLoading = true, errorMessage = null, errorRaw = null)
         appendAuthLog("RegisterUser -> sending")
-        client?.send(TdApi.RegisterUser(cleanFirst, lastName.trim(), false)) { result ->
+        client.send(TdApi.RegisterUser(cleanFirst, lastName.trim(), false)) { result ->
             if (result is TdApi.Ok) {
                 appendAuthLog("RegisterUser -> Ok")
             } else if (result is TdApi.Error) {
@@ -1506,7 +1509,7 @@ class TdLibRepository private constructor(
         }
         _authState.value = AuthUiState.LoggingOut
         appendAuthLog("LogOut() -> sending")
-        client?.send(TdApi.LogOut()) { result ->
+        client.send(TdApi.LogOut()) { result ->
             if (result is TdApi.Ok) {
                 appendAuthLog("LogOut() -> Ok")
             } else if (result is TdApi.Error) {
@@ -1518,7 +1521,7 @@ class TdLibRepository private constructor(
 
     fun loadChats(limit: Int = 60) {
         _isLoadingChats.value = true
-        client?.send(TdApi.LoadChats(TdApi.ChatListMain(), limit)) { result ->
+        client.send(TdApi.LoadChats(TdApi.ChatListMain(), limit)) { result ->
             _isLoadingChats.value = false
             if (result is TdApi.Ok) {
                 val countNow = chatsMap.size
@@ -1531,18 +1534,18 @@ class TdLibRepository private constructor(
     }
 
     fun loadArchiveChats(limit: Int = 40) {
-        client?.send(TdApi.LoadChats(TdApi.ChatListArchive(), limit)) { }
+        client.send(TdApi.LoadChats(TdApi.ChatListArchive(), limit)) { }
     }
 
     fun loadFolderChats(folderId: Int, limit: Int = 40) {
-        client?.send(TdApi.LoadChats(TdApi.ChatListFolder(folderId), limit)) { }
+        client.send(TdApi.LoadChats(TdApi.ChatListFolder(folderId), limit)) { }
     }
 
     fun loadContacts() {
-        client?.send(TdApi.GetContacts()) { result ->
+        client.send(TdApi.GetContacts()) { result ->
             if (result is TdApi.Users) {
                 result.userIds.forEach { userId ->
-                    client?.send(TdApi.GetUser(userId)) { userObj ->
+                    client.send(TdApi.GetUser(userId)) { userObj ->
                         if (userObj is TdApi.User) {
                             usersMap[userObj.id] = userObj
                             prefetchUserAvatar(userObj)
@@ -1555,13 +1558,13 @@ class TdLibRepository private constructor(
     }
 
     fun loadMe() {
-        client?.send(TdApi.GetMe()) { result ->
+        client.send(TdApi.GetMe()) { result ->
             if (result is TdApi.User) {
                 myUserId = result.id
                 usersMap[result.id] = result
                 prefetchUserAvatar(result)
                 publishProfile(result, _profile.value.bio)
-                client?.send(TdApi.GetUserFullInfo(result.id)) { fullObj ->
+                client.send(TdApi.GetUserFullInfo(result.id)) { fullObj ->
                     if (fullObj is TdApi.UserFullInfo) {
                         val bday = fullObj.birthdate
                         val bdayText = if (bday != null) {
@@ -1599,7 +1602,7 @@ class TdLibRepository private constructor(
         _isLoadingForumTopics.value = true
         recomputeActiveChatAccess(chatId)
         refreshActiveChatAccess(chatId)
-        client?.send(TdApi.GetForumTopics(chatId, query, 0, 0L, 0, 100)) { obj ->
+        client.send(TdApi.GetForumTopics(chatId, query, 0, 0L, 0, 100)) { obj ->
             _isLoadingForumTopics.value = false
             if (obj is TdApi.ForumTopics) {
                 val list = obj.topics?.mapNotNull { t ->
@@ -1681,7 +1684,7 @@ class TdLibRepository private constructor(
         recomputeActiveChatAccess(chatId)
         refreshActiveChatAccess(chatId)
 
-        client?.send(TdApi.OpenChat(chatId)) { }
+        client.send(TdApi.OpenChat(chatId)) { }
         if (forumTopic != null) {
             fetchForumTopicHistory(chatId, forumTopic.topicId, fromMessageId = 0L, remainingFetches = 2)
         } else {
@@ -1710,17 +1713,17 @@ class TdLibRepository private constructor(
             _activeChatAccess.value = ChatAccessStateUi()
             _activeChatPresence.value = ActiveChatPresenceUi()
         }
-        client?.send(TdApi.CloseChat(chatId)) { }
+        client.send(TdApi.CloseChat(chatId)) { }
     }
 
     fun refreshActiveChatAccess(chatId: Long) {
-        client?.send(TdApi.GetChat(chatId)) { obj ->
+        client.send(TdApi.GetChat(chatId)) { obj ->
             val chat = obj as? TdApi.Chat ?: return@send
             chatsMap[chat.id] = chat
             recomputeActiveChatAccess(chat.id)
 
             if (myUserId > 0L) {
-                client?.send(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(myUserId))) { mObj ->
+                client.send(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(myUserId))) { mObj ->
                     if (mObj is TdApi.ChatMember) {
                         myChatMembersMap[chatId] = mObj
                         if (chatId == activeChatId) recomputeActiveChatAccess(chatId)
@@ -1729,17 +1732,17 @@ class TdLibRepository private constructor(
             }
             when (val type = chat.type) {
                 is TdApi.ChatTypeSupergroup -> {
-                    client?.send(TdApi.GetSupergroup(type.supergroupId)) { sgObj ->
+                    client.send(TdApi.GetSupergroup(type.supergroupId)) { sgObj ->
                         if (sgObj is TdApi.Supergroup) {
                             supergroupsMap[sgObj.id] = sgObj
                             if (chatId == activeChatId) recomputeActiveChatAccess(chatId)
                         }
                     }
-                    client?.send(TdApi.GetSupergroupFullInfo(type.supergroupId)) { fullObj ->
+                    client.send(TdApi.GetSupergroupFullInfo(type.supergroupId)) { fullObj ->
                         if (fullObj is TdApi.SupergroupFullInfo) {
                             supergroupFullInfoMap[type.supergroupId] = fullObj
                             if (fullObj.linkedChatId != 0L && !chatsMap.containsKey(fullObj.linkedChatId)) {
-                                client?.send(TdApi.GetChat(fullObj.linkedChatId)) { lc ->
+                                client.send(TdApi.GetChat(fullObj.linkedChatId)) { lc ->
                                     if (lc is TdApi.Chat) {
                                         chatsMap[lc.id] = lc
                                         if (chatId == activeChatId) recomputeActiveChatAccess(chatId)
@@ -1751,7 +1754,7 @@ class TdLibRepository private constructor(
                     }
                 }
                 is TdApi.ChatTypeBasicGroup -> {
-                    client?.send(TdApi.GetBasicGroup(type.basicGroupId)) { bgObj ->
+                    client.send(TdApi.GetBasicGroup(type.basicGroupId)) { bgObj ->
                         if (bgObj is TdApi.BasicGroup) {
                             basicGroupsMap[bgObj.id] = bgObj
                             if (chatId == activeChatId) recomputeActiveChatAccess(chatId)
@@ -1781,7 +1784,7 @@ class TdLibRepository private constructor(
                     else -> 0L
                 }
                 if (peerUserId > 0L && !usersMap.containsKey(peerUserId)) {
-                    client?.send(TdApi.GetUser(peerUserId)) { uObj ->
+                    client.send(TdApi.GetUser(peerUserId)) { uObj ->
                         if (uObj is TdApi.User) {
                             usersMap[uObj.id] = uObj
                             publishActiveChatPresence(chatId)
@@ -1941,7 +1944,7 @@ class TdLibRepository private constructor(
     }
 
     fun joinChat(chatId: Long, onDone: (String?) -> Unit) {
-        client?.send(TdApi.JoinChat(chatId)) { res ->
+        client.send(TdApi.JoinChat(chatId)) { res ->
             if (res is TdApi.Ok) {
                 refreshActiveChatAccess(chatId)
                 fetchChatHistory(chatId, fromMessageId = 0L, remainingFetches = 1)
@@ -1982,7 +1985,7 @@ class TdLibRepository private constructor(
     }
 
     fun loadPinnedMessage(chatId: Long) {
-        client?.send(TdApi.GetChatPinnedMessage(chatId)) { obj ->
+        client.send(TdApi.GetChatPinnedMessage(chatId)) { obj ->
             if (chatId != activeChatId) return@send
             if (obj is TdApi.Message) {
                 val outboxRead = chatsMap[chatId]?.lastReadOutboxMessageId ?: 0L
@@ -2028,7 +2031,7 @@ class TdLibRepository private constructor(
         } else {
             TdApi.GetChatHistory(chatId, messageId, -15, 35, false)
         }
-        client?.send(fn) { result ->
+        client.send(fn) { result ->
             if (chatId != activeChatId) return@send
             if (result is TdApi.Messages) {
                 val msgs = result.messages ?: emptyArray()
@@ -2052,7 +2055,7 @@ class TdLibRepository private constructor(
         fromMessageId: Long,
         remainingFetches: Int
     ) {
-        client?.send(TdApi.GetForumTopicHistory(chatId, topicId, fromMessageId, 0, 35)) { result ->
+        client.send(TdApi.GetForumTopicHistory(chatId, topicId, fromMessageId, 0, 35)) { result ->
             if (chatId != activeChatId || topicId != activeForumTopicId) {
                 isFetchingOlder.set(false)
                 return@send
@@ -2084,7 +2087,7 @@ class TdLibRepository private constructor(
     }
 
     private fun fetchChatHistory(chatId: Long, fromMessageId: Long, remainingFetches: Int) {
-        client?.send(TdApi.GetChatHistory(chatId, fromMessageId, 0, 35, false)) { result ->
+        client.send(TdApi.GetChatHistory(chatId, fromMessageId, 0, 35, false)) { result ->
             if (chatId != activeChatId || activeForumTopicId != null) {
                 isFetchingOlder.set(false)
                 return@send
@@ -2127,7 +2130,7 @@ class TdLibRepository private constructor(
             postTitle = postTitle,
             isLoading = true
         )
-        client?.send(TdApi.GetMessageThread(channelChatId, postMessageId)) { threadObj ->
+        client.send(TdApi.GetMessageThread(channelChatId, postMessageId)) { threadObj ->
             if (_channelComments.value.channelChatId != channelChatId ||
                 _channelComments.value.channelPostId != postMessageId
             ) return@send
@@ -2140,7 +2143,7 @@ class TdLibRepository private constructor(
                     ensureSenderUserLoaded(m.senderId)
                 }
                 if (discId != 0L && discId != activeChatId) {
-                    client?.send(TdApi.OpenChat(discId)) { }
+                    client.send(TdApi.OpenChat(discId)) { }
                 }
                 _channelComments.value = _channelComments.value.copy(
                     discussionChatId = discId,
@@ -2179,7 +2182,7 @@ class TdLibRepository private constructor(
         postMessageId: Long,
         fromMessageId: Long
     ) {
-        client?.send(TdApi.GetMessageThreadHistory(channelChatId, postMessageId, fromMessageId, 0, 40)) { res ->
+        client.send(TdApi.GetMessageThreadHistory(channelChatId, postMessageId, fromMessageId, 0, 40)) { res ->
             val cur = _channelComments.value
             if (cur.channelChatId != channelChatId || cur.channelPostId != postMessageId) return@send
             if (res is TdApi.Messages) {
@@ -2206,7 +2209,7 @@ class TdLibRepository private constructor(
         val replyTo = replyToMessageId?.let { TdApi.InputMessageReplyToMessage(it, null, 0, "") }
         val topic = TdApi.MessageTopicThread(cur.messageThreadId)
         val content = TdApi.InputMessageText(TdApi.FormattedText(text, null), null, false)
-        client?.send(TdApi.SendMessage(cur.discussionChatId, topic, replyTo, null, null, content)) { res ->
+        client.send(TdApi.SendMessage(cur.discussionChatId, topic, replyTo, null, null, content)) { res ->
             if (res is TdApi.Message) {
                 activeCommentsMap[res.id] = res
                 publishChannelComments()
@@ -2219,7 +2222,7 @@ class TdLibRepository private constructor(
     fun closeChannelComments() {
         val discId = _channelComments.value.discussionChatId
         if (discId != 0L && discId != activeChatId) {
-            client?.send(TdApi.CloseChat(discId)) { }
+            client.send(TdApi.CloseChat(discId)) { }
         }
         activeCommentsMap.clear()
         _channelComments.value = ChannelCommentsThreadUi()
@@ -2256,7 +2259,7 @@ class TdLibRepository private constructor(
         val r = msg.replyTo as? TdApi.MessageReplyToMessage ?: return
         if (r.messageId <= 0L || activeMessagesMap.containsKey(r.messageId)) return
         if (!pendingRepliedPrefetches.add(r.messageId)) return
-        client?.send(TdApi.GetRepliedMessage(msg.chatId, msg.id)) { obj ->
+        client.send(TdApi.GetRepliedMessage(msg.chatId, msg.id)) { obj ->
             if (obj is TdApi.Message && msg.chatId == activeChatId) {
                 activeMessagesMap[obj.id] = obj
                 ensureSenderUserLoaded(obj.senderId)
@@ -2267,7 +2270,7 @@ class TdLibRepository private constructor(
 
     private fun markMessagesRead(chatId: Long, messageIds: LongArray) {
         if (messageIds.isEmpty()) return
-        client?.send(TdApi.ViewMessages(chatId, messageIds, TdApi.MessageSourceChatHistory(), true)) { }
+        client.send(TdApi.ViewMessages(chatId, messageIds, TdApi.MessageSourceChatHistory(), true)) { }
     }
 
     fun sendTextMessage(
@@ -2287,7 +2290,7 @@ class TdLibRepository private constructor(
         } else null
         val content = TdApi.InputMessageText(TdApi.FormattedText(text, null), null, false)
         val topic = activeSendTopic(chatId)
-        client?.send(TdApi.SendMessage(chatId, topic, replyTo, options, null, content)) { res ->
+        client.send(TdApi.SendMessage(chatId, topic, replyTo, options, null, content)) { res ->
             if (res is TdApi.Message) {
                 onLocalMessageQueued(res)
                 noteMessageSentForSlowMode(chatId)
@@ -2310,14 +2313,14 @@ class TdLibRepository private constructor(
             return
         }
         if (isCaption) {
-            client?.send(TdApi.EditMessageCaption(chatId, messageId, null, TdApi.FormattedText(text, null), false)) { res ->
+            client.send(TdApi.EditMessageCaption(chatId, messageId, null, TdApi.FormattedText(text, null), false)) { res ->
                 scope.launch(Dispatchers.Main) {
                     onDone(if (res is TdApi.Error) formatTdError(res) else null)
                 }
             }
         } else {
             val content = TdApi.InputMessageText(TdApi.FormattedText(text, null), null, false)
-            client?.send(TdApi.EditMessageText(chatId, messageId, null, content)) { res ->
+            client.send(TdApi.EditMessageText(chatId, messageId, null, content)) { res ->
                 scope.launch(Dispatchers.Main) {
                     onDone(if (res is TdApi.Error) formatTdError(res) else null)
                 }
@@ -2333,7 +2336,7 @@ class TdLibRepository private constructor(
         onDone: (String?) -> Unit
     ) {
         if (messageIds.isEmpty()) return
-        client?.send(TdApi.ForwardMessages(toChatId, null, fromChatId, messageIds, null, sendCopy, false)) { res ->
+        client.send(TdApi.ForwardMessages(toChatId, null, fromChatId, messageIds, null, sendCopy, false)) { res ->
             scope.launch(Dispatchers.Main) {
                 onDone(if (res is TdApi.Error) formatTdError(res) else null)
             }
@@ -2347,7 +2350,7 @@ class TdLibRepository private constructor(
         onDone: (String?) -> Unit
     ) {
         if (messageIds.isEmpty()) return
-        client?.send(TdApi.DeleteMessages(chatId, messageIds, revoke)) { res ->
+        client.send(TdApi.DeleteMessages(chatId, messageIds, revoke)) { res ->
             if (res is TdApi.Ok) {
                 messageIds.forEach {
                     activeMessagesMap.remove(it)
@@ -2367,7 +2370,7 @@ class TdLibRepository private constructor(
         onDone: (String?) -> Unit
     ) {
         failedMessageErrors.remove(messageId)
-        client?.send(TdApi.ResendMessages(chatId, longArrayOf(messageId), null, 0L)) { res ->
+        client.send(TdApi.ResendMessages(chatId, longArrayOf(messageId), null, 0L)) { res ->
             scope.launch(Dispatchers.Main) {
                 onDone(if (res is TdApi.Error) formatTdError(res) else null)
             }
@@ -2381,13 +2384,56 @@ class TdLibRepository private constructor(
         onDone: (String?) -> Unit
     ) {
         if (fileId > 0) {
-            client?.send(TdApi.CancelPreliminaryUploadFile(fileId)) { }
+            client.send(TdApi.CancelPreliminaryUploadFile(fileId)) { }
         }
+        // The message is being deleted, so its temp upload copy can go too
+        // (on send-failure we keep it, so retry still works).
+        activeMessagesMap[messageId]?.let { cleanupTempFileForMessage(it) }
         deleteMessages(chatId, longArrayOf(messageId), revoke = false, onDone = onDone)
     }
 
     internal fun registerTempUploadPath(path: String) {
         if (path.isNotBlank()) pendingTempUploadPaths[path] = true
+    }
+
+    /**
+     * TDLib options that speed up transfers. Unknown/unsupported options
+     * simply return an error, which we ignore — safe across TDLib versions.
+     * Note: TDLib downloads/uploads file parts in parallel internally;
+     * there is no public "max parallel downloads" option, so the lever we
+     * control is download priority (max 32) plus these options.
+     */
+    private fun applyFastTransferOptions() {
+        val options = listOf(
+            // Let TDLib clean old files so the cache never slows transfers.
+            "enable_storage_optimizer" to TdApi.OptionValueBoolean(true),
+            // Faster upload acknowledgement handling for large files.
+            "use_quick_ack" to TdApi.OptionValueBoolean(true),
+            // Do not throttle background updates while transferring.
+            "ignore_background_updates" to TdApi.OptionValueBoolean(false)
+        )
+        options.forEach { (name, value) ->
+            client.send(TdApi.SetOption(name, value)) { }
+        }
+    }
+
+    /**
+     * Start uploading a local file to Telegram servers right away at max
+     * priority, so by the time the message is sent most bytes are already
+     * there. No app-side size cap: Telegram itself allows up to 2GB
+     * (4GB with Premium), and documents are sent uncompressed.
+     */
+    internal fun preliminaryUpload(localPath: String, kind: PendingAttachmentKind) {
+        if (localPath.isBlank()) return
+        val fileType: TdApi.FileType = when (kind) {
+            PendingAttachmentKind.PHOTO -> TdApi.FileTypePhoto()
+            PendingAttachmentKind.VIDEO, PendingAttachmentKind.VIDEO_NOTE -> TdApi.FileTypeVideo()
+            PendingAttachmentKind.AUDIO -> TdApi.FileTypeAudio()
+            else -> TdApi.FileTypeDocument()
+        }
+        client.send(
+            TdApi.PreliminaryUploadFile(TdApi.InputFileLocal(localPath), fileType, 32)
+        ) { }
     }
 
     internal fun onLocalMessageQueued(msg: TdApi.Message) {
@@ -2432,7 +2478,7 @@ class TdLibRepository private constructor(
         } else {
             TdApi.PinChatMessage(chatId, messageId, false, false)
         }
-        client?.send(fn) { res ->
+        client.send(fn) { res ->
             if (res is TdApi.Ok) loadPinnedMessage(chatId)
             scope.launch(Dispatchers.Main) {
                 onDone(if (res is TdApi.Error) formatTdError(res) else null)
@@ -2469,7 +2515,7 @@ class TdLibRepository private constructor(
         } else {
             TdApi.AddMessageReaction(chatId, messageId, type, false, true)
         }
-        client?.send(fn) { res ->
+        client.send(fn) { res ->
             if (res is TdApi.Error) {
                 if (activeMsg != null) {
                     activeMsg.interactionInfo = prevActiveInfo
@@ -2552,7 +2598,7 @@ class TdLibRepository private constructor(
             msg?.content is TdApi.MessageVoiceNote ||
             msg?.content is TdApi.MessageAnimation
         val isProtected = chatsMap[chatId]?.hasProtectedContent == true
-        client?.send(TdApi.GetMessageProperties(chatId, messageId)) { obj ->
+        client.send(TdApi.GetMessageProperties(chatId, messageId)) { obj ->
             val caps = if (obj is TdApi.MessageProperties) {
                 MessageActionCapabilities(
                     messageId = messageId,
@@ -2581,7 +2627,7 @@ class TdLibRepository private constructor(
     }
 
     fun openViewOnceContent(chatId: Long, messageId: Long) {
-        client?.send(TdApi.OpenMessageContent(chatId, messageId)) { }
+        client.send(TdApi.OpenMessageContent(chatId, messageId)) { }
     }
 
     fun markViewOnceViewerClosed(chatId: Long, messageId: Long) {
@@ -2607,7 +2653,7 @@ class TdLibRepository private constructor(
         text: String,
         onResult: (ReportPromptUi?, String?) -> Unit
     ) {
-        client?.send(TdApi.ReportChat(chatId, optionId, messageIds, text)) { res ->
+        client.send(TdApi.ReportChat(chatId, optionId, messageIds, text)) { res ->
             scope.launch(Dispatchers.Main) {
                 when (res) {
                     is TdApi.ReportChatResultOk -> onResult(null, "הדיווח נשלח בהצלחה")
@@ -2630,9 +2676,11 @@ class TdLibRepository private constructor(
         }
     }
 
-    fun downloadFile(fileId: Int, priority: Int = 24) {
+    fun downloadFile(fileId: Int, priority: Int = 32) {
         if (fileId <= 0) return
-        client?.send(TdApi.DownloadFile(fileId, priority, 0, 0, false)) { }
+        // 32 is TDLib's maximum download priority — use it for user-initiated
+        // downloads so files arrive as fast as the network allows.
+        client.send(TdApi.DownloadFile(fileId, priority.coerceIn(1, 32), 0, 0, false)) { }
     }
 
     fun getFileSnapshot(fileId: Int): TdApi.File? = filesMap[fileId]
@@ -2654,7 +2702,7 @@ class TdLibRepository private constructor(
 
     fun requestDownloadRange(fileId: Int, offset: Long, limit: Long, priority: Int = 32) {
         if (fileId <= 0) return
-        client?.send(TdApi.DownloadFile(fileId, priority, offset.coerceAtLeast(0L), limit.coerceAtLeast(0L), false)) { }
+        client.send(TdApi.DownloadFile(fileId, priority.coerceIn(1, 32), offset.coerceAtLeast(0L), limit.coerceAtLeast(0L), false)) { }
     }
 
     fun saveMediaToDevice(media: MediaPreviewUi, onDone: (String) -> Unit) {
@@ -2676,7 +2724,7 @@ class TdLibRepository private constructor(
             onDone("אין קובץ זמין לשמירה")
             return
         }
-        client?.send(TdApi.DownloadFile(media.fileId, 32, 0, 0, true)) { res ->
+        client.send(TdApi.DownloadFile(media.fileId, 32, 0, 0, true)) { res ->
             if (res is TdApi.File && res.local?.isDownloadingCompleted == true && !res.local?.path.isNullOrBlank()) {
                 val saved = TdMediaSaver.saveToGalleryOrDownloads(
                     appContext,
@@ -2696,7 +2744,7 @@ class TdLibRepository private constructor(
 
     // Chat list actions
     fun toggleChatPinned(chatId: Long, pin: Boolean, onDone: (String?) -> Unit) {
-        client?.send(TdApi.ToggleChatIsPinned(TdApi.ChatListMain(), chatId, pin)) { res ->
+        client.send(TdApi.ToggleChatIsPinned(TdApi.ChatListMain(), chatId, pin)) { res ->
             scope.launch(Dispatchers.Main) {
                 onDone(if (res is TdApi.Error) formatTdError(res) else null)
             }
@@ -2723,7 +2771,7 @@ class TdLibRepository private constructor(
             existing?.useDefaultDisableMentionNotifications ?: true,
             existing?.disableMentionNotifications ?: false
         )
-        client?.send(TdApi.SetChatNotificationSettings(chatId, updated)) { res ->
+        client.send(TdApi.SetChatNotificationSettings(chatId, updated)) { res ->
             scope.launch(Dispatchers.Main) {
                 onDone(if (res is TdApi.Error) formatTdError(res) else null)
             }
@@ -2737,13 +2785,13 @@ class TdLibRepository private constructor(
             if (lastId != null && lastId > 0L) {
                 markMessagesRead(chatId, longArrayOf(lastId))
             }
-            client?.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, false)) { res ->
+            client.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, false)) { res ->
                 scope.launch(Dispatchers.Main) {
                     onDone(if (res is TdApi.Error) formatTdError(res) else null)
                 }
             }
         } else {
-            client?.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, true)) { res ->
+            client.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, true)) { res ->
                 scope.launch(Dispatchers.Main) {
                     onDone(if (res is TdApi.Error) formatTdError(res) else null)
                 }
@@ -2753,7 +2801,7 @@ class TdLibRepository private constructor(
 
     fun toggleChatArchived(chatId: Long, archive: Boolean, onDone: (String?) -> Unit) {
         val list = if (archive) TdApi.ChatListArchive() else TdApi.ChatListMain()
-        client?.send(TdApi.AddChatToList(chatId, list)) { res ->
+        client.send(TdApi.AddChatToList(chatId, list)) { res ->
             scope.launch(Dispatchers.Main) {
                 onDone(if (res is TdApi.Error) formatTdError(res) else null)
             }
@@ -2761,7 +2809,7 @@ class TdLibRepository private constructor(
     }
 
     fun addChatToFolder(chatId: Long, folderId: Int, onDone: (String?) -> Unit) {
-        client?.send(TdApi.AddChatToList(chatId, TdApi.ChatListFolder(folderId))) { res ->
+        client.send(TdApi.AddChatToList(chatId, TdApi.ChatListFolder(folderId))) { res ->
             scope.launch(Dispatchers.Main) {
                 onDone(if (res is TdApi.Error) formatTdError(res) else null)
             }
@@ -2769,13 +2817,13 @@ class TdLibRepository private constructor(
     }
 
     fun deleteChatHistoryAndRemove(chatId: Long, revoke: Boolean, onDone: (String?) -> Unit) {
-        client?.send(TdApi.DeleteChatHistory(chatId, true, revoke)) { res ->
+        client.send(TdApi.DeleteChatHistory(chatId, true, revoke)) { res ->
             if (res is TdApi.Ok) {
                 chatsMap.remove(chatId)
                 publishChats()
             } else if (res is TdApi.Error) {
                 // Some supergroups/channels require LeaveChat / DeleteChat
-                client?.send(TdApi.DeleteChat(chatId)) { delRes ->
+                client.send(TdApi.DeleteChat(chatId)) { delRes ->
                     if (delRes is TdApi.Ok) {
                         chatsMap.remove(chatId)
                         publishChats()
@@ -2835,7 +2883,7 @@ class TdLibRepository private constructor(
         optionIds: IntArray,
         onDone: (String?) -> Unit
     ) {
-        client?.send(TdApi.SetPollAnswer(chatId, messageId, optionIds)) { res ->
+        client.send(TdApi.SetPollAnswer(chatId, messageId, optionIds)) { res ->
             scope.launch(Dispatchers.Main) {
                 onDone(if (res is TdApi.Error) formatTdError(res) else null)
             }
@@ -2850,7 +2898,7 @@ class TdLibRepository private constructor(
             return
         }
         _isSearching.value = true
-        client?.send(TdApi.SearchChatMessages(chatId, null, clean, null, 0L, 0, 40, null)) { obj ->
+        client.send(TdApi.SearchChatMessages(chatId, null, clean, null, 0L, 0, 40, null)) { obj ->
             _isSearching.value = false
             if (chatId != activeChatId) return@send
             if (obj is TdApi.FoundChatMessages) {
@@ -2928,7 +2976,7 @@ class TdLibRepository private constructor(
                     publicChatsMap[chat.id] = baseItem
                     publishPublicResultsIfCurrent()
 
-                    client?.send(TdApi.GetSupergroup(type.supergroupId)) { sgObj ->
+                    client.send(TdApi.GetSupergroup(type.supergroupId)) { sgObj ->
                         if (searchGeneration.get() != gen) return@send
                         val sg = sgObj as? TdApi.Supergroup
                         val uname = sg?.usernames?.activeUsernames?.firstOrNull()
@@ -2949,7 +2997,7 @@ class TdLibRepository private constructor(
                         )
                         publishPublicResultsIfCurrent()
                     }
-                    client?.send(TdApi.GetSupergroupFullInfo(type.supergroupId)) { fullObj ->
+                    client.send(TdApi.GetSupergroupFullInfo(type.supergroupId)) { fullObj ->
                         if (searchGeneration.get() != gen) return@send
                         val full = fullObj as? TdApi.SupergroupFullInfo ?: return@send
                         val current = publicChatsMap[chat.id] ?: baseItem
@@ -2971,7 +3019,7 @@ class TdLibRepository private constructor(
                     )
                     publicChatsMap[chat.id] = baseItem
                     publishPublicResultsIfCurrent()
-                    client?.send(TdApi.GetBasicGroup(type.basicGroupId)) { bgObj ->
+                    client.send(TdApi.GetBasicGroup(type.basicGroupId)) { bgObj ->
                         if (searchGeneration.get() != gen) return@send
                         val bg = bgObj as? TdApi.BasicGroup ?: return@send
                         val isMember = when (bg.status) {
@@ -3000,13 +3048,13 @@ class TdLibRepository private constructor(
             }
         }
 
-        client?.send(TdApi.SearchChatsOnServer(clean, null, 20)) { res ->
+        client.send(TdApi.SearchChatsOnServer(clean, null, 20)) { res ->
             if (searchGeneration.get() == gen && res is TdApi.Chats) {
                 res.chatIds.forEach { cid ->
                     chatsMap[cid]?.let { chat ->
                         TdChatMapper.toChatSummary(chat, ::resolveFilePath)?.let { serverChats[cid] = it }
                     } ?: run {
-                        client?.send(TdApi.GetChat(cid)) { chatObj ->
+                        client.send(TdApi.GetChat(cid)) { chatObj ->
                             if (searchGeneration.get() == gen && chatObj is TdApi.Chat) {
                                 chatsMap[chatObj.id] = chatObj
                                 prefetchChatAvatar(chatObj)
@@ -3024,7 +3072,7 @@ class TdLibRepository private constructor(
         }
 
         if (cleanPublicQuery.length >= 2) {
-            client?.send(TdApi.SearchPublicChats(cleanPublicQuery, null)) { res ->
+            client.send(TdApi.SearchPublicChats(cleanPublicQuery, null)) { res ->
                 if (searchGeneration.get() == gen) {
                     when (res) {
                         is TdApi.Chats -> {
@@ -3035,7 +3083,7 @@ class TdLibRepository private constructor(
                                 res.chatIds.forEach { cid ->
                                     chatsMap[cid]?.let { existing ->
                                         enrichPublicChat(existing)
-                                    } ?: client?.send(TdApi.GetChat(cid)) { chatObj ->
+                                    } ?: client.send(TdApi.GetChat(cid)) { chatObj ->
                                         if (searchGeneration.get() == gen && chatObj is TdApi.Chat) {
                                             enrichPublicChat(chatObj)
                                         }
@@ -3058,7 +3106,7 @@ class TdLibRepository private constructor(
         }
 
         if (looksLikeUsername) {
-            client?.send(TdApi.SearchPublicChat(cleanPublicQuery)) { res ->
+            client.send(TdApi.SearchPublicChat(cleanPublicQuery)) { res ->
                 if (searchGeneration.get() == gen) {
                     when (res) {
                         is TdApi.Chat -> {
@@ -3076,7 +3124,7 @@ class TdLibRepository private constructor(
             }
         }
 
-        client?.send(TdApi.SearchMessages(null, clean, "", 25, null, null, 0, 0)) { res ->
+        client.send(TdApi.SearchMessages(null, clean, "", 25, null, null, 0, 0)) { res ->
             if (searchGeneration.get() == gen && res is TdApi.FoundMessages) {
                 val found = res.messages?.map { msg ->
                     val title = chatsMap[msg.chatId]?.title ?: "צ’אט"
@@ -3095,7 +3143,7 @@ class TdLibRepository private constructor(
     }
 
     fun openPrivateChatWithUser(userId: Long, onReady: (Long) -> Unit) {
-        client?.send(TdApi.CreatePrivateChat(userId, false)) { result ->
+        client.send(TdApi.CreatePrivateChat(userId, false)) { result ->
             if (result is TdApi.Chat) {
                 chatsMap[result.id] = result
                 prefetchChatAvatar(result)
@@ -3113,12 +3161,12 @@ class TdLibRepository private constructor(
             onDone("שם פרטי אינו יכול להיות ריק")
             return
         }
-        client?.send(TdApi.SetName(cleanFirst, lastName.trim())) { nameRes ->
+        client.send(TdApi.SetName(cleanFirst, lastName.trim())) { nameRes ->
             if (nameRes is TdApi.Error) {
                 scope.launch(Dispatchers.Main) { onDone(formatTdError(nameRes)) }
                 return@send
             }
-            client?.send(TdApi.SetBio(bio.trim())) { bioRes ->
+            client.send(TdApi.SetBio(bio.trim())) { bioRes ->
                 loadMe()
                 scope.launch(Dispatchers.Main) {
                     if (bioRes is TdApi.Error) onDone(formatTdError(bioRes)) else onDone(null)
@@ -3140,7 +3188,7 @@ class TdLibRepository private constructor(
     fun updateProfilePhoto(localFilePath: String, onDone: (String?) -> Unit) {
         beginPhotoUpload(localFilePath)
         val photo = TdApi.InputChatPhotoStatic(TdApi.InputFileLocal(localFilePath))
-        client?.send(TdApi.SetProfilePhoto(photo, true)) { res ->
+        client.send(TdApi.SetProfilePhoto(photo, true)) { res ->
             if (res is TdApi.Ok) {
                 endPhotoUpload(null)
                 loadMe()
@@ -3159,13 +3207,13 @@ class TdLibRepository private constructor(
             onDone("מזהה משתמש לא זמין")
             return
         }
-        client?.send(TdApi.GetUserProfilePhotos(uid, 0, 1)) { obj ->
+        client.send(TdApi.GetUserProfilePhotos(uid, 0, 1)) { obj ->
             val firstId = (obj as? TdApi.ChatPhotos)?.photos?.firstOrNull()?.id
             if (firstId == null || firstId == 0L) {
                 scope.launch(Dispatchers.Main) { onDone("אין תמונת פרופיל להסרה") }
                 return@send
             }
-            client?.send(TdApi.DeleteProfilePhoto(firstId)) { res ->
+            client.send(TdApi.DeleteProfilePhoto(firstId)) { res ->
                 if (res is TdApi.Ok) {
                     loadMe()
                     scope.launch(Dispatchers.Main) { onDone(null) }
@@ -3183,7 +3231,7 @@ class TdLibRepository private constructor(
 
     private fun ensureSenderUserLoaded(sender: TdApi.MessageSender?) {
         if (sender is TdApi.MessageSenderUser && !usersMap.containsKey(sender.userId)) {
-            client?.send(TdApi.GetUser(sender.userId)) { obj ->
+            client.send(TdApi.GetUser(sender.userId)) { obj ->
                 if (obj is TdApi.User) {
                     usersMap[obj.id] = obj
                     publishActiveMessages()
@@ -3226,8 +3274,8 @@ class TdLibRepository private constructor(
             downloadedFiles[file.id] = path
         } else if (file.local?.canBeDownloaded == true && file.local?.isDownloadingActive == false) {
             val size = file.expectedSize
-            if (size <= 2_500_000L) {
-                client?.send(TdApi.DownloadFile(file.id, 16, 0, 0, false)) { }
+            if (size in 1L..2_500_000L) {
+                client.send(TdApi.DownloadFile(file.id, 16, 0, 0, false)) { }
             }
         }
     }

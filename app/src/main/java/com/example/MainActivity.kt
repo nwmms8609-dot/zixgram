@@ -15,6 +15,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -88,6 +91,7 @@ import com.example.ui.screens.ReportingConsentDialog
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StickersPowerHelpSubScreen
 import com.example.ui.screens.StorageDataSubScreen
+import com.example.ui.screens.ZixAiChatScreen
 import com.example.ui.screens.ZixDesignPanelSubScreen
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ThemeMode
@@ -228,9 +232,9 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     }
 
     val featureStates = state.prefs.featureStates
-    val glassEnabled = featureStates.getOrElse(ZixFeaturesCatalog.IDX_GLASS_LOOK) { false }
+    val glassEnabled = featureStates.getOrElse(ZixFeaturesCatalog.IDX_GLASS_LOOK) { true }
     val blurTransitions = featureStates.getOrElse(ZixFeaturesCatalog.IDX_BLUR_TRANSITIONS) { false }
-    val floatingNav = featureStates.getOrElse(ZixFeaturesCatalog.IDX_FLOATING_NAV) { false }
+    val floatingNav = featureStates.getOrElse(ZixFeaturesCatalog.IDX_FLOATING_NAV) { true }
     val snowEnabled = featureStates.getOrElse(ZixFeaturesCatalog.IDX_SNOW) { false }
     val customAccent = featureStates.getOrElse(ZixFeaturesCatalog.IDX_CUSTOM_ACCENT) { true }
     val largeText = featureStates.getOrElse(ZixFeaturesCatalog.IDX_LARGE_TEXT) { false }
@@ -241,7 +245,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     val effectiveThemeMode = when {
         state.prefs.themeMode != ThemeMode.SYSTEM -> state.prefs.themeMode
         autoNight -> ThemeMode.SYSTEM
-        else -> ThemeMode.LIGHT
+        else -> ThemeMode.DARK
     }
 
     val accentColor = if (customAccent) ZixAccentBlue else ZixIndigo
@@ -360,8 +364,15 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                     AnimatedContent(
                         targetState = state.currentScreen,
                         transitionSpec = {
-                            val duration = if (state.prefs.animationsEnabled) 150 else 0
-                            fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
+                            val duration = if (state.prefs.animationsEnabled) 240 else 0
+                            (fadeIn(tween(duration)) + scaleIn(
+                                animationSpec = tween(duration),
+                                initialScale = 0.97f
+                            ) + slideInHorizontally(tween(duration)) { it / 14 }) togetherWith
+                                (fadeOut(tween(duration * 3 / 4)) + scaleOut(
+                                    animationSpec = tween(duration * 3 / 4),
+                                    targetScale = 0.985f
+                                ))
                         },
                         modifier = Modifier.fillMaxSize(),
                         label = "zixScreenTransition"
@@ -402,7 +413,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onLogOutClick = { showLogoutConfirm = true },
                                         hasSavedMessages = state.profile.userId > 0L,
                                         onOpenSavedMessages = viewModel::openSavedMessages,
-                                        onGlobalMessageClick = { cid, mid -> viewModel.openChat(cid, mid) }
+                                        onGlobalMessageClick = { cid, mid -> viewModel.openChat(cid, mid) },
+                                        onOpenZixAi = viewModel::openZixAi
                                     )
                                     ZixTab.CONTACTS -> ContactsScreen(
                                         contacts = state.filteredContacts,
@@ -449,6 +461,10 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onBackToChats = { viewModel.selectTab(ZixTab.CHATS) }
                                     )
                                 }
+
+                                ZixScreen.ZixAi -> ZixAiChatScreen(
+                                    onBack = viewModel::closeZixAi
+                                )
 
                                 ZixScreen.Features -> FeaturesScreen(
                                     features = state.filteredFeatures,
@@ -948,7 +964,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
             }
 
             // Falling snow overlay matching .sn
-            SnowOverlay(enabled = snowEnabled)
+            SnowOverlay(enabled = snowEnabled && state.prefs.animationsEnabled && !state.prefs.powerSavingMode)
 
             // QR Info Sheet & Desktop QR Scanner
             if (state.authState is AuthUiState.Ready) {

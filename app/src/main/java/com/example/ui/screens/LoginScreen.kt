@@ -239,14 +239,14 @@ fun LoginScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.zixgram_logo_mark),
-                    contentDescription = "סמל Zixgram",
+                    contentDescription = "סמל 2ixgram",
                     modifier = Modifier
                         .size(76.dp)
                         .clip(RoundedCornerShape(18.dp))
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Zixgram",
+                    text = "2ixgram",
                     color = c.ac,
                     fontSize = 36.sp,
                     fontWeight = FontWeight.Bold

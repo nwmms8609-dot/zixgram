@@ -166,8 +166,8 @@ fun SettingsGroupCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(c.card)
-            .border(1.dp, c.line, RoundedCornerShape(24.dp))
+            .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+            .border(1.dp, c.gb, RoundedCornerShape(24.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

@@ -95,7 +95,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -128,6 +130,7 @@ enum class SettingsSection {
 
 sealed interface ZixScreen {
     data class MainTab(val tab: ZixTab) : ZixScreen
+    data object ZixAi : ZixScreen
     data object Features : ZixScreen
     data class SettingsDetail(val section: SettingsSection) : ZixScreen
     data class ForumTopics(val chatId: Long) : ZixScreen
@@ -186,7 +189,7 @@ data class ZixUiState(
         get() = when (currentScreen) {
             is ZixScreen.MainTab -> currentScreen.tab
             is ZixScreen.Features, is ZixScreen.SettingsDetail -> ZixTab.SETTINGS
-            is ZixScreen.ForumTopics, is ZixScreen.ChatDetail, is ZixScreen.ChannelComments, is ZixScreen.ChatInfo -> ZixTab.CHATS
+            is ZixScreen.ForumTopics, is ZixScreen.ChatDetail, is ZixScreen.ChannelComments, is ZixScreen.ChatInfo, ZixScreen.ZixAi -> ZixTab.CHATS
         }
 
     val filteredChats: List<ChatSummary>
@@ -249,6 +252,10 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     val firebaseConnectionStatus: StateFlow<FirebaseConnectionStatus> = firebaseRepo.connectionStatus
 
     val announcements: StateFlow<List<AnnouncementDoc>> = firebaseRepo.observeAnnouncements()
+        .retryWhen { err, attempt ->
+            if (err is CancellationException || attempt >= 5) false
+            else { delay(2_000L * (attempt + 1)); true }
+        }
         .catch { err ->
             val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
             if (fsErr == null && err is CancellationException) throw err
@@ -258,6 +265,10 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val contactLinks: StateFlow<List<ContactLinkItem>> = firebaseRepo.observeContactLinks()
+        .retryWhen { err, attempt ->
+            if (err is CancellationException || attempt >= 5) false
+            else { delay(2_000L * (attempt + 1)); true }
+        }
         .catch { err ->
             val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
             if (fsErr == null && err is CancellationException) throw err
@@ -267,6 +278,10 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val appUpdates: StateFlow<List<AppUpdateDoc>> = firebaseRepo.observeUpdates()
+        .retryWhen { err, attempt ->
+            if (err is CancellationException || attempt >= 5) false
+            else { delay(2_000L * (attempt + 1)); true }
+        }
         .catch { err ->
             val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
             if (fsErr == null && err is CancellationException) throw err
@@ -645,7 +660,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        audioPlayback.stop()
+        audioPlayback.release()
         apkUpdater.release()
         super.onCleared()
     }
@@ -661,6 +676,14 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             else -> Unit
         }
         currentScreen.value = ZixScreen.MainTab(tab)
+    }
+
+    fun openZixAi() {
+        currentScreen.value = ZixScreen.ZixAi
+    }
+
+    fun closeZixAi() {
+        currentScreen.value = ZixScreen.MainTab(ZixTab.CHATS)
     }
 
     fun openFeatures() {
@@ -1303,7 +1326,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching {
                     val out = File(context.cacheDir, "zix_profile_upload_${System.currentTimeMillis()}.jpg")
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        out.outputStream().use { output -> input.copyTo(output) }
+                        out.outputStream().use { output -> input.copyTo(output, bufferSize = 256 * 1024) }
                     }
                     out.absolutePath
                 }.getOrNull()
@@ -1357,7 +1380,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
                     dir.listFiles()?.forEach { old -> old.delete() }
                     val out = File(dir, "custom_chat_wallpaper_${System.currentTimeMillis()}.jpg")
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        out.outputStream().use { output -> input.copyTo(output) }
+                        out.outputStream().use { output -> input.copyTo(output, bufferSize = 256 * 1024) }
                     }
                     if (out.exists() && out.length() > 0L) out.absolutePath else null
                 }.getOrNull()
@@ -1393,7 +1416,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
                     dir.listFiles()?.forEach { old -> old.delete() }
                     val out = File(dir, "bg_video_${System.currentTimeMillis()}.mp4")
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        out.outputStream().use { output -> input.copyTo(output) }
+                        out.outputStream().use { output -> input.copyTo(output, bufferSize = 256 * 1024) }
                     }
                     if (out.exists() && out.length() > 0L) out.absolutePath else null
                 }.getOrNull()
@@ -1415,7 +1438,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
                     dir.listFiles()?.filter { it.name.startsWith("chat_${chatId}_") }?.forEach { it.delete() }
                     val out = File(dir, "chat_${chatId}_${System.currentTimeMillis()}.jpg")
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        out.outputStream().use { output -> input.copyTo(output) }
+                        out.outputStream().use { output -> input.copyTo(output, bufferSize = 256 * 1024) }
                     }
                     if (out.exists() && out.length() > 0L) out.absolutePath else null
                 }.getOrNull()
@@ -1540,7 +1563,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         val token = firebaseRepo.fetchFcmToken()
         return firebaseRepo.reportUserOnline(
             telegramUserId = profile.userId,
-            displayName = profile.fullName.ifBlank { "משתמש Zixgram" },
+            displayName = profile.fullName.ifBlank { "משתמש 2ixgram" },
             username = profile.username,
             pushToken = token,
             emailForUpdates = state.prefs.reportingEmail
@@ -1571,7 +1594,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             val token = firebaseRepo.fetchFcmToken()
             val reportRes = firebaseRepo.reportUserOnline(
                 telegramUserId = profile.userId,
-                displayName = profile.fullName.ifBlank { "משתמש Zixgram" },
+                displayName = profile.fullName.ifBlank { "משתמש 2ixgram" },
                 username = profile.username,
                 pushToken = token,
                 emailForUpdates = cleanEmail
@@ -2255,7 +2278,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching {
                     val out = File(context.cacheDir, "zix_chat_photo_${System.currentTimeMillis()}.jpg")
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        out.outputStream().use { output -> input.copyTo(output) }
+                        out.outputStream().use { output -> input.copyTo(output, bufferSize = 256 * 1024) }
                     }
                     out.absolutePath
                 }.getOrNull()

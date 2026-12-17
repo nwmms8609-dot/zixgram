@@ -89,7 +89,7 @@ object AppLockManager {
     fun showBiometricPrompt(
         activity: FragmentActivity,
         title: String = "אימות טביעת אצבע",
-        subtitle: String = "גע בחיישן כדי לפתוח את Zixgram",
+        subtitle: String = "גע בחיישן כדי לפתוח את 2ixgram",
         negativeText: String = "השתמש בקוד PIN",
         onSucceeded: () -> Unit,
         onUsePinFallback: () -> Unit,

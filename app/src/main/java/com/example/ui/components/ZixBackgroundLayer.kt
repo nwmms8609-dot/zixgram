@@ -20,6 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -71,7 +73,14 @@ fun ZixBackgroundLayer(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(presetColors.firstOrNull() ?: c.bg)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    presetColors.firstOrNull() ?: c.bg,
+                                    presetColors.getOrNull(1) ?: c.bg
+                                )
+                            )
+                        )
                 )
             }
             ZixBackgroundType.IMAGE -> {
@@ -98,7 +107,14 @@ fun ZixBackgroundLayer(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(presetColors.firstOrNull() ?: c.bg)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        presetColors.firstOrNull() ?: c.bg,
+                                        presetColors.getOrNull(1) ?: c.bg
+                                    )
+                                )
+                            )
                     )
                 }
             }
@@ -171,7 +187,14 @@ fun ZixBackgroundLayer(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(presetColors.firstOrNull() ?: c.bg)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        presetColors.firstOrNull() ?: c.bg,
+                                        presetColors.getOrNull(1) ?: c.bg
+                                    )
+                                )
+                            )
                     )
                 }
             }
@@ -185,18 +208,71 @@ fun ZixBackgroundLayer(
         }
 
         if (showStaticPattern && backgroundType == ZixBackgroundType.NONE) {
-            val dotColor = if (c.isDark) Color.White.copy(alpha = 0.035f) else Color.Black.copy(alpha = 0.03f)
+            // Static doodle wallpaper like Telegram's dark chat background:
+            // tiny outlined shapes (plane, star, heart, circle, bolt) drawn
+            // once on a Canvas — no infinite animation, no jank.
+            val doodleColor = if (c.isDark) Color.White.copy(alpha = 0.045f)
+            else Color.Black.copy(alpha = 0.04f)
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val step = 56f
-                var y = 24f
+                val stepX = 92f
+                val stepY = 104f
                 var row = 0
-                while (y < size.height) {
-                    var x = if (row % 2 == 0) 20f else 48f
-                    while (x < size.width) {
-                        drawCircle(color = dotColor, radius = 2.4f, center = Offset(x, y))
-                        x += step
+                var y = 40f
+                while (y < size.height + stepY) {
+                    var col = 0
+                    var x = if (row % 2 == 0) 34f else 80f
+                    while (x < size.width + stepX) {
+                        val cx = x
+                        val cy = y
+                        when ((row * 3 + col) % 5) {
+                            0 -> { // paper plane outline
+                                val path = Path().apply {
+                                    moveTo(cx - 13f, cy + 2f)
+                                    lineTo(cx + 14f, cy - 11f)
+                                    lineTo(cx + 3f, cy + 13f)
+                                    lineTo(cx - 2f, cy + 4f)
+                                    close()
+                                }
+                                drawPath(path, doodleColor, style = DrawStroke(width = 1.6f))
+                            }
+                            1 -> drawCircle(doodleColor, radius = 10f, center = Offset(cx, cy), style = DrawStroke(width = 1.6f))
+                            2 -> { // star
+                                val path = Path()
+                                for (i in 0 until 10) {
+                                    val r = if (i % 2 == 0) 13f else 5.5f
+                                    val a = -Math.PI / 2 + i * Math.PI / 5
+                                    val px = cx + (r * cos(a)).toFloat()
+                                    val py = cy + (r * sin(a)).toFloat()
+                                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                                }
+                                path.close()
+                                drawPath(path, doodleColor, style = DrawStroke(width = 1.6f))
+                            }
+                            3 -> { // heart-ish curve
+                                val path = Path().apply {
+                                    moveTo(cx, cy + 11f)
+                                    cubicTo(cx - 16f, cy - 2f, cx - 8f, cy - 13f, cx, cy - 5f)
+                                    cubicTo(cx + 8f, cy - 13f, cx + 16f, cy - 2f, cx, cy + 11f)
+                                }
+                                drawPath(path, doodleColor, style = DrawStroke(width = 1.6f))
+                            }
+                            else -> { // lightning bolt
+                                val path = Path().apply {
+                                    moveTo(cx + 3f, cy - 14f)
+                                    lineTo(cx - 7f, cy + 2f)
+                                    lineTo(cx - 1f, cy + 2f)
+                                    lineTo(cx - 3f, cy + 14f)
+                                    lineTo(cx + 8f, cy - 3f)
+                                    lineTo(cx + 2f, cy - 3f)
+                                    close()
+                                }
+                                drawPath(path, doodleColor, style = DrawStroke(width = 1.6f))
+                            }
+                        }
+                        x += stepX
+                        col++
                     }
-                    y += step
+                    y += stepY
                     row++
                 }
             }

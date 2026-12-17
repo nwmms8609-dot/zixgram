@@ -143,12 +143,12 @@ fun NotificationsSettingsSubScreen(
         item {
             SettingsGroupCard(title = "התראות בתוך האפליקציה") {
                 SettingsToggleRow(
-                    title = "צלילים בתוך Zixgram",
+                    title = "צלילים בתוך 2ixgram",
                     checked = prefs.inAppSounds,
                     onCheckedChange = { onUpdateInAppPrefs(it, prefs.inAppVibration, prefs.inAppPreviews) }
                 )
                 SettingsToggleRow(
-                    title = "רטט בתוך Zixgram",
+                    title = "רטט בתוך 2ixgram",
                     checked = prefs.inAppVibration,
                     onCheckedChange = { onUpdateInAppPrefs(prefs.inAppSounds, it, prefs.inAppPreviews) }
                 )
@@ -557,7 +557,7 @@ fun LanguageSettingsSubScreen(
         item {
             SettingsGroupCard {
                 Text(
-                    text = "ממשק Zixgram כתוב בעברית מלאה (RTL). בחירת שפה כאן קובעת גם את שפת היעד לתרגום הודעות וגם את חבילת השפה של TDLib.",
+                    text = "ממשק 2ixgram כתוב בעברית מלאה (RTL). בחירת שפה כאן קובעת גם את שפת היעד לתרגום הודעות וגם את חבילת השפה של TDLib.",
                     color = c.mut,
                     fontSize = 13.sp
                 )
@@ -663,7 +663,7 @@ fun StickersPowerHelpSubScreen(
     val title = when (mode) {
         "STICKERS" -> "מדבקות ואמוג׳י"
         "POWER" -> "חיסכון בסוללה"
-        else -> "עזרה ומידע על Zixgram"
+        else -> "עזרה ומידע על 2ixgram"
     }
 
     SettingsSubScreenScaffold(
@@ -733,7 +733,7 @@ fun StickersPowerHelpSubScreen(
                     var versionTapCount by remember { mutableStateOf(0) }
                     var showDiagnosticsDialog by remember { mutableStateOf(false) }
 
-                    SettingsGroupCard(title = "אודות Zixgram") {
+                    SettingsGroupCard(title = "אודות 2ixgram") {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -754,14 +754,14 @@ fun StickersPowerHelpSubScreen(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.zixgram_logo_mark),
-                                contentDescription = "סמל Zixgram",
+                                contentDescription = "סמל 2ixgram",
                                 modifier = Modifier
                                     .size(56.dp)
                                     .clip(RoundedCornerShape(14.dp))
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Zixgram",
+                                    text = "2ixgram",
                                     color = c.ink,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold
@@ -775,7 +775,7 @@ fun StickersPowerHelpSubScreen(
                             }
                         }
                         Text(
-                            text = "Zixgram — אפליקציית מסרים מהירה ומאובטחת לניהול שיחות, ערוצים, קבוצות ומדיה.",
+                            text = "2ixgram — אפליקציית מסרים מהירה ומאובטחת לניהול שיחות, ערוצים, קבוצות ומדיה.",
                             color = c.ink,
                             fontSize = 14.sp
                         )

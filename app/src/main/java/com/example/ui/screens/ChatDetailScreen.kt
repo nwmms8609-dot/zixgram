@@ -20,6 +20,9 @@ import androidx.media3.datasource.DataSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -125,6 +128,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -725,7 +729,17 @@ fun ChatDetailScreen(
                         nextNewer.senderId == msg.senderId &&
                         nextNewer.isOutgoing == msg.isOutgoing &&
                         (nextNewer.dateSec - msg.dateSec) in 0..180
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(
+                                fadeInSpec = tween(220),
+                                placementSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                    ) {
                         if (showDateHeader) {
                             DateSeparatorPill(label = msg.dateGroupLabel)
                         }
@@ -925,9 +939,10 @@ fun ChatDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
+                        .clip(RoundedCornerShape(26.dp))
                         .background(if (glassEnabled) c.gl else c.card.copy(alpha = 0.96f))
-                        .border(0.9.dp, if (glassEnabled) c.gb else c.line, RoundedCornerShape(16.dp))
+                        .border(1.dp, if (glassEnabled) c.gb else c.line, RoundedCornerShape(26.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1866,9 +1881,10 @@ fun ChatDetailScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
+                                .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
+                                .clip(RoundedCornerShape(26.dp))
                                 .background(if (glassEnabled) c.gl else c.card)
-                                .border(0.9.dp, if (glassEnabled) c.gb else c.line, RoundedCornerShape(18.dp))
+                                .border(1.dp, if (glassEnabled) c.gb else c.line, RoundedCornerShape(26.dp))
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1966,25 +1982,18 @@ fun ChatDetailScreen(
                             ) { isSendMode ->
                                 if (isSendMode) {
                                     val sendActive = draftText.isNotBlank() && (activeEdit != null || !slowModeBlocked)
-                                    val pulseScale by if (sendActive && sendButtonStyle == ZixSendButtonStyle.PULSE && !powerSavingMode) {
-                                        val tr = rememberInfiniteTransition(label = "sendPulse")
-                                        tr.animateFloat(
-                                            initialValue = 0.94f,
-                                            targetValue = 1.06f,
-                                            animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse),
-                                            label = "sendPulseScale"
-                                        )
-                                    } else if (sendActive && sendButtonStyle == ZixSendButtonStyle.WAVE && !powerSavingMode) {
-                                        val tr = rememberInfiniteTransition(label = "sendWave")
-                                        tr.animateFloat(
-                                            initialValue = 0.96f,
-                                            targetValue = 1.04f,
-                                            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-                                            label = "sendWaveScale"
-                                        )
-                                    } else {
-                                        remember { mutableStateOf(1f) }
-                                    }
+                                    // One-shot spring pop when the send button
+                                    // becomes active — no infinite pulse loop.
+                                    var sendPopped by remember(sendActive) { mutableStateOf(false) }
+                                    LaunchedEffect(sendActive) { if (sendActive) sendPopped = true }
+                                    val pulseScale by animateFloatAsState(
+                                        targetValue = if (sendPopped) 1f else 0.82f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        ),
+                                        label = "sendButtonPop"
+                                    )
                                     val sendIcon = when {
                                         activeEdit != null -> Icons.Rounded.Check
                                         sendButtonStyle == ZixSendButtonStyle.ROCKET -> Icons.Rounded.RocketLaunch

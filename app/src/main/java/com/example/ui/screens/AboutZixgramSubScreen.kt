@@ -87,7 +87,7 @@ object ZixAboutContent {
         "ברוכים הבאים\nהאפליקציה הזו לא רשמית ונבנתה על ידי צוות Zix. אנחנו מפתחים כבר עשרות אפליקציות, וזו האפליקציה שתמיד, אבל תמיד, נעדכן אותה!"
 
     val TERMS_CLAUSES = listOf(
-        "1. אופי האפליקציה: Zixgram היא לקוח טלגרם לא רשמי שנבנה על ידי צוות Zix ומתחבר ישירות לשרתי Telegram באמצעות ספריית TDLib הרשמית. האפליקציה אינה קשורה ל-Telegram Messenger Inc. ואינה מופעלת מטעמה.",
+        "1. אופי האפליקציה: 2ixgram היא לקוח טלגרם לא רשמי שנבנה על ידי צוות Zix ומתחבר ישירות לשרתי Telegram באמצעות ספריית TDLib הרשמית. האפליקציה אינה קשורה ל-Telegram Messenger Inc. ואינה מופעלת מטעמה.",
         "2. שימוש מותר ואחריות המשתמש: השימוש באפליקציה כפוף לתנאי השימוש של Telegram ולחוק החל. המשתמש נושא באחריות בלעדית לכל תוכן, מדיה או קובץ שהוא שולח או משתף דרכה.",
         "3. היעדר אחריות (AS IS): האפליקציה מסופקת כמות שהיא (\"AS IS\") ללא התחייבות לזמינות רציפה, היעדר תקלות או התאמה למטרה מסוימת.",
         "4. ארנק Zix ותכונות הדגמה: ארנק Zix ורכיבי ניסיון מסוימים באפליקציה הם להדגמה בלבד ואינם מהווים שירות פיננסי אמיתי, ארנק קריפטו פעיל או שמירת כספים.",
@@ -96,7 +96,7 @@ object ZixAboutContent {
     )
 
     val PRIVACY_POINTS = listOf(
-        "• חיבור ישיר לשרתי Telegram: Zixgram מתחברת ישירות לשרתי Telegram דרך TDLib. תוכן הודעות, אנשי קשר ומספרי טלפון אינם מועלים לשרתי Zix לעולם.",
+        "• חיבור ישיר לשרתי Telegram: 2ixgram מתחברת ישירות לשרתי Telegram דרך TDLib. תוכן הודעות, אנשי קשר ומספרי טלפון אינם מועלים לשרתי Zix לעולם.",
         "• דיווח שימוש אופציונלי בהסכמה מפורשת בלבד: רק אם תבחר \"אישור\" במסך ההסכמה או בהגדרות, האפליקציה מדווחת ל-Zix אך ורק מזהה משתמש בטלגרם, שם תצוגה, שם משתמש, גרסת אפליקציה, זמן חיבור אחרון (lastSeen), אסימון התראות (FCM) ומייל לעדכונים אם הקלדת מיוזמתך.",
         "• סירוב או כיבוי בכל עת: אם בחרת \"לא עכשיו\" או כיבית את הדיווח תחת הגדרות ← פרטיות ואבטחה, האפליקציה פועלת כרגיל ואינה מדווחת דבר.",
         "• שמירה מקומית במכשיר: הגדרות העיצוב, המטמון של TDLib וקוד הנעילה (מגובב מקומית עם מלח אקראי) נשמרים במכשירך בלבד.",
@@ -105,7 +105,7 @@ object ZixAboutContent {
 
     const val COPYRIGHT_TEXT =
         "© 2026 צוות Zix\n" +
-            "שם האפליקציה Zixgram וסמליה שייכים ליוצרי Zixgram.\n" +
+            "שם האפליקציה 2ixgram וסמליה שייכים ליוצרי 2ixgram.\n" +
             "Telegram והלוגו של Telegram הם סימנים מסחריים של Telegram Messenger Inc.\n" +
             "כולל TDLib ברישיון Boost Software License 1.0.\n" +
             "ספריות Android Jetpack, Media3 ו-Coil משמשות ברישיון Apache License 2.0."
@@ -204,7 +204,7 @@ fun AboutZixgramSubScreen(
     }
 
     SettingsSubScreenScaffold(
-        title = "אודות Zixgram",
+        title = "אודות 2ixgram",
         glassEnabled = glassEnabled,
         onBack = onBack
     ) {
@@ -287,14 +287,14 @@ fun AboutZixgramSubScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.zixgram_logo_mark),
-                        contentDescription = "סמל Zixgram",
+                        contentDescription = "סמל 2ixgram",
                         modifier = Modifier
                             .size(62.dp)
                             .clip(RoundedCornerShape(16.dp))
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Zixgram",
+                            text = "2ixgram",
                             color = c.ink,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
@@ -456,18 +456,18 @@ fun AboutZixgramSubScreen(
                 AboutActionRow(
                     icon = Icons.Rounded.Share,
                     title = "שתף את האפליקציה",
-                    subtitle = "שלח קישור והמלצה על Zixgram לחברים",
+                    subtitle = "שלח קישור והמלצה על 2ixgram לחברים",
                     testTag = "about_share_button",
                     onClick = {
-                        val shareText = "נסו את Zixgram (גרסה ${BuildConfig.VERSION_NAME}) — לקוח טלגרם מהיר, מעוצב ומאובטח מבית צוות Zix!"
+                        val shareText = "נסו את 2ixgram (גרסה ${BuildConfig.VERSION_NAME}) — לקוח טלגרם מהיר, מעוצב ומאובטח מבית צוות Zix!"
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "Zixgram")
+                            putExtra(Intent.EXTRA_SUBJECT, "2ixgram")
                             putExtra(Intent.EXTRA_TEXT, shareText)
                         }
                         runCatching {
                             context.startActivity(
-                                Intent.createChooser(intent, "שתף את Zixgram")
+                                Intent.createChooser(intent, "שתף את 2ixgram")
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
                         }.onFailure {
@@ -531,7 +531,7 @@ fun AboutZixgramSubScreen(
                             }
                             is UpdateDownloadState.NeedsInstallPermission -> {
                                 Text(
-                                    text = "נדרשת הרשאת \"התקנת יישומים לא מוכרים\" עבור Zixgram במכשיר.",
+                                    text = "נדרשת הרשאת \"התקנת יישומים לא מוכרים\" עבור 2ixgram במכשיר.",
                                     color = ZixDangerRed,
                                     fontSize = 12.5.sp
                                 )

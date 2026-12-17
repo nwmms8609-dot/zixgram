@@ -102,7 +102,7 @@ object TdMediaSaver {
                 val itemUri = resolver.insert(collection, values)
                     ?: error("שמירת המדיה נכשלה")
                 resolver.openOutputStream(itemUri)?.use { out ->
-                    source.inputStream().use { input -> input.copyTo(out) }
+                    source.inputStream().use { input -> input.copyTo(out, bufferSize = 256 * 1024) }
                 } ?: error("לא ניתן לפתוח קובץ יעד")
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)

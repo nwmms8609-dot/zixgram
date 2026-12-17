@@ -234,7 +234,7 @@ fun SettingsScreen(
                     ),
                     SettingRowItem(
                         icon = Icons.Rounded.Info,
-                        title = "אודות Zixgram",
+                        title = "אודות 2ixgram",
                         subtitle = "גרסה, תנאי שימוש, פרטיות, רישיונות ושיתוף",
                         iconBg = ZixAccentBlue,
                         testTag = "setting_about",
@@ -325,8 +325,8 @@ fun SettingsScreen(
                         .padding(bottom = 12.dp)
                         .height(44.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(c.card)
-                        .border(1.dp, c.line, RoundedCornerShape(22.dp))
+                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+                        .border(1.dp, c.gb, RoundedCornerShape(22.dp))
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -361,7 +361,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(c.card)
+                    .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
                     .clickable { onOpenSection(SettingsSection.ACCOUNT) }
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("settings_account_card"),
@@ -388,7 +388,7 @@ fun SettingsScreen(
                     Text(
                         text = listOfNotNull(
                             profile.phone.takeIf { it.isNotBlank() },
-                            profile.username.takeIf { it.isNotBlank() }?.let { "@$it" }
+                            profile.username.takeIf { it.isNotBlank() }?.let { "\u2066@$it\u2069" }
                         ).ifEmpty { listOf("מחובר") }.joinToString(" • "),
                         color = c.mut,
                         fontSize = 13.sp,
@@ -406,7 +406,7 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(c.card)
+                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -460,7 +460,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(c.card)
+                    .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
             ) {
                 displayedRows.forEachIndexed { index, item ->
                     Row(
@@ -515,7 +515,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(26.dp))
-                    .background(c.card)
+                    .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
                     .clickable(onClick = onLogOutClick)
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("settings_logout_button"),
