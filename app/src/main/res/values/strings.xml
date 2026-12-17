@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Zixgram</string>
+    <string name="unofficial_client_note">Zixgram • מסרים מהירים ומאובטחים</string>
+    <string name="tab_chats">צ’אטים</string>
+    <string name="tab_contacts">אנשי קשר</string>
+    <string name="tab_settings">הגדרות</string>
+    <string name="tab_profile">פרופיל</string>
+    <string name="search_chats">חיפוש צ’אטים</string>
+    <string name="search_contacts">חיפוש אנשי קשר</string>
+    <string name="search_features">חיפוש בפיצ’רים</string>
+    <string name="filter_all_chats">כל הצ’אטים</string>
+    <string name="filter_unread_chats">לא נקראו</string>
+    <string name="features_title">פיצ’רים</string>
+    <string name="settings_title">הגדרות</string>
+    <string name="contacts_title">אנשי קשר</string>
+    <string name="by_zix">by Zix</string>
+    <string name="link_device_title">קישור מכשיר</string>
+    <string name="link_device_instructions">באפליקציה הרשמית: הגדרות ← מכשירים ← קישור מכשיר, וסרקו את הקוד.</string>
+    <string name="close">סגור</string>
+</resources>

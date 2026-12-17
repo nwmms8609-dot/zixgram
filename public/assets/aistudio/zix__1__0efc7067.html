@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zix</title>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8ecf1;--card:#fff;--ink:#141a22;--mut:#6a7584;--ac:#3b8de0;--acs:rgba(59,141,224,.15);--gl:rgba(255,255,255,.52);--gb:rgba(255,255,255,.8);--sh:0 10px 32px rgba(20,40,70,.16);--snow:rgba(59,141,224,.35);--line:rgba(20,40,70,.07);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1118;--card:#161d28;--ink:#eef2f7;--mut:#8b97a8;--gl:rgba(34,46,64,.5);--gb:rgba(255,255,255,.16);--sh:0 10px 32px rgba(0,0,0,.55);--snow:rgba(255,255,255,.45);--line:rgba(255,255,255,.07);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0c1118;--card:#161d28;--ink:#eef2f7;--mut:#8b97a8;--gl:rgba(34,46,64,.5);--gb:rgba(255,255,255,.16);--sh:0 10px 32px rgba(0,0,0,.55);--snow:rgba(255,255,255,.45);--line:rgba(255,255,255,.07);color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Heebo,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+#app{position:relative;height:100%;max-width:480px;margin:0 auto;overflow:hidden}
+.scr{position:absolute;inset:0;overflow-y:auto;padding:0 14px 150px;opacity:0;filter:blur(18px);transform:scale(.97);pointer-events:none;transition:opacity .35s,filter .35s,transform .35s}
+.scr.on{opacity:1;filter:none;transform:none;pointer-events:auto}
+.hd{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0 10px}
+.hd h1{margin:0;font-size:22px;font-weight:700;flex:1}
+.logo{color:var(--ac);font-size:26px!important;letter-spacing:-.5px}
+.gl{background:var(--gl);-webkit-backdrop-filter:blur(22px) saturate(190%);backdrop-filter:blur(22px) saturate(190%);border:1px solid var(--gb);box-shadow:var(--sh),inset 0 1px 0 var(--gb),inset 0 -1px 0 rgba(255,255,255,.05)}
+.gb{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.gbs{display:flex;gap:8px}
+.card{background:var(--card);border-radius:26px;margin:0 0 12px;overflow:hidden}
+.sch{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:22px;padding:0 16px;height:46px;color:var(--mut);margin-bottom:12px}
+.sch input{flex:1;border:0;background:none;font:inherit;color:var(--ink);outline:0;min-width:0}
+.seg{display:flex;padding:4px;border-radius:20px;margin-bottom:12px}
+.seg button{flex:1;height:38px;border-radius:16px;color:var(--mut);font-weight:500;transition:background .25s,color .25s}
+.seg button.on{background:var(--acs);color:var(--ac)}
+.row{display:flex;align-items:center;gap:12px;padding:10px 14px}
+.av{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:20px;flex:none}
+.rb{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rb b{font-weight:500;font-size:16px}
+.rb span,.rb small{color:var(--mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm{display:flex;flex-direction:column;align-items:flex-start;gap:5px;color:var(--mut);font-size:12px}
+.bd{font-style:normal;background:var(--ac);color:#fff;border-radius:11px;min-width:22px;height:22px;padding:0 6px;display:grid;place-items:center;font-size:12px;font-weight:700;box-sizing:border-box}
+.ico{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;color:#fff;flex:none}
+.sec{color:var(--ac);font-weight:500;font-size:15px;padding:14px 16px 2px}
+.prof{text-align:center;padding:6px 0 16px}
+.big{width:128px;height:128px;border-radius:50%;margin:0 auto 14px;display:grid;place-items:center;font-size:52px;font-weight:700;color:#fff;background:conic-gradient(from 210deg,#2f7fd6,#5bb0f0,#2f7fd6);box-shadow:var(--sh)}
+.prof h2{margin:0;font-size:24px}.prof p{margin:4px 0 0;color:var(--mut)}
+.tri{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.tri button{background:var(--card);border-radius:22px;padding:14px 4px 12px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:14px;font-weight:500}
+.wal{padding:18px}
+.wal h3{margin:0 0 4px;font-size:18px}.wal p{margin:0 0 14px;color:var(--mut);font-size:14px;line-height:1.5}
+.cta{background:var(--ac);color:#fff;border-radius:22px;height:46px;width:100%;font-weight:700;box-shadow:0 6px 18px rgba(59,141,224,.4);transition:transform .15s}
+.cta:active{transform:scale(.97)}
+.bal{font-size:38px;font-weight:700;margin:2px 0 14px;direction:ltr;text-align:right}
+.two{display:flex;gap:10px}.two .cta{background:var(--acs);color:var(--ac);box-shadow:none}
+.fx{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid var(--line)}
+.fx:last-child{border:0}
+.fx div{flex:1}.fx b{font-weight:500;display:block}
+.cr{display:inline-block;font-size:11px;color:var(--ac);background:var(--acs);border-radius:8px;padding:1px 7px;margin-top:3px}
+.sw{width:50px;height:30px;border-radius:15px;background:rgba(120,130,145,.35);position:relative;flex:none;transition:background .25s}
+.sw::after{content:"";position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.25);transition:transform .25s}
+.sw.on{background:var(--ac)}.sw.on::after{transform:translateX(-20px)}
+#nav{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 28px));display:flex;padding:6px;border-radius:34px;z-index:20}
+#nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 7px;font-size:13px;font-weight:500;color:var(--ink);position:relative;z-index:1;transition:color .25s}
+#nav button.on{color:var(--ac)}
+#nav button span{position:relative}
+#nav i{position:absolute;top:-8px;left:100%;margin-left:-14px;font-style:normal;background:var(--ac);color:#fff;font-size:11px;border-radius:10px;min-width:20px;height:20px;display:grid;place-items:center;padding:0 5px;box-sizing:border-box}
+#pl{position:absolute;top:6px;bottom:6px;left:0;border-radius:28px;background:var(--acs);transition:transform .45s cubic-bezier(.3,1.25,.5,1),width .3s}
+#scrim{position:fixed;inset:0;background:rgba(10,20,35,.35);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .3s;z-index:30}
+#sheet{position:fixed;left:50%;bottom:0;width:min(480px,100%);transform:translate(-50%,105%);z-index:31;border-radius:30px 30px 0 0;padding:22px 22px calc(26px + env(safe-area-inset-bottom,0px));text-align:center;transition:transform .5s cubic-bezier(.2,1,.3,1)}
+body.q #scrim{opacity:1;pointer-events:auto}body.q #sheet{transform:translate(-50%,0)}
+#sheet h3{margin:0 0 4px;font-size:20px}#sheet p{margin:0 0 14px;color:var(--mut);font-size:14px;line-height:1.55}
+.qr{width:200px;height:200px;background:#fff;border-radius:20px;padding:12px;margin:0 auto 14px;box-sizing:border-box}
+.back{transform:scaleX(-1)}
+.sn{position:fixed;inset:0;pointer-events:none;z-index:10;overflow:hidden}
+.sn span{position:absolute;top:-10px;border-radius:50%;background:var(--snow);animation:fall linear infinite}
+@keyframes fall{to{transform:translate(30px,105vh)}}
+@media (prefers-reduced-motion:reduce){.sn{display:none}*{transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div class="sn" id="sn"></div>
+<div id="app">
+<section class="scr" id="s-chats">
+ <div class="hd"><h1 class="logo">Zix</h1><div class="gbs"><button class="gb gl" data-a="qr" id="q1"></button><button class="gb gl" data-i="more"></button></div></div>
+ <div class="sch"><span data-i="search"></span><input placeholder="חיפוש צ’אטים" id="cs"></div>
+ <div class="seg gl" id="seg"><button class="on" data-a="flt" data-v="0">כל הצ’אטים</button><button data-a="flt" data-v="1">לא נקראו</button></div>
+ <div class="card" id="cl"></div>
+</section>
+<section class="scr" id="s-contacts">
+ <div class="hd"><h1>אנשי קשר</h1><div class="gbs"><button class="gb gl" data-i="search"></button></div></div>
+ <div class="card" id="ct"></div>
+</section>
+<section class="scr" id="s-settings">
+ <div class="hd"><h1>הגדרות</h1><div class="gbs"><button class="gb gl" data-a="go" data-to="features" data-i="search"></button><button class="gb gl" data-a="qr" data-i="qr"></button></div></div>
+ <div class="card row" data-a="go" data-to="profile"><div class="av" style="background:#4aa3e8;width:44px;height:44px;font-size:17px">א</div><div class="rb"><b>החשבון שלי</b><span>מחובר/ת דרך קישור מכשיר</span></div></div>
+ <div class="card" id="st"></div>
+</section>
+<section class="scr" id="s-features">
+ <div class="hd"><button class="gb gl back" data-a="go" data-to="settings" data-i="back"></button><h1>פיצ’רים</h1></div>
+ <div class="sch"><span data-i="search"></span><input placeholder="חיפוש בפיצ’רים" id="fs"></div>
+ <div class="card" id="fl"></div>
+</section>
+<section class="scr" id="s-profile">
+ <div class="hd"><div></div><div class="gbs"><button class="gb gl" data-a="qr" data-i="qr"></button><button class="gb gl" data-i="more"></button></div></div>
+ <div class="prof"><div class="big">א</div><h2>השם שלך</h2><p>מחובר/ת</p></div>
+ <div class="tri"><button data-a="go" data-to="settings"><span data-i="gear" style="color:var(--ac)"></span>הגדרות</button><button><span data-i="edit" style="color:var(--ac)"></span>ערוך פרטים</button><button><span data-i="user" style="color:var(--ac)"></span>הגדר תמונה</button></div>
+ <div class="card wal" id="wal"></div>
+</section>
+</div>
+
+<nav id="nav" class="gl"><i id="pl"></i>
+ <button data-a="go" data-to="profile"><span data-i="user"></span>פרופיל</button>
+ <button data-a="go" data-to="settings"><span data-i="gear"></span>הגדרות</button>
+ <button data-a="go" data-to="contacts"><span data-i="people"></span>אנשי קשר</button>
+ <button data-a="go" data-to="chats"><span data-i="chat"></span>צ’אטים</button>
+</nav>
+<div id="scrim" data-a="qr"></div>
+<div id="sheet" class="gl">
+ <h3>קישור מכשיר</h3>
+ <p>בטלגרם הרגיל: הגדרות ← מכשירים ← קישור מכשיר, וסרקו את הקוד.</p>
+ <div class="qr" id="qrbox"></div>
+ <p>קוד לדוגמה. החיבור האמיתי יתווסף בגרסת האנדרואיד.</p>
+ <button class="cta" data-a="qr">סגור</button>
+</div>
+
+<script>
+const P={chat:'<path d="M4 5h16v11H9l-5 4z"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-6 15-6 16 0"/>',people:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-5.5 11.2-5.5 12 0M16 4.6a3.5 3.5 0 010 6.8M18 14c2.3.6 3.5 2.6 3.7 5"/>',lock:'<rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 018 0v3"/>',bell:'<path d="M6 17v-6a6 6 0 0112 0v6l2 2H4z"/>',data:'<circle cx="12" cy="12" r="8"/><path d="M12 7v5l4 2"/>',folder:'<path d="M3 6h7l2 2h9v11H3z"/>',wallet:'<rect x="3" y="6" width="18" height="13" rx="3.5"/><path d="M16 12.5h3"/>',gear:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" stroke-dasharray="3.2 2.7"/>',search:'<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/>',qr:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM19.5 19.5h1.5"/>',more:'<circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/>',back:'<path d="M9 5l7 7-7 7"/>',edit:'<path d="M4 20l1-4L16 5l3 3L8 19z"/>',star:'<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6L12 16.7 6.6 19.6l1.1-6L3.2 9.4l6.1-.8z"/>',send:'<path d="M4 12l16-8-5 16-3-6z"/>'};
+const ic=(n,s=22)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+const $=s=>document.querySelector(s);
+document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=ic(e.dataset.i));
+$('#q1').innerHTML=ic('qr');
+
+const chats=[["משפחה","אמא: מתי מגיעים?","20:41",3,"#e0734a"],["צוות Zix","הגרסה החדשה מוכנה לבדיקה","19:02",12,"#3b8de0"],["דנה","שלחתי לך את הקובץ","18:15",0,"#8a62d6"],["חדשות טכנולוגיה","בטא חדש יצא היום","16:30",28,"#2aa37a"],["יובל","😂😂","אתמול",0,"#d65a8a"],["קבוצת ריצה","מחר ב-6:30 בפארק","אתמול",0,"#d89a20"],["בוט תרגום","/start","שבת",0,"#5a6ad6"]];
+const total=chats.reduce((a,c)=>a+c[3],0);
+let flt=0,q='';
+function drawChats(){
+ $('#cl').innerHTML=chats.filter(c=>(!flt||c[3])&&c[0].includes(q)).map(c=>`<div class="row"><div class="av" style="background:${c[4]}">${c[0][0]}</div><div class="rb"><b>${c[0]}</b><span>${c[1]}</span></div><div class="rm"><small>${c[2]}</small>${c[3]?`<i class="bd">${c[3]}</i>`:''}</div></div>`).join('')||'<div class="row"><div class="rb"><span>אין צ’אטים להצגה</span></div></div>';
+}
+$('#cs').oninput=e=>{q=e.target.value;drawChats()};
+$('#ct').innerHTML=[["דנה כהן","נראתה לאחרונה היום"],["יובל לוי","מחובר"],["נועה בר","נראתה לאחרונה אתמול"],["עמית ישראלי","נראה לאחרונה לפני שעה"],["רוני אשכנזי","מחוברת"]].map((c,i)=>`<div class="row"><div class="av" style="background:hsl(${i*67+200} 55% 52%)">${c[0][0]}</div><div class="rb"><b>${c[0]}</b><span>${c[1]}</span></div></div>`).join('');
+
+const S=[["user","חשבון","מספר, שם משתמש, אודות","#3b8de0"],["chat","הגדרות הצ’אט","טפט, מצב לילה, הנפשות","#e09a2c"],["lock","פרטיות ואבטחה","נראה לאחרונה, מכשירים","#3dae5a"],["bell","התראות","צלילים, שיחות, תגים","#dc4d5c"],["data","נתונים ואחסון","הורדת מדיה וחיסכון","#4b62d6"],["folder","תיקיות צ’אטים","מיון צ’אטים לתיקיות","#3b8de0"],["wallet","ארנק Zix","הרשמה חינם, שליחה וקבלה","#2aa8a0","profile"],["star","פיצ’רים","51 תוספות של Zix","#8a62d6","features"]];
+$('#st').innerHTML=S.map(s=>`<div class="row" data-a="go" data-to="${s[4]||'settings'}"><div class="ico" style="background:${s[3]}">${ic(s[0])}</div><div class="rb"><b>${s[1]}</b><span>${s[2]}</span></div></div>`).join('');
+
+const F="מראה זכוכית|טשטוש במעברים|תפריט תחתון צף|שלג ברקע|ערכות נושא|צבע הדגשה אישי|חיפוש בהגדרות|סימון כנקרא בהחלקה|תיקיות צ’אטים|ארכיון חכם|הודעות מתוזמנות|תרגום בלחיצה|מצב רפאים|נעילת צ’אט בטביעת אצבע|מחיקה אוטומטית|שמירת הודעות שנמחקו|היסטוריית עריכות|תגובות מהירות|שליחה בשקט|תצוגה מקדימה של קישורים|גופן מותאם|גודל טקסט|בועות מעוגלות|רקע צ’אט חי|מדבקות מועדפות|הורדת מדיה חכמה|חיסכון בנתונים|חיסכון בסוללה|ניקוי מטמון|גיבוי הגדרות|כמה חשבונות|מעבר חשבון מהיר|סינון ספאם|סימון חשוב|תזכורת מהודעה|סטטיסטיקת צ’אט|חיפוש בתוך תמונות|תמלול הודעות קוליות|מהירות הפעלה קולית|שמירה לענן אישי|העברה בלי ציטוט|העתקת טקסט מתמונה|מצב קריאה|מצב לילה אוטומטי|ארנק Zix|שליחת כסף בצ’אט|בקשת תשלום|קופת קבוצה|היסטוריית תשלומים|כרטיס מתנה|קישור לקבלת תשלום".split("|").map((n,i)=>({n,on:i<44}));
+function drawF(){
+ const t=$('#fs').value;
+ $('#fl').innerHTML=F.map((f,i)=>f.n.includes(t)?`<div class="fx" data-a="tog" data-v="${i}"><div><b>${f.n}</b><span class="cr">by Zix</span></div><span class="sw ${f.on?'on':''}"></span></div>`:'').join('')||'<div class="fx"><div><b>לא נמצא פיצ’ר כזה</b></div></div>';
+}
+$('#fs').oninput=drawF;
+
+let reg=false;
+function drawW(){
+ $('#wal').innerHTML=reg?`<h3>ארנק Zix</h3><div class="bal">₪0.00</div><div class="two"><button class="cta">שלח</button><button class="cta">קבל</button></div>`:`<h3>ארנק Zix</h3><p>שלחו וקבלו כסף ישירות מהצ’אט. ההרשמה חינם ולוקחת רגע.</p><button class="cta" data-a="reg">הרשמה בחינם</button>`;
+}
+
+function seeded(n){let s=n;return()=>(s=(s*1664525+1013904223)%4294967296)/4294967296}
+(function(){const r=seeded(7),N=25;let o='';
+ const fin=(x,y)=>`<rect x="${x}" y="${y}" width="7" height="7" fill="#111"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3" fill="#111"/>`;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){const c=(x<8&&y<8)||(x>16&&y<8)||(x<8&&y>16);if(!c&&r()>.5)o+=`<rect x="${x}" y="${y}" width="1" height="1" fill="#111"/>`}
+ $('#qrbox').innerHTML=`<svg viewBox="0 0 25 25" width="100%" height="100%">${o}${fin(0,0)}${fin(18,0)}${fin(0,18)}</svg>`})();
+
+const map={chats:'chats',contacts:'contacts',settings:'settings',features:'settings',profile:'profile'};
+function place(){const b=document.querySelector('#nav button.on');if(!b)return;const p=$('#pl');p.style.width=b.offsetWidth+'px';p.style.transform=`translateX(${b.offsetLeft}px)`}
+function show(n){
+ document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='s-'+n));
+ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.to===map[n]));
+ place();
+}
+const A={
+ go:t=>show(t.dataset.to),
+ qr:()=>document.body.classList.toggle('q'),
+ flt:t=>{flt=+t.dataset.v;document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b===t));drawChats()},
+ tog:t=>{const f=F[+t.dataset.v];f.on=!f.on;t.querySelector('.sw').classList.toggle('on',f.on)},
+ reg:t=>{t.textContent='מייצרים ארנק…';setTimeout(()=>{reg=true;F[44].on=true;drawW()},700)}
+};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t)A[t.dataset.a](t)});
+
+const badge=document.createElement('i');badge.textContent=total;
+document.querySelector('#nav button[data-to="chats"] span').appendChild(badge);
+
+const sn=$('#sn');
+for(let i=0;i<16;i++){const s=document.createElement('span'),z=2+Math.random()*4;s.style.cssText=`left:${Math.random()*100}%;width:${z}px;height:${z}px;animation-duration:${9+Math.random()*10}s;animation-delay:-${Math.random()*14}s`;sn.appendChild(s)}
+
+drawChats();drawF();drawW();show('chats');
+addEventListener('resize',place);
+if(document.fonts)document.fonts.ready.then(place);
+</script>
+</body>
+</html>

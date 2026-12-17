@@ -1,0 +1,389 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.firebase.AnnouncementDoc
+import com.example.data.firebase.AppUpdateDoc
+import com.example.data.firebase.ContactLinkItem
+import com.example.data.firebase.FirebaseConnectionStatus
+import com.example.data.firebase.UserReportDoc
+import com.example.data.firebase.ZixFirebaseRulesHelper
+import com.example.ui.theme.LocalZixColors
+import com.example.ui.theme.ZixDangerRed
+import com.example.ui.theme.ZixSuccessGreen
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AdminPanelSubScreen(
+    firebaseUid: String?,
+    firebaseEmail: String?,
+    firebaseConnectionStatus: FirebaseConnectionStatus = FirebaseConnectionStatus(),
+    isServerAdminVerified: Boolean,
+    isAdminVerifying: Boolean,
+    adminErrorMessage: String?,
+    isBusy: Boolean,
+    imageUploadProgress: Float?,
+    apkUploadProgress: Float?,
+    announcements: List<AnnouncementDoc>,
+    users: List<UserReportDoc>,
+    contactLinks: List<ContactLinkItem>,
+    updates: List<AppUpdateDoc>,
+    glassEnabled: Boolean,
+    onBack: () -> Unit,
+    onSignInGoogleAdmin: () -> Unit,
+    onVerifyAdminAccess: () -> Unit,
+    onCheckFirebaseConnection: () -> Unit = {},
+    onUploadAnnouncementImage: (Uri, (String) -> Unit) -> Unit,
+    onSaveAnnouncement: (AnnouncementDoc) -> Unit,
+    onToggleAnnouncementEnabled: (String, Boolean) -> Unit,
+    onDeleteAnnouncement: (String) -> Unit,
+    onSendAlert: (title: String, body: String, targetAll: Boolean, selectedUsers: List<UserReportDoc>, sendEmail: Boolean) -> Unit,
+    onSaveContactLinks: (List<ContactLinkItem>) -> Unit,
+    onPublishUpdate: (
+        apkUri: Uri?,
+        apkFileName: String,
+        apkSizeBytes: Long,
+        fallbackApkUrl: String,
+        versionCode: Long,
+        versionName: String,
+        releaseNotes: String,
+        mandatory: Boolean,
+        onDone: (Boolean) -> Unit
+    ) -> Unit,
+    onCancelApkUpload: () -> Unit,
+    onDeleteUpdate: (AppUpdateDoc) -> Unit,
+    onShowMessage: (String) -> Unit
+) {
+    val c = LocalZixColors.current
+    var selectedTab by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(firebaseUid) {
+        onCheckFirebaseConnection()
+        if (!firebaseUid.isNullOrBlank()) {
+            onVerifyAdminAccess()
+        }
+    }
+
+    SettingsSubScreenScaffold(
+        title = "פאנל ניהול Zix",
+        glassEnabled = glassEnabled,
+        onBack = onBack
+    ) {
+        // Always-visible live Firebase telemetry & connection status card
+        item {
+            val isConn = firebaseConnectionStatus.isConnected
+            val statusColor = if (isConn) ZixSuccessGreen else ZixDangerRed
+            SettingsGroupCard(title = "סטטוס חיבור Firebase") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isConn) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                            contentDescription = null,
+                            tint = statusColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Firebase מחובר: ${if (isConn) "כן" else "לא"} (Firebase connected: ${if (isConn) "yes" else "no"})",
+                                color = statusColor,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.testTag("admin_firebase_connected_status")
+                            )
+                            Text(
+                                text = "משתמשים שנקראו: ${users.size}",
+                                color = c.ink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.testTag("admin_users_read_count")
+                            )
+                        }
+                    }
+                    IconButton(onClick = onCheckFirebaseConnection) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "רענן בדיקת חיבור", tint = c.ac)
+                    }
+                }
+                Text(
+                    text = "פרויקט: ${firebaseConnectionStatus.projectId} • מסד נתונים: ${firebaseConnectionStatus.databaseId.ifBlank { "default" }}",
+                    color = c.mut,
+                    fontSize = 11.5.sp
+                )
+                Text(
+                    text = firebaseConnectionStatus.detail,
+                    color = c.mut,
+                    fontSize = 11.5.sp
+                )
+                if (!firebaseUid.isNullOrBlank()) {
+                    Text(
+                        text = "חשבון מחובר: ${firebaseEmail.orEmpty().ifBlank { firebaseUid }} • UID: $firebaseUid",
+                        color = c.ac,
+                        fontSize = 11.5.sp
+                    )
+                }
+            }
+        }
+
+        if (firebaseUid.isNullOrBlank() || !isServerAdminVerified) {
+            item {
+                SettingsGroupCard(title = "אימות מנהל בשרת (Google Sign-In + Firestore UID)") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = null,
+                            tint = c.ac,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Text(
+                            text = if (firebaseUid.isNullOrBlank()) {
+                                "יש להתחבר עם חשבון Google של המנהל (${ZixFirebaseRulesHelper.ADMIN_EMAIL}) כדי לאמת הרשאות מול כללי האבטחה ב-Firestore."
+                            } else {
+                                "מחובר בתור ${firebaseEmail ?: firebaseUid}, אך השרת טרם אישר הרשאת מנהל במסמך /admins/$firebaseUid או באימייל מאומת."
+                            },
+                            color = c.ink,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp
+                        )
+                    }
+                    if (!adminErrorMessage.isNullOrBlank()) {
+                        Text(
+                            text = adminErrorMessage,
+                            color = ZixDangerRed,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                    if (isAdminVerifying) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(color = c.ac, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("מאמת הרשאות מול השרת...", color = c.ac, fontSize = 13.sp)
+                        }
+                    } else {
+                        Button(
+                            onClick = onSignInGoogleAdmin,
+                            colors = ButtonDefaults.buttonColors(containerColor = c.ac),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_google_signin_button")
+                        ) {
+                            Text(
+                                text = if (firebaseUid.isNullOrBlank()) "התחבר עם Google כמנהל" else "החלף חשבון Google",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (!firebaseUid.isNullOrBlank()) {
+                            OutlinedButton(
+                                onClick = onVerifyAdminAccess,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("בדוק שוב הרשאות מנהל בשרת")
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            item {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val tabs = listOf(
+                        Triple(0, "הכרזות (${announcements.size})", Icons.Rounded.Campaign),
+                        Triple(1, "משתמשים (${users.size})", Icons.Rounded.Group),
+                        Triple(2, "התראות", Icons.Rounded.NotificationsActive),
+                        Triple(3, "קישורים (${contactLinks.size})", Icons.Rounded.Link),
+                        Triple(4, "עדכונים (${updates.size})", Icons.Rounded.SystemUpdateAlt)
+                    )
+                    tabs.forEach { (idx, label, icon) ->
+                        FilterChip(
+                            selected = selectedTab == idx,
+                            onClick = { selectedTab = idx },
+                            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text(label, fontSize = 12.sp) },
+                            modifier = Modifier.testTag("admin_tab_$idx")
+                        )
+                    }
+                }
+            }
+
+            if (!adminErrorMessage.isNullOrBlank()) {
+                item {
+                    SettingsGroupCard {
+                        Text(adminErrorMessage, color = ZixDangerRed, fontSize = 12.5.sp)
+                    }
+                }
+            }
+
+            when (selectedTab) {
+                0 -> item {
+                    AdminAnnouncementsManager(
+                        announcements = announcements,
+                        isBusy = isBusy,
+                        imageUploadProgress = imageUploadProgress,
+                        onUploadImage = onUploadAnnouncementImage,
+                        onSaveAnnouncement = onSaveAnnouncement,
+                        onToggleEnabled = onToggleAnnouncementEnabled,
+                        onDeleteAnnouncement = onDeleteAnnouncement
+                    )
+                }
+                1 -> item {
+                    AdminUsersListCard(users = users)
+                }
+                2 -> item {
+                    AdminAlertsManager(
+                        users = users,
+                        isBusy = isBusy,
+                        onSendAlert = onSendAlert
+                    )
+                }
+                3 -> item {
+                    AdminContactLinksManager(
+                        initialLinks = contactLinks,
+                        isBusy = isBusy,
+                        onSaveLinks = onSaveContactLinks
+                    )
+                }
+                4 -> item {
+                    AdminUpdatesManager(
+                        updates = updates,
+                        isBusy = isBusy,
+                        apkUploadProgress = apkUploadProgress,
+                        onPublishUpdate = onPublishUpdate,
+                        onCancelUpload = onCancelApkUpload,
+                        onDeleteUpdate = onDeleteUpdate,
+                        onShowMessage = onShowMessage
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminUsersListCard(users: List<UserReportDoc>) {
+    val c = LocalZixColors.current
+    val nowMs = remember(users) { System.currentTimeMillis() }
+    val onlineCount = remember(users, nowMs) {
+        users.count { ZixFirebaseRulesHelper.isUserOnline(it.lastSeen, nowMs) }
+    }
+    val fmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
+
+    SettingsGroupCard(title = "משתמשים מדווחים (${users.size}) • מחוברים כעת: $onlineCount") {
+        if (users.isEmpty()) {
+            Text(
+                text = "אין משתמשים מדווחים ב-Firestore עדיין (או שנדרש חיבור/אימות מנהל).",
+                color = c.mut,
+                fontSize = 13.sp
+            )
+        } else {
+            users.forEachIndexed { idx, u ->
+                val isOnline = ZixFirebaseRulesHelper.isUserOnline(u.lastSeen, nowMs)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(if (isOnline) ZixSuccessGreen else c.mut.copy(alpha = 0.4f))
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = u.displayName.ifBlank { "משתמש ללא שם" } +
+                                if (u.username.isNotBlank()) " (@${u.username})" else "",
+                            color = c.ink,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        val seenStr = u.lastSeen?.toDate()?.let { fmt.format(Date(it.time)) } ?: "לא ידוע"
+                        Text(
+                            text = "TG: ${u.telegramUserId} • v${u.appVersion.ifBlank { "?" }} • נצפה: $seenStr",
+                            color = c.mut,
+                            fontSize = 11.5.sp
+                        )
+                        if (u.emailForUpdates.isNotBlank()) {
+                            Text(
+                                text = "מייל לעדכונים: ${u.emailForUpdates}",
+                                color = c.ac,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (isOnline) "מחובר" else "לא מקוון",
+                        color = if (isOnline) ZixSuccessGreen else c.mut,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (idx < users.lastIndex) HorizontalDivider(color = c.line)
+            }
+        }
+    }
+}

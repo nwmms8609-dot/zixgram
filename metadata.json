@@ -1,0 +1,8 @@
+{
+  "name": "טלגרם",
+  "description": "Compiles your application while strictly preserving original design, code structure, and established styling standards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,161 @@
+{
+  "entities": {
+    "UserReport": {
+      "title": "UserReport",
+      "description": "Opt-in consented Zixgram user telemetry document stored at users/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching the document ID." },
+        "telegramUserId": { "type": "integer", "description": "Numeric Telegram user ID." },
+        "displayName": { "type": "string", "description": "Display name shown in Zix admin panel." },
+        "username": { "type": "string", "description": "Public Telegram @username (optional)." },
+        "appVersion": { "type": "string", "description": "Installed Zixgram versionName." },
+        "versionCode": { "type": "integer", "description": "Installed Zixgram versionCode." },
+        "pushToken": { "type": "string", "description": "FCM registration token." },
+        "emailForUpdates": { "type": "string", "description": "Optional update alert email supplied by the user." },
+        "lastSeen": { "type": "string", "format": "date-time", "description": "Server timestamp updated every 60s while app is active." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set once on creation (immutable)." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated on every write." }
+      },
+      "required": [
+        "uid",
+        "telegramUserId",
+        "displayName",
+        "username",
+        "appVersion",
+        "versionCode",
+        "pushToken",
+        "emailForUpdates",
+        "lastSeen",
+        "updatedAt"
+      ]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Zix announcement shown in chats, startup popup, or About screen.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Announcement headline." },
+        "text": { "type": "string", "description": "Announcement body text." },
+        "imageUrl": { "type": "string", "description": "Optional image URL." },
+        "link": { "type": "string", "description": "Optional primary link." },
+        "buttonLabel": { "type": "string", "description": "Optional CTA button label." },
+        "buttonLink": { "type": "string", "description": "Optional CTA button target URL." },
+        "enabled": { "type": "boolean", "description": "Whether announcement is active." },
+        "showChatBanner": { "type": "boolean", "description": "Show banner above chats." },
+        "showStartupPopup": { "type": "boolean", "description": "Show popup dialog on app start." },
+        "showFirstLaunchIntro": { "type": "boolean", "description": "Show in first launch intro." },
+        "showInAbout": { "type": "boolean", "description": "Show in About screen." },
+        "startAtMs": { "type": "integer", "description": "Optional schedule start epoch ms (0 = none)." },
+        "endAtMs": { "type": "integer", "description": "Optional schedule end epoch ms (0 = none)." },
+        "targetAll": { "type": "boolean", "description": "Target all users." },
+        "targetUserIds": { "type": "array", "description": "Specific Telegram user IDs when targetAll is false." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": [
+        "title",
+        "text",
+        "imageUrl",
+        "link",
+        "buttonLabel",
+        "buttonLink",
+        "enabled",
+        "showChatBanner",
+        "showStartupPopup",
+        "showFirstLaunchIntro",
+        "showInAbout",
+        "startAtMs",
+        "endAtMs",
+        "targetAll",
+        "targetUserIds",
+        "updatedAt"
+      ]
+    },
+    "ContactLinksConfig": {
+      "title": "ContactLinksConfig",
+      "description": "Global contact links configuration stored at app_config/contact_links.",
+      "type": "object",
+      "properties": {
+        "links": { "type": "array", "description": "List of contact link maps (id, label, url, enabled)." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["links", "updatedAt"]
+    },
+    "AppUpdate": {
+      "title": "AppUpdate",
+      "description": "Zixgram APK release entry stored in updates/{updateId}.",
+      "type": "object",
+      "properties": {
+        "versionCode": { "type": "integer", "description": "Numeric Android versionCode." },
+        "versionName": { "type": "string", "description": "Semantic version string." },
+        "releaseNotes": { "type": "string", "description": "Release changelog." },
+        "apkUrl": { "type": "string", "description": "Download URL for APK." },
+        "storagePath": { "type": "string", "description": "Optional Firebase Storage object path." },
+        "fileSizeBytes": { "type": "integer", "description": "APK byte size." },
+        "mandatory": { "type": "boolean", "description": "Whether update blocks app use until installed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": [
+        "versionCode",
+        "versionName",
+        "releaseNotes",
+        "apkUrl",
+        "storagePath",
+        "fileSizeBytes",
+        "mandatory",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminAlert": {
+      "title": "AdminAlert",
+      "description": "Push/in-app alert sent by Zix admin to all or selected Firebase UIDs.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Alert headline." },
+        "body": { "type": "string", "description": "Alert message body." },
+        "targetAll": { "type": "boolean", "description": "Whether targeted to all users." },
+        "targetUids": { "type": "array", "description": "Targeted Firebase Auth UIDs when targetAll is false." },
+        "sendEmail": { "type": "boolean", "description": "Optional email flag." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." }
+      },
+      "required": ["title", "body", "targetAll", "targetUids", "sendEmail", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed admin allowlist marker document at admins/{uid}.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "description": "Admin role label." }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "Opted-in user telemetry readable only by the owning user or an admin."
+    },
+    "/announcements/{annId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Publicly readable Zix announcements, writable only by verified admins."
+    },
+    "/app_config/{docId}": {
+      "schema": { "$ref": "#/entities/ContactLinksConfig" },
+      "description": "Publicly readable app configuration (contact links), writable only by verified admins."
+    },
+    "/updates/{updateId}": {
+      "schema": { "$ref": "#/entities/AppUpdate" },
+      "description": "Publicly readable app update metadata, writable only by verified admins."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/AdminAlert" },
+      "description": "Targeted in-app alerts readable by targeted authenticated users or admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-only admin allowlist documents managed in Firebase Console."
+    }
+  }
+}

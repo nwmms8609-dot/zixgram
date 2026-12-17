@@ -1,0 +1,176 @@
+package com.example.data.firebase
+
+import androidx.annotation.Keep
+import androidx.compose.runtime.Immutable
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.IgnoreExtraProperties
+
+@Keep
+@IgnoreExtraProperties
+@Immutable
+data class AnnouncementDoc(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val text: String = "",
+    val imageUrl: String = "",
+    val link: String = "",
+    val buttonLabel: String = "",
+    val buttonLink: String = "",
+    val enabled: Boolean = true,
+    val showChatBanner: Boolean = false,
+    val showStartupPopup: Boolean = false,
+    val showFirstLaunchIntro: Boolean = false,
+    val showInAbout: Boolean = false,
+    val startAtMs: Long = 0L,
+    val endAtMs: Long = 0L,
+    val targetAll: Boolean = true,
+    val targetUserIds: List<Long> = emptyList(),
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
+) {
+    fun toFirestoreMap(isCreate: Boolean): Map<String, Any> = buildMap<String, Any?> {
+        put("title", title.trim().take(160))
+        put("text", text.trim().take(2000))
+        put("imageUrl", imageUrl.trim().take(1000))
+        put("link", link.trim().take(1000))
+        put("buttonLabel", buttonLabel.trim().take(80))
+        put("buttonLink", buttonLink.trim().take(1000))
+        put("enabled", enabled)
+        put("showChatBanner", showChatBanner)
+        put("showStartupPopup", showStartupPopup)
+        put("showFirstLaunchIntro", showFirstLaunchIntro)
+        put("showInAbout", showInAbout)
+        put("startAtMs", startAtMs)
+        put("endAtMs", endAtMs)
+        put("targetAll", targetAll)
+        put("targetUserIds", targetUserIds.distinct().take(500))
+        if (isCreate) {
+            put("createdAt", FieldValue.serverTimestamp())
+        }
+        put("updatedAt", FieldValue.serverTimestamp())
+    }.filterValues { it != null }.mapValues { it.value!! }
+}
+
+@Keep
+@IgnoreExtraProperties
+@Immutable
+data class ContactLinkItem(
+    val id: String = "",
+    val label: String = "",
+    val url: String = "",
+    val enabled: Boolean = true
+) {
+    fun toMap(): Map<String, Any> = mapOf(
+        "id" to id.ifBlank { java.util.UUID.randomUUID().toString() }.take(80),
+        "label" to label.trim().take(100),
+        "url" to url.trim().take(500),
+        "enabled" to enabled
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+@Immutable
+data class AppUpdateDoc(
+    @DocumentId val id: String = "",
+    val versionCode: Long = 0L,
+    val versionName: String = "",
+    val releaseNotes: String = "",
+    val apkUrl: String = "",
+    val storagePath: String = "",
+    val fileSizeBytes: Long = 0L,
+    val mandatory: Boolean = false,
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+@Immutable
+data class UserReportDoc(
+    @DocumentId val uid: String = "",
+    val telegramUserId: Long = 0L,
+    val displayName: String = "",
+    val username: String = "",
+    val appVersion: String = "",
+    val versionCode: Long = 0L,
+    val pushToken: String = "",
+    val emailForUpdates: String = "",
+    val lastSeen: Timestamp? = null,
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+@Immutable
+data class AdminAlertDoc(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val body: String = "",
+    val targetAll: Boolean = true,
+    val targetUids: List<String> = emptyList(),
+    val sendEmail: Boolean = false,
+    val createdAt: Timestamp? = null
+)
+
+@Immutable
+data class FirebaseConnectionStatus(
+    val isConnected: Boolean = false,
+    val databaseId: String = "",
+    val projectId: String = "gen-lang-client-0185136916",
+    val detail: String = "טרם נבדק מול השרת",
+    val checkedAtMs: Long = 0L
+)
+
+object ZixFirebaseRulesHelper {
+    const val LOCAL_ADMIN_PHONE_DIGITS = "972555620854"
+    const val ADMIN_EMAIL = "nlwy03421@gmail.com"
+    const val ONLINE_THRESHOLD_MS = 120_000L
+
+    fun normalizePhoneDigits(phone: String): String {
+        val digits = phone.filter { it.isDigit() }
+        if (digits.isEmpty()) return ""
+        return when {
+            digits.startsWith("0") -> "972" + digits.drop(1)
+            else -> digits
+        }
+    }
+
+    fun isLocalAdminPhone(phone: String?): Boolean {
+        if (phone.isNullOrBlank()) return false
+        return normalizePhoneDigits(phone) == LOCAL_ADMIN_PHONE_DIGITS
+    }
+
+    fun isUserOnline(lastSeen: Timestamp?, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val ts = lastSeen ?: return false
+        val diff = nowMs - ts.toDate().time
+        return diff in -60_000L..ONLINE_THRESHOLD_MS
+    }
+
+    fun isAnnouncementActiveForUser(
+        ann: AnnouncementDoc,
+        userId: Long,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (!ann.enabled) return false
+        if (ann.startAtMs > 0L && nowMs < ann.startAtMs) return false
+        if (ann.endAtMs > 0L && nowMs > ann.endAtMs) return false
+        return ann.targetAll || (userId > 0L && ann.targetUserIds.contains(userId))
+    }
+
+    fun selectLatestUpdate(updates: List<AppUpdateDoc>): AppUpdateDoc? {
+        return updates.maxWithOrNull(
+            compareBy<AppUpdateDoc> { it.versionCode }
+                .thenBy { it.updatedAt?.seconds ?: 0L }
+                .thenBy { it.createdAt?.seconds ?: 0L }
+        )
+    }
+
+    fun isNewerUpdateAvailable(update: AppUpdateDoc?, currentVersionCode: Int): Boolean {
+        if (update == null) return false
+        return update.versionCode > currentVersionCode.toLong()
+    }
+}

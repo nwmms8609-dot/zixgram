@@ -1,0 +1,25 @@
+# Zixgram Baseline Profile for hot startup and smooth scrolling paths
+Lcom/example/ZixgramApp;
+HSPLcom/example/ZixgramApp;->**(**)**
+Lcom/example/MainActivity;
+HSPLcom/example/MainActivity;->**(**)**
+Lcom/example/ui/ZixViewModel;
+HSPLcom/example/ui/ZixViewModel;->**(**)**
+Lcom/example/ui/components/**;
+HSPLcom/example/ui/components/**;->**(**)**
+Lcom/example/ui/screens/ChatsScreenKt;
+HSPLcom/example/ui/screens/ChatsScreenKt;->**(**)**
+Lcom/example/ui/screens/ChatDetailScreenKt;
+HSPLcom/example/ui/screens/ChatDetailScreenKt;->**(**)**
+Lcom/example/ui/screens/ChatMessageWidgetsKt;
+HSPLcom/example/ui/screens/ChatMessageWidgetsKt;->**(**)**
+Lcom/example/ui/screens/ContactsScreenKt;
+HSPLcom/example/ui/screens/ContactsScreenKt;->**(**)**
+Lcom/example/ui/screens/FeaturesScreenKt;
+HSPLcom/example/ui/screens/FeaturesScreenKt;->**(**)**
+Lcom/example/data/tdlib/TdLibRepository;
+HSPLcom/example/data/tdlib/TdLibRepository;->**(**)**
+Lcom/example/data/tdlib/TdChatMapper;
+HSPLcom/example/data/tdlib/TdChatMapper;->**(**)**
+Lorg/drinkless/tdlib/Client;
+HSPLorg/drinkless/tdlib/Client;->**(**)**

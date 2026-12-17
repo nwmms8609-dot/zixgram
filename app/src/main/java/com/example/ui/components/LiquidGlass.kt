@@ -1,0 +1,490 @@
+package com.example.ui.components
+
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.ZixImageRequests
+import com.example.ui.ZixTab
+import com.example.ui.theme.LocalZixColors
+import com.example.ui.theme.ZixAccentBlueBright
+import com.example.ui.theme.ZixAccentBlueDeep
+import com.example.ui.theme.ZixAvatarPalette
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.random.Random
+
+@Composable
+fun LiquidGlassSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(26.dp),
+    glassEnabled: Boolean = true,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val c = LocalZixColors.current
+    val bgColor = if (glassEnabled) c.gl else c.card
+    val thinLightBorder = if (c.isDark) Color(0x3DFFFFFF) else Color(0xE6FFFFFF)
+    val specularHighlight = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (c.isDark) 0.16f else 0.50f),
+            Color.Transparent
+        )
+    )
+    Box(
+        modifier = modifier
+            .shadow(
+                elevation = if (glassEnabled) 14.dp else 4.dp,
+                shape = shape,
+                ambientColor = c.sh,
+                spotColor = c.sh
+            )
+            .clip(shape)
+            .background(bgColor)
+            .background(specularHighlight)
+            .border(1.dp, thinLightBorder, shape),
+        content = content
+    )
+}
+
+@Composable
+fun GlassCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    glassEnabled: Boolean = true,
+    tint: Color = LocalZixColors.current.ink
+) {
+    LiquidGlassSurface(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(44.dp)
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        glassEnabled = glassEnabled
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier
+                .size(22.dp)
+                .align(Alignment.Center)
+        )
+    }
+}
+
+@Composable
+fun ZixAvatar(
+    title: String,
+    initials: String,
+    avatarPath: String?,
+    colorIndex: Int,
+    size: Dp = 52.dp,
+    fontSizeSp: Int = 20,
+    isHeroGradient: Boolean = false
+) {
+    val context = LocalContext.current
+    val bgColor = ZixAvatarPalette[colorIndex.coerceIn(0, ZixAvatarPalette.lastIndex)]
+    val avatarRequest = remember(avatarPath) {
+        if (!avatarPath.isNullOrBlank()) ZixImageRequests.thumbnail(context, avatarPath, 192) else null
+    }
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .then(
+                if (isHeroGradient) {
+                    Modifier.background(
+                        Brush.sweepGradient(
+                            listOf(ZixAccentBlueDeep, ZixAccentBlueBright, ZixAccentBlueDeep)
+                        )
+                    )
+                } else {
+                    Modifier.background(bgColor)
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (avatarRequest != null) {
+            AsyncImage(
+                model = avatarRequest,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = initials,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = fontSizeSp.sp
+            )
+        }
+    }
+}
+
+@Composable
+fun ZixSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = LocalZixColors.current
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) c.ac else Color(0x59788291),
+        animationSpec = tween(200),
+        label = "switchTrack"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 20.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "switchThumb"
+    )
+
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .width(50.dp)
+            .height(30.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(trackColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onCheckedChange(!checked) }
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(24.dp)
+                .shadow(3.dp, CircleShape)
+                .clip(CircleShape)
+                .background(Color.White)
+        )
+    }
+}
+
+private data class NavTabSpec(
+    val tab: ZixTab,
+    val label: String,
+    val activeIcon: ImageVector,
+    val inactiveIcon: ImageVector,
+    val testTag: String
+)
+
+private val zixNavTabs = listOf(
+    NavTabSpec(ZixTab.PROFILE, "פרופיל", Icons.Rounded.Person, Icons.Outlined.Person, "nav_profile"),
+    NavTabSpec(ZixTab.SETTINGS, "הגדרות", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings"),
+    NavTabSpec(ZixTab.CONTACTS, "אנשי קשר", Icons.Rounded.Group, Icons.Outlined.Group, "nav_contacts"),
+    NavTabSpec(ZixTab.CHATS, "צ’אטים", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_chats")
+)
+
+@Composable
+fun ZixLiquidBottomBar(
+    activeTab: ZixTab,
+    unreadCount: Int,
+    glassEnabled: Boolean,
+    floatingEnabled: Boolean,
+    onSelectTab: (ZixTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = LocalZixColors.current
+    val activeIndex = zixNavTabs.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
+
+    // Always float cleanly as a rounded pill with 14.dp horizontal margin and breathing room above system nav bar
+    val horizontalMargin = 14.dp
+    val bottomLift = if (floatingEnabled) 14.dp else 10.dp
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = horizontalMargin)
+            .padding(bottom = bottomLift),
+        contentAlignment = Alignment.Center
+    ) {
+        LiquidGlassSurface(
+            modifier = Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .height(66.dp),
+            shape = RoundedCornerShape(33.dp),
+            glassEnabled = glassEnabled
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(6.dp)
+            ) {
+                val tabWidth = maxWidth / zixNavTabs.size
+                val pillOffset by animateDpAsState(
+                    targetValue = tabWidth * activeIndex,
+                    animationSpec = spring(
+                        dampingRatio = 0.78f,
+                        stiffness = 420f
+                    ),
+                    label = "navSlidingPill"
+                )
+
+                // Sliding liquid pill
+                Box(
+                    modifier = Modifier
+                        .offset(x = pillOffset)
+                        .width(tabWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(27.dp))
+                        .background(c.acs)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    zixNavTabs.forEach { spec ->
+                        val isSelected = spec.tab == activeTab
+                        val itemColor by animateColorAsState(
+                            targetValue = if (isSelected) c.ac else c.ink,
+                            animationSpec = tween(150),
+                            label = "navItemColor"
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(27.dp))
+                                .testTag(spec.testTag)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { onSelectTab(spec.tab) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(60.dp)
+                                    .height(28.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isSelected) spec.activeIcon else spec.inactiveIcon,
+                                    contentDescription = spec.label,
+                                    tint = itemColor,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                if (spec.tab == ZixTab.CHATS && unreadCount > 0) {
+                                    val badgeText = if (unreadCount > 99) "\u200E99+" else "\u200E$unreadCount"
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = (-1).dp, y = (-2).dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(c.ac)
+                                            .border(1.dp, Color.White.copy(alpha = 0.78f), RoundedCornerShape(9.dp))
+                                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            color = Color.White,
+                                            fontSize = 9.sp,
+                                            lineHeight = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = spec.label,
+                                color = itemColor,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class SnowFlake(
+    val xFraction: Float,
+    val radiusDp: Float,
+    val speedMultiplier: Float,
+    val phaseOffset: Float
+)
+
+@Composable
+fun SnowOverlay(
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (!enabled) return
+    val snowColor = LocalZixColors.current.snow
+    val flakes = remember {
+        val rng = Random(42)
+        List(16) {
+            SnowFlake(
+                xFraction = rng.nextFloat(),
+                radiusDp = 1.5f + rng.nextFloat() * 2.2f,
+                speedMultiplier = 0.7f + rng.nextFloat() * 0.8f,
+                phaseOffset = rng.nextFloat()
+            )
+        }
+    }
+
+    val transition = rememberInfiniteTransition(label = "snowFall")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "snowProgress"
+    )
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        flakes.forEach { flake ->
+            val t = (progress * flake.speedMultiplier + flake.phaseOffset) % 1f
+            val y = -20f + t * (size.height + 40f)
+            val drift = sin(t * 2f * PI.toFloat()) * 16.dp.toPx()
+            val x = flake.xFraction * size.width + drift
+            drawCircle(
+                color = snowColor,
+                radius = flake.radiusDp.dp.toPx(),
+                center = Offset(x, y)
+            )
+        }
+    }
+}
+
+@Composable
+fun QrCodeCard(
+    content: String,
+    modifier: Modifier = Modifier,
+    sizeDp: Dp = 200.dp
+) {
+    val bitmap = remember(content) {
+        if (content.isBlank()) null else generateQrBitmap(content, 512)
+    }
+    Box(
+        modifier = modifier
+            .size(sizeDp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.White)
+            .padding(12.dp)
+            .semantics { contentDescription = "קוד QR לקישור מכשיר" },
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "קוד QR לקישור מכשיר",
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = "טוען קוד...",
+                color = Color(0xFF141A22),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
+}
+
+private fun generateQrBitmap(data: String, sizePx: Int): Bitmap? {
+    return runCatching {
+        val hints = mapOf(
+            EncodeHintType.MARGIN to 1
+        )
+        val matrix = QRCodeWriter().encode(data, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        for (x in 0 until sizePx) {
+            for (y in 0 until sizePx) {
+                bmp.setPixel(x, y, if (matrix.get(x, y)) AndroidColor.parseColor("#111111") else AndroidColor.WHITE)
+            }
+        }
+        bmp
+    }.getOrNull()
+}

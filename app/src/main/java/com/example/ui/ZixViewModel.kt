@@ -1,0 +1,2486 @@
+package com.example.ui
+
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.firebase.AdminAlertDoc
+import com.example.data.firebase.AnnouncementDoc
+import com.example.data.firebase.AppUpdateDoc
+import com.example.data.firebase.ContactLinkItem
+import com.example.data.firebase.FirebaseConnectionStatus
+import com.example.data.firebase.UserReportDoc
+import com.example.data.firebase.ZixFirebaseRepository
+import com.example.data.firebase.friendlyFirestoreErrorHebrew
+import com.example.data.prefs.ZixBackgroundScope
+import com.example.data.prefs.ZixBackgroundType
+import com.example.data.prefs.ZixFeatureItem
+import com.example.data.prefs.ZixFeaturesCatalog
+import com.example.data.prefs.ZixPreferencesRepository
+import com.example.data.prefs.ZixPrefsState
+import com.example.data.prefs.ZixSendButtonStyle
+import com.example.data.tdlib.AuthUiState
+import com.example.data.tdlib.AdminRightsUi
+import com.example.data.tdlib.ChannelCommentsThreadUi
+import com.example.data.tdlib.ChatAccessStateUi
+import com.example.data.tdlib.ChatFolderTab
+import com.example.data.tdlib.ChatInfoUi
+import com.example.data.tdlib.ChatMessageUi
+import com.example.data.tdlib.ChatPermissionsUi
+import com.example.data.tdlib.ChatSummary
+import com.example.data.tdlib.ContactUi
+import com.example.data.tdlib.ForumTopicListItemUi
+import com.example.data.tdlib.GlobalSearchMessageUi
+import com.example.data.tdlib.LoginDiagnostics
+import com.example.data.tdlib.MediaPreviewUi
+import com.example.data.tdlib.MemberFilterTab
+import com.example.data.tdlib.MessageActionCapabilities
+import com.example.data.tdlib.PendingAttachmentKind
+import com.example.data.tdlib.PhotoUploadUiState
+import com.example.data.tdlib.ProfileUi
+import com.example.data.tdlib.PublicChatSearchResultUi
+import com.example.data.tdlib.QueuedAttachment
+import com.example.data.tdlib.ReactionsMode
+import com.example.data.tdlib.ReportPromptUi
+import com.example.data.tdlib.SavedGifUi
+import com.example.data.tdlib.StickerSetUi
+import com.example.data.tdlib.StickerUi
+import com.example.data.tdlib.AutoDownloadAllUi
+import com.example.data.tdlib.AutoDownloadRuleUi
+import com.example.data.tdlib.BlockedSenderUi
+import com.example.data.tdlib.ChatNotificationExceptionUi
+import com.example.data.tdlib.DeviceSessionUi
+import com.example.data.tdlib.FolderDetailUi
+import com.example.data.tdlib.LanguagePackUi
+import com.example.data.tdlib.NetworkUsageUi
+import com.example.data.tdlib.NotificationScopeType
+import com.example.data.tdlib.PrivacyRuleChoice
+import com.example.data.tdlib.PrivacyScopeType
+import com.example.data.tdlib.ScopeNotificationUi
+import com.example.data.tdlib.StorageFileCategory
+import com.example.data.tdlib.StorageStatsUi
+import com.example.data.tdlib.TdGroupAdminRepository
+import com.example.data.tdlib.TdLibRepository
+import com.example.data.tdlib.TdMediaRepository
+import com.example.data.tdlib.TdSettingsRepository
+import com.example.data.tdlib.TwoStepStateUi
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import com.example.media.AudioPlaybackManager
+import com.example.media.AudioPlaybackUiState
+import com.example.security.AppLockManager
+import com.example.media.RecordedVoiceResult
+import com.example.media.TdLibStreamingDataSource
+import com.example.data.translate.DefaultTranslationBackend
+import com.example.data.translate.MessageTranslationUiState
+import com.example.data.translate.ZixTranslationManager
+import com.example.ui.theme.ThemeMode
+import com.example.updates.ApkUpdateInstaller
+import com.example.updates.UpdateDownloadState
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+enum class ZixTab {
+    PROFILE,
+    SETTINGS,
+    CONTACTS,
+    CHATS
+}
+
+enum class SettingsSection {
+    ACCOUNT,
+    CHAT_APPEARANCE,
+    ZIX_DESIGN,
+    PRIVACY,
+    DEVICES,
+    NOTIFICATIONS,
+    STORAGE,
+    FOLDERS,
+    LANGUAGE,
+    STICKERS,
+    POWER,
+    HELP,
+    ABOUT,
+    ADMIN_PANEL
+}
+
+sealed interface ZixScreen {
+    data class MainTab(val tab: ZixTab) : ZixScreen
+    data object Features : ZixScreen
+    data class SettingsDetail(val section: SettingsSection) : ZixScreen
+    data class ForumTopics(val chatId: Long) : ZixScreen
+    data class ChatDetail(
+        val chatId: Long,
+        val fromForumTopics: Boolean = false,
+        val targetMessageId: Long? = null
+    ) : ZixScreen
+    data class ChannelComments(val channelChatId: Long, val postMessageId: Long) : ZixScreen
+    data class ChatInfo(
+        val chatId: Long,
+        val fromForumTopics: Boolean = false,
+        val returnToForumTopicsList: Boolean = false
+    ) : ZixScreen
+}
+
+sealed interface ChatListFilter {
+    data object All : ChatListFilter
+    data object Unread : ChatListFilter
+    data object Archive : ChatListFilter
+    data class Folder(val folderId: Int, val title: String) : ChatListFilter
+}
+
+data class ZixUiState(
+    val authState: AuthUiState = AuthUiState.Initializing,
+    val loginDiagnostics: LoginDiagnostics = LoginDiagnostics(),
+    val currentScreen: ZixScreen = ZixScreen.MainTab(ZixTab.CHATS),
+    val chats: List<ChatSummary> = emptyList(),
+    val archivedChats: List<ChatSummary> = emptyList(),
+    val chatFolders: List<ChatFolderTab> = emptyList(),
+    val selectedChatFilter: ChatListFilter = ChatListFilter.All,
+    val totalUnreadCount: Int = 0,
+    val chatsSearchQuery: String = "",
+    val isLoadingChats: Boolean = false,
+    val globalChatResults: List<ChatSummary> = emptyList(),
+    val publicChatResults: List<PublicChatSearchResultUi> = emptyList(),
+    val publicSearchError: String? = null,
+    val globalMessageResults: List<GlobalSearchMessageUi> = emptyList(),
+    val isSearching: Boolean = false,
+    val activeMessages: List<ChatMessageUi> = emptyList(),
+    val pinnedMessage: ChatMessageUi? = null,
+    val activeChatAccess: ChatAccessStateUi = ChatAccessStateUi(),
+    val chatSearchResults: List<ChatMessageUi> = emptyList(),
+    val isLoadingMessages: Boolean = false,
+    val contacts: List<ContactUi> = emptyList(),
+    val contactsSearchQuery: String = "",
+    val contactsSearchExpanded: Boolean = false,
+    val profile: ProfileUi = ProfileUi(),
+    val featuresSearchQuery: String = "",
+    val prefs: ZixPrefsState = ZixPrefsState(),
+    val showQrSheet: Boolean = false,
+    val isWalletCreating: Boolean = false,
+    val snackbarMessage: String? = null
+) {
+    val activeNavTab: ZixTab
+        get() = when (currentScreen) {
+            is ZixScreen.MainTab -> currentScreen.tab
+            is ZixScreen.Features, is ZixScreen.SettingsDetail -> ZixTab.SETTINGS
+            is ZixScreen.ForumTopics, is ZixScreen.ChatDetail, is ZixScreen.ChannelComments, is ZixScreen.ChatInfo -> ZixTab.CHATS
+        }
+
+    val filteredChats: List<ChatSummary>
+        get() {
+            val base = when (val f = selectedChatFilter) {
+                is ChatListFilter.All -> chats
+                is ChatListFilter.Unread -> chats.filter { it.unreadCount > 0 || it.isMarkedAsUnread }
+                is ChatListFilter.Archive -> archivedChats
+                is ChatListFilter.Folder -> chats.filter { it.folderIds.contains(f.folderId) }
+            }
+            return base.filter { chat ->
+                chatsSearchQuery.isBlank() ||
+                    chat.title.contains(chatsSearchQuery, ignoreCase = true) ||
+                    chat.lastMessagePreview.contains(chatsSearchQuery, ignoreCase = true)
+            }
+        }
+
+    val filteredContacts: List<ContactUi>
+        get() = contacts.filter { contact ->
+            contactsSearchQuery.isBlank() ||
+                contact.fullName.contains(contactsSearchQuery, ignoreCase = true) ||
+                contact.username.contains(contactsSearchQuery, ignoreCase = true)
+        }
+
+    val filteredFeatures: List<Pair<ZixFeatureItem, Boolean>>
+        get() = ZixFeaturesCatalog.all.mapNotNull { item ->
+            if (featuresSearchQuery.isBlank() || item.title.contains(featuresSearchQuery, ignoreCase = true)) {
+                val enabled = prefs.featureStates.getOrElse(item.index) { item.defaultEnabled }
+                item to enabled
+            } else {
+                null
+            }
+        }
+}
+
+class ZixViewModel(application: Application) : AndroidViewModel(application) {
+
+    internal val tdRepo = TdLibRepository.getInstance(application)
+    internal val mediaRepo = TdMediaRepository(tdRepo)
+    internal val settingsRepo = TdSettingsRepository(tdRepo)
+    internal val groupAdminRepo = TdGroupAdminRepository(tdRepo)
+    val audioPlayback = AudioPlaybackManager()
+    @OptIn(UnstableApi::class)
+    val streamingDataSourceFactory: DataSource.Factory by lazy { TdLibStreamingDataSource.Factory(tdRepo) }
+    private val prefsRepo = ZixPreferencesRepository(application)
+    internal val firebaseRepo = ZixFirebaseRepository(application)
+    private val apkUpdater = ApkUpdateInstaller(application)
+    val updateDownloadState: StateFlow<UpdateDownloadState> = apkUpdater.state
+    private val translationManager = ZixTranslationManager(
+        DefaultTranslationBackend(
+            serverMessageTranslator = tdRepo::translateMessageWithTdLib,
+            serverTextTranslator = tdRepo::translateTextWithTdLib
+        )
+    )
+    val translationStates: StateFlow<Map<Long, MessageTranslationUiState>> = translationManager.states
+
+    val firebaseUser: StateFlow<FirebaseUser?> = firebaseRepo.authStateFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, firebaseRepo.currentFirebaseUser())
+
+    val firebaseConnectionStatus: StateFlow<FirebaseConnectionStatus> = firebaseRepo.connectionStatus
+
+    val announcements: StateFlow<List<AnnouncementDoc>> = firebaseRepo.observeAnnouncements()
+        .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+            Log.w("ZixFirebase", "Error observing announcements", fsErr ?: err)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val contactLinks: StateFlow<List<ContactLinkItem>> = firebaseRepo.observeContactLinks()
+        .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+            Log.w("ZixFirebase", "Error observing contact links", fsErr ?: err)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val appUpdates: StateFlow<List<AppUpdateDoc>> = firebaseRepo.observeUpdates()
+        .catch { err ->
+            val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+            if (fsErr == null && err is CancellationException) throw err
+            Log.w("ZixFirebase", "Error observing updates", fsErr ?: err)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @kotlin.OptIn(ExperimentalCoroutinesApi::class)
+    val activeAlerts: StateFlow<List<AdminAlertDoc>> = firebaseUser
+        .flatMapLatest { user ->
+            val uid = user?.uid
+            if (uid.isNullOrBlank()) {
+                flowOf(emptyList())
+            } else {
+                firebaseRepo.observeAlertsForUser(uid)
+                    .catch { err ->
+                        val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
+                        if (fsErr == null && err is CancellationException) throw err
+                        Log.w("ZixFirebase", "Error observing alerts", fsErr ?: err)
+                        emit(emptyList())
+                    }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _consentActionBusy = MutableStateFlow(false)
+    val consentActionBusy: StateFlow<Boolean> = _consentActionBusy
+
+    private val _consentActionError = MutableStateFlow<String?>(null)
+    val consentActionError: StateFlow<String?> = _consentActionError
+
+    private val _isServerAdminVerified = MutableStateFlow(false)
+    val isServerAdminVerified: StateFlow<Boolean> = _isServerAdminVerified
+
+    private val _isAdminVerifying = MutableStateFlow(false)
+    val isAdminVerifying: StateFlow<Boolean> = _isAdminVerifying
+
+    private val _adminErrorMessage = MutableStateFlow<String?>(null)
+    val adminErrorMessage: StateFlow<String?> = _adminErrorMessage
+
+    private val _adminBusy = MutableStateFlow(false)
+    val adminBusy: StateFlow<Boolean> = _adminBusy
+
+    private val _adminImageUploadProgress = MutableStateFlow<Float?>(null)
+    val adminImageUploadProgress: StateFlow<Float?> = _adminImageUploadProgress
+
+    private val _adminApkUploadProgress = MutableStateFlow<Float?>(null)
+    val adminApkUploadProgress: StateFlow<Float?> = _adminApkUploadProgress
+
+    private val apkUploadCancelSignal = MutableStateFlow(false)
+
+    @kotlin.OptIn(ExperimentalCoroutinesApi::class)
+    val adminUsers: StateFlow<List<UserReportDoc>> = combine(
+        firebaseUser,
+        _isServerAdminVerified
+    ) { user, verified -> user to verified }
+        .flatMapLatest { (user, verified) ->
+            if (user == null || !verified) {
+                flowOf(emptyList())
+            } else {
+                firebaseRepo.observeAllUsersForAdmin()
+                    .catch { err ->
+                        val fsErr = generateSequence(err) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (fsErr == null && err is CancellationException) throw err
+                        _adminErrorMessage.value = friendlyFirestoreErrorHebrew(fsErr ?: err)
+                        emit(emptyList())
+                    }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _isForeground = MutableStateFlow(true)
+
+    private val _stickerSets = MutableStateFlow<List<StickerSetUi>>(emptyList())
+    val stickerSets: StateFlow<List<StickerSetUi>> = _stickerSets
+
+    private val _savedGifs = MutableStateFlow<List<SavedGifUi>>(emptyList())
+    val savedGifs: StateFlow<List<SavedGifUi>> = _savedGifs
+
+    val audioPlaybackState: StateFlow<AudioPlaybackUiState> = audioPlayback.state
+
+    // Phase 4 state holders
+    private val _privacyRules = MutableStateFlow<Map<PrivacyScopeType, PrivacyRuleChoice>>(emptyMap())
+    val privacyRules: StateFlow<Map<PrivacyScopeType, PrivacyRuleChoice>> = _privacyRules
+
+    private val _blockedSenders = MutableStateFlow<List<BlockedSenderUi>>(emptyList())
+    val blockedSenders: StateFlow<List<BlockedSenderUi>> = _blockedSenders
+
+    private val _twoStepState = MutableStateFlow(TwoStepStateUi())
+    val twoStepState: StateFlow<TwoStepStateUi> = _twoStepState
+
+    private val _autoDeleteSeconds = MutableStateFlow(0)
+    val autoDeleteSeconds: StateFlow<Int> = _autoDeleteSeconds
+
+    private val _sessions = MutableStateFlow<List<DeviceSessionUi>>(emptyList())
+    val sessions: StateFlow<List<DeviceSessionUi>> = _sessions
+
+    private val _inactiveSessionTtlDays = MutableStateFlow(0)
+    val inactiveSessionTtlDays: StateFlow<Int> = _inactiveSessionTtlDays
+
+    private val _isLoadingSessions = MutableStateFlow(false)
+    val isLoadingSessions: StateFlow<Boolean> = _isLoadingSessions
+
+    private val _notificationScopes = MutableStateFlow<Map<NotificationScopeType, ScopeNotificationUi>>(emptyMap())
+    val notificationScopes: StateFlow<Map<NotificationScopeType, ScopeNotificationUi>> = _notificationScopes
+
+    private val _notificationExceptions = MutableStateFlow<List<ChatNotificationExceptionUi>>(emptyList())
+    val notificationExceptions: StateFlow<List<ChatNotificationExceptionUi>> = _notificationExceptions
+
+    private val _storageStats = MutableStateFlow<StorageStatsUi?>(null)
+    val storageStats: StateFlow<StorageStatsUi?> = _storageStats
+
+    private val _isLoadingStorage = MutableStateFlow(false)
+    val isLoadingStorage: StateFlow<Boolean> = _isLoadingStorage
+
+    private val _autoDownload = MutableStateFlow(AutoDownloadAllUi())
+    val autoDownload: StateFlow<AutoDownloadAllUi> = _autoDownload
+
+    private val _networkUsage = MutableStateFlow(NetworkUsageUi())
+    val networkUsage: StateFlow<NetworkUsageUi> = _networkUsage
+
+    private val _languages = MutableStateFlow<List<LanguagePackUi>>(emptyList())
+    val languages: StateFlow<List<LanguagePackUi>> = _languages
+
+    private val _showQrScanner = MutableStateFlow(false)
+    val showQrScanner: StateFlow<Boolean> = _showQrScanner
+
+    private val _passcodeUnlocked = MutableStateFlow(false)
+    val passcodeUnlocked: StateFlow<Boolean> = _passcodeUnlocked
+
+    val chatInfo: StateFlow<ChatInfoUi?> = groupAdminRepo.chatInfo
+    val chatMembers = groupAdminRepo.members
+    val chatInviteLinks = groupAdminRepo.inviteLinks
+    val chatRevokedLinks = groupAdminRepo.revokedInviteLinks
+    val chatJoinRequests = groupAdminRepo.joinRequests
+    val chatEventLog = groupAdminRepo.eventLog
+    val chatForumTopics = groupAdminRepo.forumTopics
+    val suitableDiscussionChats = groupAdminRepo.suitableDiscussionChats
+    val chatStats = groupAdminRepo.chatStats
+    val isLoadingChatInfo = groupAdminRepo.isLoading
+
+    val activeForumTopics = tdRepo.activeForumTopics
+    val isLoadingForumTopics = tdRepo.isLoadingForumTopics
+    val activeForumTopic = tdRepo.activeForumTopic
+    val activeChatPresence: StateFlow<com.example.data.tdlib.ActiveChatPresenceUi> = tdRepo.activeChatPresence
+    val channelComments: StateFlow<ChannelCommentsThreadUi> = tdRepo.channelComments
+
+    val photoUploadState: StateFlow<PhotoUploadUiState> = tdRepo.photoUploadState
+    private val _profileEditError = MutableStateFlow<String?>(null)
+    val profileEditError: StateFlow<String?> = _profileEditError
+
+    private val currentScreen = MutableStateFlow<ZixScreen>(ZixScreen.MainTab(ZixTab.CHATS))
+    private val selectedChatFilter = MutableStateFlow<ChatListFilter>(ChatListFilter.All)
+    private val chatsSearchQuery = MutableStateFlow("")
+    private val contactsSearchQuery = MutableStateFlow("")
+    private val contactsSearchExpanded = MutableStateFlow(false)
+    private val featuresSearchQuery = MutableStateFlow("")
+    private val showQrSheet = MutableStateFlow(false)
+    private val isWalletCreating = MutableStateFlow(false)
+    private val snackbarMessage = MutableStateFlow<String?>(null)
+    private var globalSearchJob: Job? = null
+
+    private var lastBackgroundElapsedMs: Long = 0L
+    private var backgroundLockArmed: Boolean = false
+
+    private data class NavFilterTuple(
+        val screen: ZixScreen,
+        val chatFilter: ChatListFilter,
+        val chatSearch: String,
+        val contactSearch: String,
+        val contactSearchExpanded: Boolean,
+        val featureSearch: String,
+        val qrSheet: Boolean,
+        val walletCreating: Boolean,
+        val snackbar: String?
+    )
+
+    private val uiInputsFlow = combine(
+        currentScreen,
+        selectedChatFilter,
+        chatsSearchQuery,
+        contactsSearchQuery,
+        contactsSearchExpanded
+    ) { screen, chatFilter, chatSearch, contactSearch, contactExpanded ->
+        NavFilterTuple(
+            screen = screen,
+            chatFilter = chatFilter,
+            chatSearch = chatSearch,
+            contactSearch = contactSearch,
+            contactSearchExpanded = contactExpanded,
+            featureSearch = "",
+            qrSheet = false,
+            walletCreating = false,
+            snackbar = null
+        )
+    }.combine(
+        combine(
+            featuresSearchQuery,
+            showQrSheet,
+            isWalletCreating,
+            snackbarMessage
+        ) { featureSearch, qr, walletCreating, snack ->
+            arrayOf<Any?>(featureSearch, qr, walletCreating, snack)
+        }
+    ) { base, extra ->
+        base.copy(
+            featureSearch = extra[0] as String,
+            qrSheet = extra[1] as Boolean,
+            walletCreating = extra[2] as Boolean,
+            snackbar = extra[3] as String?
+        )
+    }
+
+    private val tdMainChatsFlow = combine(
+        tdRepo.authState,
+        tdRepo.chats,
+        tdRepo.archivedChats,
+        tdRepo.chatFolders,
+        tdRepo.totalUnreadCount
+    ) { auth, chats, archived, folders, unread ->
+        arrayOf<Any?>(auth, chats, archived, folders, unread)
+    }
+
+    private data class TdExtraSnapshot(
+        val contacts: List<ContactUi>,
+        val profile: ProfileUi,
+        val diagnostics: LoginDiagnostics,
+        val globalChats: List<ChatSummary>,
+        val globalMsgs: List<GlobalSearchMessageUi>,
+        val isSearching: Boolean,
+        val publicChats: List<PublicChatSearchResultUi>,
+        val publicSearchError: String?
+    )
+
+    private val tdActiveChatFlow = combine(
+        tdRepo.isLoadingChats,
+        tdRepo.activeChatMessages,
+        tdRepo.pinnedMessage,
+        tdRepo.chatSearchResults,
+        tdRepo.isLoadingMessages
+    ) { loadingChats, msgs, pinned, chatSearch, loadingMsgs ->
+        arrayOf<Any?>(loadingChats, msgs, pinned, chatSearch, loadingMsgs)
+    }.combine(tdRepo.activeChatAccess) { arr, access ->
+        arr + access
+    }
+
+    private val tdExtraBaseFlow = combine(
+        tdRepo.contacts,
+        tdRepo.profile,
+        tdRepo.diagnostics,
+        tdRepo.globalChatResults,
+        tdRepo.globalMessageResults
+    ) { contacts, profile, diagnostics, globalChats, globalMsgs ->
+        TdExtraSnapshot(
+            contacts = contacts,
+            profile = profile,
+            diagnostics = diagnostics,
+            globalChats = globalChats,
+            globalMsgs = globalMsgs,
+            isSearching = false,
+            publicChats = emptyList(),
+            publicSearchError = null
+        )
+    }
+
+    private val tdExtraFlow = combine(
+        tdExtraBaseFlow,
+        tdRepo.isSearching,
+        tdRepo.publicChatResults,
+        tdRepo.publicSearchError
+    ) { base, searching, publicChats, publicErr ->
+        base.copy(
+            isSearching = searching,
+            publicChats = publicChats,
+            publicSearchError = publicErr
+        )
+    }
+
+    private val tdStreamsFlow = combine(
+        tdMainChatsFlow,
+        tdActiveChatFlow,
+        tdExtraFlow
+    ) { mainArr, activeArr, extra ->
+        Triple(mainArr, activeArr, extra)
+    }
+
+    val uiState: StateFlow<ZixUiState> = combine(
+        uiInputsFlow,
+        tdStreamsFlow,
+        prefsRepo.prefsFlow
+    ) { nav, tdTriple, prefs ->
+        val (mainArr, activeArr, extra) = tdTriple
+        @Suppress("UNCHECKED_CAST")
+        ZixUiState(
+            authState = mainArr[0] as AuthUiState,
+            chats = mainArr[1] as List<ChatSummary>,
+            archivedChats = mainArr[2] as List<ChatSummary>,
+            chatFolders = mainArr[3] as List<ChatFolderTab>,
+            totalUnreadCount = mainArr[4] as Int,
+            selectedChatFilter = nav.chatFilter,
+            currentScreen = nav.screen,
+            chatsSearchQuery = nav.chatSearch,
+            isLoadingChats = activeArr[0] as Boolean,
+            activeMessages = activeArr[1] as List<ChatMessageUi>,
+            pinnedMessage = activeArr[2] as ChatMessageUi?,
+            chatSearchResults = activeArr[3] as List<ChatMessageUi>,
+            isLoadingMessages = activeArr[4] as Boolean,
+            activeChatAccess = activeArr[5] as ChatAccessStateUi,
+            contacts = extra.contacts,
+            profile = extra.profile,
+            loginDiagnostics = extra.diagnostics,
+            globalChatResults = extra.globalChats,
+            publicChatResults = extra.publicChats,
+            publicSearchError = extra.publicSearchError,
+            globalMessageResults = extra.globalMsgs,
+            isSearching = extra.isSearching,
+            contactsSearchQuery = nav.contactSearch,
+            contactsSearchExpanded = nav.contactSearchExpanded,
+            featuresSearchQuery = nav.featureSearch,
+            prefs = prefs,
+            showQrSheet = nav.qrSheet,
+            isWalletCreating = nav.walletCreating,
+            snackbarMessage = nav.snackbar
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = ZixUiState()
+    )
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepo.migrateLegacyPlaintextPinIfNeeded()
+        }
+        viewModelScope.launch {
+            tdRepo.fileDownloadTick.collect {
+                if (_stickerSets.value.isNotEmpty() || _savedGifs.value.isNotEmpty()) {
+                    loadStickersAndGifs()
+                }
+            }
+        }
+        viewModelScope.launch {
+            tdRepo.groupUpdateTick.collect {
+                val cur = currentScreen.value
+                if (cur is ZixScreen.ChatInfo) {
+                    groupAdminRepo.loadChatInfo(cur.chatId)
+                }
+            }
+        }
+        viewModelScope.launch {
+            tdRepo.sendErrorEvents.collect { err ->
+                snackbarMessage.value = err
+            }
+        }
+        viewModelScope.launch {
+            // Try silent Google Sign-In ONLY when user previously consented
+            var attemptedSilentForConsent = false
+            while (isActive) {
+                val state = uiState.value
+                val prefs = state.prefs
+                if (state.authState is AuthUiState.Ready && prefs.reportingConsentEnabled) {
+                    if (firebaseRepo.currentFirebaseUser() == null && !attemptedSilentForConsent) {
+                        attemptedSilentForConsent = true
+                        firebaseRepo.trySilentGoogleSignIn()
+                    }
+                    if (_isForeground.value && firebaseRepo.currentFirebaseUser() != null && state.profile.userId > 0L) {
+                        sendUserHeartbeatInternal()
+                    }
+                }
+                delay(60_000L)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        audioPlayback.stop()
+        apkUpdater.release()
+        super.onCleared()
+    }
+
+    fun selectTab(tab: ZixTab) {
+        when (val current = currentScreen.value) {
+            is ZixScreen.ChatDetail -> tdRepo.closeChat(current.chatId)
+            is ZixScreen.ChannelComments -> tdRepo.closeChannelComments()
+            is ZixScreen.ChatInfo -> {
+                tdRepo.closeChat(current.chatId)
+                groupAdminRepo.clearState()
+            }
+            else -> Unit
+        }
+        currentScreen.value = ZixScreen.MainTab(tab)
+    }
+
+    fun openFeatures() {
+        currentScreen.value = ZixScreen.Features
+    }
+
+    fun closeFeatures() {
+        currentScreen.value = ZixScreen.MainTab(ZixTab.SETTINGS)
+    }
+
+    fun openSettingsSection(section: SettingsSection) {
+        currentScreen.value = ZixScreen.SettingsDetail(section)
+    }
+
+    fun closeSettingsSection() {
+        currentScreen.value = ZixScreen.MainTab(ZixTab.SETTINGS)
+    }
+
+    fun openChat(chatId: Long, targetMessageId: Long? = null) {
+        if (tdRepo.isChatForum(chatId)) {
+            tdRepo.loadChatForumTopics(chatId)
+            currentScreen.value = ZixScreen.ForumTopics(chatId)
+        } else {
+            tdRepo.openChat(chatId, targetMessageId = targetMessageId)
+            currentScreen.value = ZixScreen.ChatDetail(chatId, targetMessageId = targetMessageId)
+        }
+    }
+
+    fun loadMessageContext(chatId: Long, messageId: Long, onReady: () -> Unit = {}) {
+        tdRepo.focusOrLoadMessage(chatId, messageId, onReady)
+    }
+
+    fun openForumTopicsList(chatId: Long) {
+        val cur = currentScreen.value
+        if (cur is ZixScreen.ChatDetail) {
+            tdRepo.closeChat(cur.chatId)
+        }
+        tdRepo.loadChatForumTopics(chatId)
+        currentScreen.value = ZixScreen.ForumTopics(chatId)
+    }
+
+    fun searchForumTopics(chatId: Long, query: String) {
+        tdRepo.loadChatForumTopics(chatId, query)
+    }
+
+    fun openForumTopic(chatId: Long, topic: ForumTopicListItemUi?) {
+        tdRepo.openChat(chatId, topic)
+        currentScreen.value = ZixScreen.ChatDetail(chatId, fromForumTopics = true)
+    }
+
+    fun createForumTopicAndRefresh(chatId: Long, name: String) {
+        groupAdminRepo.createForumTopic(chatId, name) { err ->
+            if (err != null) {
+                snackbarMessage.value = err
+            } else {
+                snackbarMessage.value = "הנושא נוצר"
+                tdRepo.loadChatForumTopics(chatId)
+            }
+        }
+    }
+
+    fun closeChat() {
+        audioPlayback.stop()
+        when (val current = currentScreen.value) {
+            is ZixScreen.ChatDetail -> {
+                tdRepo.closeChat(current.chatId)
+                if (current.fromForumTopics) {
+                    tdRepo.loadChatForumTopics(current.chatId)
+                    currentScreen.value = ZixScreen.ForumTopics(current.chatId)
+                    return
+                }
+            }
+            is ZixScreen.ChannelComments -> {
+                tdRepo.closeChannelComments()
+                currentScreen.value = ZixScreen.ChatDetail(current.channelChatId)
+                return
+            }
+            is ZixScreen.ChatInfo -> {
+                tdRepo.closeChat(current.chatId)
+                groupAdminRepo.clearState()
+            }
+            else -> Unit
+        }
+        currentScreen.value = ZixScreen.MainTab(ZixTab.CHATS)
+    }
+
+    fun openChannelComments(channelChatId: Long, postMessageId: Long) {
+        tdRepo.openChannelComments(channelChatId, postMessageId)
+        currentScreen.value = ZixScreen.ChannelComments(channelChatId, postMessageId)
+    }
+
+    fun closeChannelComments(channelChatId: Long) {
+        tdRepo.closeChannelComments()
+        currentScreen.value = ZixScreen.ChatDetail(channelChatId)
+    }
+
+    fun loadOlderChannelComments() = tdRepo.loadOlderChannelComments()
+
+    fun sendChannelComment(text: String, replyToMessageId: Long? = null) {
+        tdRepo.sendChannelComment(text, replyToMessageId) { err ->
+            snackbarMessage.value = err
+        }
+    }
+
+    fun openChatInfo(chatId: Long) {
+        val current = currentScreen.value
+        val fromTopics = (current as? ZixScreen.ChatDetail)?.fromForumTopics ?: false
+        val fromTopicsList = current is ZixScreen.ForumTopics
+        groupAdminRepo.loadChatInfo(chatId)
+        currentScreen.value = ZixScreen.ChatInfo(
+            chatId = chatId,
+            fromForumTopics = fromTopics,
+            returnToForumTopicsList = fromTopicsList
+        )
+    }
+
+    fun closeChatInfo(chatId: Long) {
+        val current = currentScreen.value as? ZixScreen.ChatInfo
+        groupAdminRepo.clearState()
+        if (current?.returnToForumTopicsList == true) {
+            tdRepo.loadChatForumTopics(chatId)
+            currentScreen.value = ZixScreen.ForumTopics(chatId)
+        } else {
+            currentScreen.value = ZixScreen.ChatDetail(
+                chatId = chatId,
+                fromForumTopics = current?.fromForumTopics == true
+            )
+        }
+    }
+
+    fun openContactChat(userId: Long) {
+        tdRepo.openPrivateChatWithUser(userId) { chatId ->
+            openChat(chatId)
+        }
+    }
+
+    fun openSavedMessages() {
+        val myId = uiState.value.profile.userId
+        if (myId > 0L) {
+            openContactChat(myId)
+        } else {
+            snackbarMessage.value = "פרופיל המשתמש עדיין נטען"
+        }
+    }
+
+    fun loadMoreChats() = tdRepo.loadChats()
+    fun loadOlderMessages(chatId: Long) = tdRepo.loadOlderMessages(chatId)
+    fun joinChat(chatId: Long) {
+        tdRepo.joinChat(chatId) { err ->
+            snackbarMessage.value = err ?: "הצטרפת בהצלחה"
+        }
+    }
+    fun getChatTitle(chatId: Long): String = tdRepo.getChatTitle(chatId)
+    fun getChatSummary(chatId: Long): ChatSummary? = tdRepo.getChatSummary(chatId)
+
+    fun setChatListFilter(filter: ChatListFilter) {
+        selectedChatFilter.value = filter
+        when (filter) {
+            is ChatListFilter.Archive -> tdRepo.loadArchiveChats()
+            is ChatListFilter.Folder -> tdRepo.loadFolderChats(filter.folderId)
+            else -> Unit
+        }
+    }
+
+    fun setChatsSearchQuery(query: String) {
+        chatsSearchQuery.value = query
+        globalSearchJob?.cancel()
+        if (query.trim().length >= 2) {
+            globalSearchJob = viewModelScope.launch {
+                delay(350)
+                tdRepo.searchGlobal(query)
+            }
+        } else {
+            tdRepo.searchGlobal("")
+        }
+    }
+
+    // Message actions
+    fun sendTextMessage(
+        chatId: Long,
+        text: String,
+        replyToMessageId: Long? = null,
+        disableNotification: Boolean = false,
+        scheduleEpochSec: Int = 0
+    ) {
+        tdRepo.sendTextMessage(
+            chatId = chatId,
+            rawText = text,
+            replyToMessageId = replyToMessageId,
+            disableNotification = disableNotification,
+            scheduleEpochSec = scheduleEpochSec,
+            onError = { err -> snackbarMessage.value = err }
+        )
+    }
+
+    fun editMessage(chatId: Long, messageId: Long, newText: String, isCaption: Boolean) {
+        tdRepo.editMessageText(chatId, messageId, newText, isCaption) { err ->
+            snackbarMessage.value = err ?: "ההודעה עודכנה"
+        }
+    }
+
+    fun forwardMessages(fromChatId: Long, toChatId: Long, messageIds: LongArray, sendCopy: Boolean) {
+        tdRepo.forwardMessages(fromChatId, toChatId, messageIds, sendCopy) { err ->
+            snackbarMessage.value = err ?: "ההודעה הועברה ל-${getChatTitle(toChatId)}"
+        }
+    }
+
+    fun deleteMessages(chatId: Long, messageIds: LongArray, revoke: Boolean) {
+        tdRepo.deleteMessages(chatId, messageIds, revoke) { err ->
+            snackbarMessage.value = err ?: "ההודעות נמחקו"
+        }
+    }
+
+    fun pinOrUnpinMessage(chatId: Long, messageId: Long, unpin: Boolean) {
+        tdRepo.pinOrUnpinMessage(chatId, messageId, unpin) { err ->
+            snackbarMessage.value = err ?: if (unpin) "הנעיצה בוטלה" else "הודעה ננעצה"
+        }
+    }
+
+    fun toggleMessageReaction(chatId: Long, messageId: Long, emoji: String, currentlyChosen: Boolean) {
+        tdRepo.toggleMessageReaction(chatId, messageId, emoji, currentlyChosen) { err ->
+            snackbarMessage.value = err
+        }
+    }
+
+    fun getMessageProperties(chatId: Long, messageId: Long, onLoaded: (MessageActionCapabilities) -> Unit) {
+        tdRepo.getMessageProperties(chatId, messageId, onLoaded)
+    }
+
+    fun reportMessages(
+        chatId: Long,
+        optionId: ByteArray,
+        messageIds: LongArray,
+        text: String,
+        onPrompt: (ReportPromptUi) -> Unit
+    ) {
+        tdRepo.reportMessages(chatId, optionId, messageIds, text) { prompt, msg ->
+            if (prompt != null) {
+                onPrompt(prompt)
+            } else if (msg != null) {
+                snackbarMessage.value = msg
+            }
+        }
+    }
+
+    fun downloadFile(fileId: Int) = tdRepo.downloadFile(fileId)
+
+    fun resendFailedMessage(chatId: Long, messageId: Long) {
+        tdRepo.resendFailedMessage(chatId, messageId) { err ->
+            if (err != null) snackbarMessage.value = err
+        }
+    }
+
+    fun cancelMessageUpload(chatId: Long, messageId: Long, fileId: Int) {
+        tdRepo.cancelMessageUpload(chatId, messageId, fileId) { err ->
+            snackbarMessage.value = err ?: "ההעלאה בוטלה"
+        }
+    }
+
+    fun saveMediaToDevice(media: MediaPreviewUi) {
+        tdRepo.saveMediaToDevice(media) { msg ->
+            snackbarMessage.value = msg
+        }
+    }
+
+    fun searchInsideChat(chatId: Long, query: String) = tdRepo.searchInsideChat(chatId, query)
+    fun clearChatSearch() = tdRepo.clearChatSearch()
+
+    // Translation & Polls
+    fun translateMessage(message: ChatMessageUi) {
+        val state = uiState.value
+        val targetLang = state.prefs.selectedLanguageId.ifBlank { "he" }
+        viewModelScope.launch {
+            val res = translationManager.translateMessage(
+                message = message,
+                targetLangRaw = targetLang,
+                isAuto = false,
+                doNotTranslateLanguages = state.prefs.doNotTranslateLanguages
+            )
+            if (res is MessageTranslationUiState.AlreadyTargetLanguage) {
+                snackbarMessage.value = "ההודעה כבר ב${res.targetLanguageName}"
+            } else if (res is MessageTranslationUiState.Error) {
+                snackbarMessage.value = res.message
+            }
+        }
+    }
+
+    fun autoTranslateMessages(chatId: Long, messages: List<ChatMessageUi>) {
+        val state = uiState.value
+        val enabled = state.prefs.autoTranslatePerChat[chatId] ?: state.prefs.autoTranslateForeign
+        if (!enabled) return
+        val targetLang = state.prefs.selectedLanguageId.ifBlank { "he" }
+        val doNotTranslate = state.prefs.doNotTranslateLanguages
+        val candidates = messages
+            .asSequence()
+            .filter { ZixTranslationManager.hasTranslatableContent(it) }
+            .filter { translationManager.getCachedState(it, targetLang) == null }
+            .take(15)
+            .toList()
+        if (candidates.isEmpty()) return
+        viewModelScope.launch {
+            candidates.forEach { msg ->
+                translationManager.translateMessage(
+                    message = msg,
+                    targetLangRaw = targetLang,
+                    isAuto = true,
+                    doNotTranslateLanguages = doNotTranslate
+                )
+            }
+        }
+    }
+
+    fun toggleTranslationVisibility(messageId: Long) {
+        translationManager.toggleShowTranslation(messageId)
+    }
+
+    fun setAutoTranslateForeign(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setAutoTranslateForeign(enabled) }
+    }
+
+    fun toggleDoNotTranslateLanguage(langCode: String) {
+        viewModelScope.launch { prefsRepo.toggleDoNotTranslateLanguage(langCode) }
+    }
+
+    fun setChatAutoTranslateOverride(chatId: Long, enabled: Boolean?) {
+        viewModelScope.launch { prefsRepo.setChatAutoTranslateOverride(chatId, enabled) }
+    }
+
+    fun votePoll(chatId: Long, messageId: Long, optionIndex: Int, currentOptions: List<com.example.data.tdlib.PollOptionUi>, allowsMultiple: Boolean) {
+        val nextIds = if (allowsMultiple) {
+            val existing = currentOptions.mapIndexedNotNull { idx, opt -> if (opt.isChosen) idx else null }.toMutableSet()
+            if (existing.contains(optionIndex)) existing.remove(optionIndex) else existing.add(optionIndex)
+            existing.toIntArray()
+        } else {
+            val clickedAlready = currentOptions.getOrNull(optionIndex)?.isChosen == true
+            if (clickedAlready) intArrayOf() else intArrayOf(optionIndex)
+        }
+        tdRepo.votePoll(chatId, messageId, nextIds) { err ->
+            if (err != null) snackbarMessage.value = err
+        }
+    }
+
+    // Phase 3: Media, Voice, Stickers & GIFs
+    fun loadStickersAndGifs() {
+        mediaRepo.loadInstalledStickerSets { sets -> _stickerSets.value = sets }
+        mediaRepo.loadSavedAnimations { anims -> _savedGifs.value = anims }
+    }
+
+    fun sendQueuedAttachment(
+        chatId: Long,
+        attachment: QueuedAttachment,
+        caption: String,
+        sendAsFile: Boolean,
+        silent: Boolean,
+        scheduleEpochSec: Int,
+        replyToMessageId: Long?,
+        viewOnceTimerSec: Int? = null
+    ) {
+        val isPrivate = getChatSummary(chatId)?.isPrivateChat == true
+        val selfDestruct = if (isPrivate && viewOnceTimerSec != null) {
+            if (viewOnceTimerSec <= 0) {
+                org.drinkless.tdlib.TdApi.MessageSelfDestructTypeImmediately()
+            } else {
+                org.drinkless.tdlib.TdApi.MessageSelfDestructTypeTimer(viewOnceTimerSec)
+            }
+        } else null
+
+        val effectiveKind = if (sendAsFile && attachment.kind != PendingAttachmentKind.VIDEO_NOTE && selfDestruct == null) {
+            PendingAttachmentKind.DOCUMENT
+        } else {
+            attachment.kind
+        }
+        val onDone: (String?) -> Unit = { err ->
+            if (err != null) snackbarMessage.value = err
+        }
+        when (effectiveKind) {
+            PendingAttachmentKind.PHOTO -> mediaRepo.sendPhoto(
+                chatId, attachment.localPath, caption, attachment.width, attachment.height,
+                replyToMessageId, silent, scheduleEpochSec, selfDestruct, onDone
+            )
+            PendingAttachmentKind.VIDEO -> mediaRepo.sendVideo(
+                chatId, attachment.localPath, caption, attachment.durationSec, attachment.width, attachment.height,
+                replyToMessageId, silent, scheduleEpochSec, selfDestruct, onDone
+            )
+            PendingAttachmentKind.VIDEO_NOTE -> mediaRepo.sendVideoNote(
+                chatId, attachment.localPath, attachment.durationSec.coerceAtLeast(1),
+                minOf(attachment.width, attachment.height).takeIf { it > 0 } ?: 384,
+                replyToMessageId, silent, scheduleEpochSec, selfDestruct, onDone
+            )
+            PendingAttachmentKind.AUDIO -> mediaRepo.sendAudio(
+                chatId, attachment.localPath, caption, attachment.displayName,
+                attachment.durationSec, replyToMessageId, silent, scheduleEpochSec, onDone
+            )
+            PendingAttachmentKind.DOCUMENT -> mediaRepo.sendDocument(
+                chatId, attachment.localPath, caption, replyToMessageId, silent, scheduleEpochSec, onDone
+            )
+        }
+    }
+
+    fun openViewOnceContent(chatId: Long, messageId: Long) {
+        tdRepo.openViewOnceContent(chatId, messageId)
+    }
+
+    fun markViewOnceViewerClosed(chatId: Long, messageId: Long) {
+        tdRepo.markViewOnceViewerClosed(chatId, messageId)
+    }
+
+    fun sendVoiceNote(
+        chatId: Long,
+        voice: RecordedVoiceResult,
+        replyToMessageId: Long?,
+        isViewOnce: Boolean = false,
+        silent: Boolean = false,
+        scheduleEpochSec: Int = 0
+    ) {
+        val isPrivate = getChatSummary(chatId)?.isPrivateChat == true
+        val selfDestruct = if (isViewOnce && isPrivate) {
+            org.drinkless.tdlib.TdApi.MessageSelfDestructTypeImmediately()
+        } else null
+        tdRepo.registerTempUploadPath(voice.filePath)
+        mediaRepo.sendVoiceNote(
+            chatId = chatId,
+            localPath = voice.filePath,
+            durationSec = voice.durationSec,
+            waveform = voice.waveform,
+            replyToMessageId = replyToMessageId,
+            silent = silent,
+            scheduleEpochSec = scheduleEpochSec,
+            selfDestructType = selfDestruct
+        ) { err ->
+            if (err != null) snackbarMessage.value = err
+        }
+    }
+
+    fun sendLocation(chatId: Long, lat: Double, lon: Double, replyToMessageId: Long?) {
+        mediaRepo.sendLocation(chatId, lat, lon, replyToMessageId) { err ->
+            snackbarMessage.value = err ?: "המיקום נשלח"
+        }
+    }
+
+    fun sendContact(chatId: Long, contact: ContactUi, replyToMessageId: Long?) {
+        mediaRepo.sendContact(chatId, contact, replyToMessageId) { err ->
+            snackbarMessage.value = err ?: "איש הקשר נשלח"
+        }
+    }
+
+    fun sendSticker(chatId: Long, sticker: StickerUi, replyToMessageId: Long?) {
+        if (sticker.fileId <= 0) return
+        mediaRepo.sendSticker(chatId, sticker.fileId, sticker.emoji, replyToMessageId) { err ->
+            if (err != null) snackbarMessage.value = err
+        }
+    }
+
+    fun sendSavedGif(chatId: Long, gif: SavedGifUi, replyToMessageId: Long?) {
+        if (gif.fileId <= 0) return
+        mediaRepo.sendSavedAnimation(chatId, gif, replyToMessageId) { err ->
+            if (err != null) snackbarMessage.value = err
+        }
+    }
+
+    fun toggleVoicePlayback(messageId: Long, media: MediaPreviewUi) {
+        val local = media.localPath
+        if (media.isDownloaded && !local.isNullOrBlank()) {
+            audioPlayback.togglePlay(messageId, local) { err ->
+                snackbarMessage.value = err
+            }
+        } else if (media.fileId > 0) {
+            tdRepo.downloadFile(media.fileId, priority = 32)
+            snackbarMessage.value = "מוריד קובץ שמע..."
+        }
+    }
+
+    fun toggleVoicePreview(localPath: String) {
+        audioPlayback.togglePlay(-999L, localPath) { err ->
+            snackbarMessage.value = err
+        }
+    }
+
+    fun stopAudioPlayback() {
+        audioPlayback.stop()
+    }
+
+    fun cyclePlaybackSpeed() = audioPlayback.cycleSpeed()
+
+    // Chat list actions
+    fun toggleChatPinned(chat: ChatSummary) {
+        tdRepo.toggleChatPinned(chat.id, !chat.isPinned) { err ->
+            snackbarMessage.value = err ?: if (!chat.isPinned) "הצ’אט ננעץ" else "הנעיצה הוסרה"
+        }
+    }
+
+    fun toggleChatMuted(chat: ChatSummary) {
+        tdRepo.toggleChatMuted(chat.id, !chat.isMuted) { err ->
+            snackbarMessage.value = err ?: if (!chat.isMuted) "הצ’אט הושתק" else "ההשתקה בוטלה"
+        }
+    }
+
+    fun toggleChatReadUnread(chat: ChatSummary) {
+        val currentlyUnread = chat.unreadCount > 0 || chat.isMarkedAsUnread
+        tdRepo.toggleChatReadState(chat.id, currentlyUnread) { err ->
+            snackbarMessage.value = err ?: if (currentlyUnread) "סומן כנקרא" else "סומן כלא נקרא"
+        }
+    }
+
+    fun toggleChatArchived(chat: ChatSummary) {
+        tdRepo.toggleChatArchived(chat.id, !chat.isArchived) { err ->
+            snackbarMessage.value = err ?: if (!chat.isArchived) "הועבר לארכיון" else "הוחזר מהארכיון"
+        }
+    }
+
+    fun addChatToFolder(chatId: Long, folder: ChatFolderTab) {
+        tdRepo.addChatToFolder(chatId, folder.id) { err ->
+            snackbarMessage.value = err ?: "נוסף לתיקייה ${folder.title}"
+        }
+    }
+
+    fun deleteChat(chatId: Long, revoke: Boolean) {
+        tdRepo.deleteChatHistoryAndRemove(chatId, revoke) { err ->
+            snackbarMessage.value = err ?: "הצ’אט נמחק"
+        }
+    }
+
+    fun setContactsSearchQuery(query: String) {
+        contactsSearchQuery.value = query
+    }
+
+    fun toggleContactsSearchExpanded() {
+        contactsSearchExpanded.value = !contactsSearchExpanded.value
+        if (!contactsSearchExpanded.value) contactsSearchQuery.value = ""
+    }
+
+    fun setFeaturesSearchQuery(query: String) {
+        featuresSearchQuery.value = query
+    }
+
+    fun toggleFeature(index: Int, enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setFeatureEnabled(index, enabled)
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            prefsRepo.setThemeMode(mode)
+        }
+    }
+
+    fun toggleQrSheet() {
+        showQrSheet.value = !showQrSheet.value
+    }
+
+    fun dismissQrSheet() {
+        showQrSheet.value = false
+    }
+
+    fun registerDemoWallet() {
+        if (isWalletCreating.value) return
+        viewModelScope.launch {
+            isWalletCreating.value = true
+            delay(700)
+            prefsRepo.setWalletRegistered(true)
+            isWalletCreating.value = false
+            snackbarMessage.value = "ארנק ההדגמה של Zix מוכן (₪0.00, הדגמה בלבד)"
+        }
+    }
+
+    fun showDemoMessage(message: String) {
+        snackbarMessage.value = message
+    }
+
+    fun clearSnackbar() {
+        snackbarMessage.value = null
+    }
+
+    fun requestQrLogin() = tdRepo.requestQrLogin()
+    fun switchToPhoneLogin() = tdRepo.switchToPhoneChoice()
+    fun submitPhoneNumber(phone: String) = tdRepo.submitPhoneNumber(phone)
+    fun submitAuthCode(code: String) = tdRepo.submitAuthCode(code)
+    fun resendAuthCode() = tdRepo.resendAuthCode()
+    fun submitEmailAddress(email: String) = tdRepo.submitEmailAddress(email)
+    fun submitEmailCode(code: String) = tdRepo.submitEmailCode(code)
+    fun submitGoogleEmailIdToken(idToken: String) = tdRepo.submitGoogleEmailIdToken(idToken)
+    fun fetchGoogleIdClientId(onResult: (String?) -> Unit) = tdRepo.fetchGoogleIdClientId(onResult)
+    fun resetEmailAddress() = tdRepo.resetEmailAddress()
+    fun submitPassword(password: String) = tdRepo.submitPassword(password)
+    fun registerUser(firstName: String, lastName: String) = tdRepo.registerUser(firstName, lastName)
+    fun reportClientAuthError(hebrewMessage: String, rawError: String?) = tdRepo.reportClientAuthError(hebrewMessage, rawError)
+    fun clearAuthError() = tdRepo.clearAuthError()
+
+    fun logOut() {
+        showQrSheet.value = false
+        globalSearchJob?.cancel()
+        chatsSearchQuery.value = ""
+        contactsSearchQuery.value = ""
+        audioPlayback.stop()
+        when (val current = currentScreen.value) {
+            is ZixScreen.ChatDetail -> tdRepo.closeChat(current.chatId)
+            is ZixScreen.ChatInfo -> {
+                tdRepo.closeChat(current.chatId)
+                groupAdminRepo.clearState()
+            }
+            is ZixScreen.ChannelComments -> tdRepo.closeChannelComments()
+            else -> Unit
+        }
+        currentScreen.value = ZixScreen.MainTab(ZixTab.CHATS)
+        tdRepo.logOut()
+    }
+
+    fun clearEditErrors() {
+        _profileEditError.value = null
+        tdRepo.endPhotoUpload(null)
+    }
+
+    fun updateProfile(firstName: String, lastName: String, bio: String) {
+        _profileEditError.value = null
+        tdRepo.updateProfileDetails(firstName, lastName, bio) { err ->
+            _profileEditError.value = err
+            snackbarMessage.value = err ?: "פרטי הפרופיל עודכנו"
+        }
+    }
+
+    fun updateProfilePhotoCropped(localPath: String) {
+        _profileEditError.value = null
+        tdRepo.updateProfilePhoto(localPath) { err ->
+            snackbarMessage.value = err ?: "תמונת הפרופיל עודכנה"
+        }
+    }
+
+    fun deleteProfilePhoto() {
+        _profileEditError.value = null
+        tdRepo.deleteCurrentProfilePhoto { err ->
+            if (err != null) _profileEditError.value = err
+            snackbarMessage.value = err ?: "תמונת הפרופיל הוסרה"
+        }
+    }
+
+    fun updateProfilePhotoFromUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val tempFile = withContext(Dispatchers.IO) {
+                runCatching {
+                    val out = File(context.cacheDir, "zix_profile_upload_${System.currentTimeMillis()}.jpg")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        out.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    out.absolutePath
+                }.getOrNull()
+            }
+            if (tempFile == null) {
+                snackbarMessage.value = "לא ניתן לקרוא את התמונה שנבחרה"
+                return@launch
+            }
+            updateProfilePhotoCropped(tempFile)
+        }
+    }
+
+    // Phase 4: Profile extras, Chat appearance, Privacy, Devices, Notifications, Storage, Folders, Language, Passcode
+    fun updateUsername(username: String) {
+        _profileEditError.value = null
+        settingsRepo.setUsername(username) { err ->
+            _profileEditError.value = err
+            snackbarMessage.value = err ?: "שם המשתמש עודכן"
+        }
+    }
+
+    fun updateBirthdate(day: Int, month: Int, year: Int) {
+        _profileEditError.value = null
+        settingsRepo.setBirthdate(day, month, year) { err ->
+            _profileEditError.value = err
+            snackbarMessage.value = err ?: if (day > 0) "תאריך הלידה עודכן" else "תאריך הלידה הוסר"
+        }
+    }
+
+    fun requestPhoneNumberChangeCode(newPhone: String, onResult: (String?) -> Unit) =
+        settingsRepo.requestPhoneNumberChangeCode(newPhone, onResult)
+
+    fun verifyPhoneNumberChangeCode(code: String, onDone: (String?) -> Unit) =
+        settingsRepo.verifyPhoneNumberChangeCode(code, onDone)
+
+    fun setChatWallpaper(id: Int) {
+        viewModelScope.launch {
+            prefsRepo.setChatWallpaperId(id)
+            if (id >= 0) {
+                prefsRepo.setCustomWallpaperPath("")
+                prefsRepo.setBackgroundType(ZixBackgroundType.NONE)
+            }
+        }
+    }
+
+    fun setCustomWallpaperFromUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(context.filesDir, "wallpapers").apply { mkdirs() }
+                    dir.listFiles()?.forEach { old -> old.delete() }
+                    val out = File(dir, "custom_chat_wallpaper_${System.currentTimeMillis()}.jpg")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        out.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (out.exists() && out.length() > 0L) out.absolutePath else null
+                }.getOrNull()
+            }
+            if (savedPath == null) {
+                snackbarMessage.value = "לא ניתן לטעון את התמונה לטפט"
+                return@launch
+            }
+            prefsRepo.setCustomWallpaperPath(savedPath)
+            prefsRepo.setChatWallpaperId(-1)
+            prefsRepo.setBackgroundType(ZixBackgroundType.IMAGE)
+            snackbarMessage.value = "טפט הרקע עודכן"
+        }
+    }
+
+    fun setBackgroundType(type: ZixBackgroundType) {
+        viewModelScope.launch { prefsRepo.setBackgroundType(type) }
+    }
+
+    fun setBackgroundScope(scope: ZixBackgroundScope) {
+        viewModelScope.launch { prefsRepo.setBackgroundScope(scope) }
+    }
+
+    fun setLiveWallpaperPresetId(presetId: Int) {
+        viewModelScope.launch { prefsRepo.setLiveWallpaperPresetId(presetId) }
+    }
+
+    fun setCustomBackgroundVideoFromUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(context.filesDir, "video_wallpapers").apply { mkdirs() }
+                    dir.listFiles()?.forEach { old -> old.delete() }
+                    val out = File(dir, "bg_video_${System.currentTimeMillis()}.mp4")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        out.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (out.exists() && out.length() > 0L) out.absolutePath else null
+                }.getOrNull()
+            }
+            if (savedPath == null) {
+                snackbarMessage.value = "לא ניתן לטעון את הסרטון לרקע"
+                return@launch
+            }
+            prefsRepo.setBackgroundVideoPath(savedPath)
+            snackbarMessage.value = "סרטון הרקע עודכן"
+        }
+    }
+
+    fun setPerChatWallpaperFromUri(context: Context, chatId: Long, uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(context.filesDir, "per_chat_wallpapers").apply { mkdirs() }
+                    dir.listFiles()?.filter { it.name.startsWith("chat_${chatId}_") }?.forEach { it.delete() }
+                    val out = File(dir, "chat_${chatId}_${System.currentTimeMillis()}.jpg")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        out.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (out.exists() && out.length() > 0L) out.absolutePath else null
+                }.getOrNull()
+            }
+            if (savedPath == null) {
+                snackbarMessage.value = "לא ניתן לטעון תמונת רקע לצ׳אט"
+                return@launch
+            }
+            prefsRepo.setPerChatBackground(chatId, savedPath)
+            snackbarMessage.value = "רקע אישי לצ׳אט נשמר"
+        }
+    }
+
+    fun clearPerChatWallpaper(chatId: Long) {
+        viewModelScope.launch {
+            prefsRepo.setPerChatBackground(chatId, null)
+            snackbarMessage.value = "הרקע האישי לצ׳אט הוסר"
+        }
+    }
+
+    fun setAnimatedBubbleThemes(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setAnimatedBubbleThemes(enabled) }
+    }
+
+    fun setPerChatAccentEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setPerChatAccentEnabled(enabled) }
+    }
+
+    fun setSendButtonStyle(style: ZixSendButtonStyle) {
+        viewModelScope.launch { prefsRepo.setSendButtonStyle(style) }
+    }
+
+    fun setStickerQuickSwitchEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setStickerQuickSwitchEnabled(enabled) }
+    }
+
+    fun setPerChatBackgroundEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setPerChatBackgroundEnabled(enabled) }
+    }
+
+    fun setCompactBubbleDensity(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setCompactBubbleDensity(enabled) }
+    }
+
+    fun setChatThemeColor(chatId: Long, colorIdx: Int?) {
+        viewModelScope.launch { prefsRepo.setChatThemeColor(chatId, colorIdx) }
+    }
+
+    fun setChatFontScale(scale: Float) {
+        viewModelScope.launch { prefsRepo.setChatFontScale(scale) }
+    }
+
+    fun setAnimationsEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setAnimationsEnabled(enabled) }
+    }
+
+    fun setInAppBrowser(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setInAppBrowser(enabled) }
+    }
+
+    fun setSendByEnter(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setSendByEnter(enabled) }
+    }
+
+    fun setNotificationPrefs(sounds: Boolean, vibration: Boolean, previews: Boolean) {
+        viewModelScope.launch { prefsRepo.setNotificationPrefs(sounds, vibration, previews) }
+    }
+
+    fun setStorageMediaPrefs(autoGifs: Boolean, autoVideos: Boolean, dataSaver: Boolean) {
+        viewModelScope.launch { prefsRepo.setStorageMediaPrefs(autoGifs, autoVideos, dataSaver) }
+    }
+
+    fun setStreamVideos(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setStreamVideos(enabled) }
+    }
+
+    fun setCacheLimitMb(limitMb: Int) {
+        viewModelScope.launch { prefsRepo.setCacheLimitMb(limitMb) }
+        val maxBytes = limitMb.toLong() * 1024L * 1024L
+        settingsRepo.applyCacheSizeLimit(maxBytes) { err ->
+            snackbarMessage.value = err ?: "מגבלת מטמון עודכנה ל-$limitMb MB"
+            refreshStorageAndData()
+        }
+    }
+
+    fun setPowerSavingMode(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setPowerSavingMode(enabled) }
+    }
+
+    fun onAppMovedToBackground() {
+        _isForeground.value = false
+        val prefs = uiState.value.prefs
+        if (prefs.hasPasscode && _passcodeUnlocked.value) {
+            lastBackgroundElapsedMs = SystemClock.elapsedRealtime()
+            backgroundLockArmed = true
+        }
+    }
+
+    fun onAppReturnedToForeground() {
+        _isForeground.value = true
+        viewModelScope.launch {
+            val st = uiState.value
+            if (st.authState is AuthUiState.Ready && st.prefs.reportingConsentEnabled && firebaseRepo.currentFirebaseUser() != null) {
+                sendUserHeartbeatInternal()
+            }
+        }
+        if (!backgroundLockArmed) return
+        backgroundLockArmed = false
+        val prefs = uiState.value.prefs
+        if (!prefs.hasPasscode || !_passcodeUnlocked.value) return
+        val elapsedMs = (SystemClock.elapsedRealtime() - lastBackgroundElapsedMs).coerceAtLeast(0L)
+        if (elapsedMs >= prefs.lockTimeoutSec * 1000L) {
+            _passcodeUnlocked.value = false
+        }
+    }
+
+    // Phase 3: Consented telemetry & reporting
+    private suspend fun sendUserHeartbeatInternal(): Result<Unit> {
+        val state = uiState.value
+        val profile = state.profile
+        if (profile.userId <= 0L) return Result.success(Unit)
+        val token = firebaseRepo.fetchFcmToken()
+        return firebaseRepo.reportUserOnline(
+            telegramUserId = profile.userId,
+            displayName = profile.fullName.ifBlank { "משתמש Zixgram" },
+            username = profile.username,
+            pushToken = token,
+            emailForUpdates = state.prefs.reportingEmail
+        )
+    }
+
+    fun approveReportingConsent(activity: Activity?, email: String) {
+        viewModelScope.launch {
+            _consentActionBusy.value = true
+            _consentActionError.value = null
+            if (firebaseRepo.currentFirebaseUser() == null) {
+                if (activity == null) {
+                    _consentActionBusy.value = false
+                    _consentActionError.value = "לא ניתן לפתוח התחברות Google כרגע."
+                    return@launch
+                }
+                val signInRes = firebaseRepo.signInWithGoogleInteractive(activity)
+                if (signInRes.isFailure) {
+                    _consentActionBusy.value = false
+                    _consentActionError.value = signInRes.exceptionOrNull()?.message
+                        ?: "נדרשת התחברות עם Google כדי להפעיל דיווח."
+                    return@launch
+                }
+            }
+            val cleanEmail = email.trim().take(160)
+            prefsRepo.setReportingConsent(prompted = true, enabled = true, email = cleanEmail)
+            val profile = uiState.value.profile
+            val token = firebaseRepo.fetchFcmToken()
+            val reportRes = firebaseRepo.reportUserOnline(
+                telegramUserId = profile.userId,
+                displayName = profile.fullName.ifBlank { "משתמש Zixgram" },
+                username = profile.username,
+                pushToken = token,
+                emailForUpdates = cleanEmail
+            )
+            _consentActionBusy.value = false
+            if (reportRes.isFailure) {
+                val msg = reportRes.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew)
+                    ?: "שגיאה בשליחת הדיווח לשרת"
+                _consentActionError.value = msg
+                snackbarMessage.value = msg
+            } else {
+                snackbarMessage.value = "ההעדפה נשמרה. הדיווח פעיל."
+            }
+        }
+    }
+
+    fun declineReportingConsent() {
+        viewModelScope.launch {
+            _consentActionError.value = null
+            prefsRepo.setReportingConsent(prompted = true, enabled = false)
+            snackbarMessage.value = "האפליקציה תמשיך לעבוד כרגיל ללא דיווח"
+        }
+    }
+
+    fun toggleReportingConsentFromSettings(activity: Activity?, enabled: Boolean, email: String) {
+        if (enabled) {
+            approveReportingConsent(activity, email)
+        } else {
+            viewModelScope.launch {
+                _consentActionBusy.value = true
+                prefsRepo.setReportingConsent(prompted = true, enabled = false, email = email)
+                _consentActionBusy.value = false
+                snackbarMessage.value = "דיווח השימוש כובה"
+            }
+        }
+    }
+
+    fun saveReportingEmail(email: String) {
+        viewModelScope.launch {
+            val clean = email.trim().take(160)
+            prefsRepo.setReportingEmail(clean)
+            if (uiState.value.prefs.reportingConsentEnabled && firebaseRepo.currentFirebaseUser() != null) {
+                val res = sendUserHeartbeatInternal()
+                snackbarMessage.value = if (res.isSuccess) {
+                    "מייל לעדכונים נשמר וסונכרן"
+                } else {
+                    res.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew) ?: "נשמר מקומית (שגיאת סנכרון)"
+                }
+            } else {
+                snackbarMessage.value = "המייל נשמר בהעדפות המקומיות"
+            }
+        }
+    }
+
+    fun deleteServerTelemetry() {
+        viewModelScope.launch {
+            _consentActionBusy.value = true
+            prefsRepo.setReportingConsent(prompted = true, enabled = false)
+            val res = firebaseRepo.deleteOwnUserReport()
+            _consentActionBusy.value = false
+            snackbarMessage.value = if (res.isSuccess) {
+                "נתוני הדיווח נמחקו משרת Zix"
+            } else {
+                res.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew) ?: "שגיאה במחיקת הדיווח"
+            }
+        }
+    }
+
+    fun markAnnouncementDismissed(id: String) {
+        viewModelScope.launch { prefsRepo.markAnnouncementDismissed(id) }
+    }
+
+    fun markAlertDismissed(id: String) {
+        viewModelScope.launch { prefsRepo.markAlertDismissed(id) }
+    }
+
+    fun markFirstLaunchIntroShown() {
+        viewModelScope.launch { prefsRepo.markFirstLaunchIntroShown() }
+    }
+
+    // Phase 4: Zix Admin Panel actions (server-verified by Firebase UID in /admins/{uid})
+    fun signInGoogleForAdmin(activity: Activity?) {
+        viewModelScope.launch {
+            _adminErrorMessage.value = null
+            if (activity == null) {
+                _adminErrorMessage.value = "לא ניתן לפתוח מסך התחברות Google."
+                return@launch
+            }
+            _isAdminVerifying.value = true
+            val res = firebaseRepo.signInWithGoogleInteractive(activity)
+            _isAdminVerifying.value = false
+            if (res.isFailure) {
+                _adminErrorMessage.value = res.exceptionOrNull()?.message ?: "שגיאה בהתחברות Google"
+            } else {
+                verifyServerAdmin()
+            }
+        }
+    }
+
+    fun verifyServerAdmin() {
+        val uid = firebaseRepo.currentFirebaseUser()?.uid
+        if (uid.isNullOrBlank()) {
+            _isServerAdminVerified.value = false
+            return
+        }
+        viewModelScope.launch {
+            _isAdminVerifying.value = true
+            _adminErrorMessage.value = null
+            val res = firebaseRepo.checkIsServerAdmin(uid)
+            _isAdminVerifying.value = false
+            if (res.isSuccess) {
+                _isServerAdminVerified.value = res.getOrDefault(false)
+            } else {
+                _isServerAdminVerified.value = false
+                _adminErrorMessage.value = res.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew)
+                    ?: "שגיאה בבדיקת הרשאת מנהל בשרת"
+            }
+        }
+    }
+
+    fun checkFirebaseConnection() {
+        viewModelScope.launch {
+            firebaseRepo.pingFirebaseConnection()
+        }
+    }
+
+    private fun friendlyStorageOrCloudError(err: Throwable): String {
+        val raw = err.localizedMessage ?: err.message ?: ""
+        return if (raw.contains("storage", ignoreCase = true) ||
+            raw.contains("bucket", ignoreCase = true) ||
+            raw.contains("403") ||
+            raw.contains("404") ||
+            raw.contains("does not exist", ignoreCase = true)
+        ) {
+            "שגיאה בהעלאה ל-Firebase Storage ($raw). ודא ש-Storage הופעל ב-Firebase Console ושהכללים מ-storage.rules הוטמעו, או הדבק קישור ישיר."
+        } else {
+            friendlyFirestoreErrorHebrew(err)
+        }
+    }
+
+    fun uploadAnnouncementImage(uri: Uri, onUrl: (String) -> Unit) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            _adminErrorMessage.value = null
+            _adminImageUploadProgress.value = 0f
+            val res = firebaseRepo.uploadFileToStorage(
+                folder = "announcement_images",
+                fileName = "ann_${System.currentTimeMillis()}.jpg",
+                fileUri = uri,
+                contentType = "image/jpeg",
+                onProgress = { p -> _adminImageUploadProgress.value = p }
+            )
+            _adminBusy.value = false
+            _adminImageUploadProgress.value = null
+            if (res.isSuccess) {
+                val url = res.getOrNull()?.first.orEmpty()
+                if (url.isNotBlank()) onUrl(url)
+                snackbarMessage.value = "התמונה הועלתה בהצלחה"
+            } else {
+                val msg = res.exceptionOrNull()?.let(::friendlyStorageOrCloudError) ?: "שגיאה בהעלאת התמונה"
+                _adminErrorMessage.value = msg
+                snackbarMessage.value = msg
+            }
+        }
+    }
+
+    fun saveAnnouncement(ann: AnnouncementDoc) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            _adminErrorMessage.value = null
+            val res = firebaseRepo.saveAnnouncement(ann)
+            _adminBusy.value = false
+            if (res.isSuccess) {
+                snackbarMessage.value = "ההכרזה נשמרה"
+            } else {
+                val msg = res.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew) ?: "שגיאה בשמירת הכרזה"
+                _adminErrorMessage.value = msg
+                snackbarMessage.value = msg
+            }
+        }
+    }
+
+    fun toggleAnnouncementEnabled(id: String, enabled: Boolean) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            _adminErrorMessage.value = null
+            val res = firebaseRepo.toggleAnnouncementEnabled(id, enabled)
+            _adminBusy.value = false
+            if (res.isFailure) {
+                val msg = res.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew) ?: "שגיאה בעדכון סטטוס הכרזה"
+                _adminErrorMessage.value = msg
+                snackbarMessage.value = msg
+            }
+        }
+    }
+
+    fun deleteAnnouncement(id: String) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            _adminErrorMessage.value = null
+            val res = firebaseRepo.deleteAnnouncement(id)
+            _adminBusy.value = false
+            if (res.isSuccess) {
+                snackbarMessage.value = "ההכרזה נמחקה"
+            } else {
+                val msg = res.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew) ?: "שגיאה במחיקת הכרזה"
+                _adminErrorMessage.value = msg
+                snackbarMessage.value = msg
+            }
+        }
+    }
+
+    fun sendAdminAlert(
+        title: String,
+        body: String,
+        targetAll: Boolean,
+        selectedUsers: List<UserReportDoc>,
+        sendEmail: Boolean
+    ) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            _adminErrorMessage.value = null
+            val res = firebaseRepo.sendAdminAlert(title, body, targetAll, selectedUsers, sendEmail)
+            _adminBusy.value = false
+            if (res.isSuccess) {
+                snackbarMessage.value = res.getOrDefault("ההתראה נשלחה")
+            } else {
+                val msg = res.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew) ?: "שגיאה בשליחת התראה"
+                _adminErrorMessage.value = msg
+                snackbarMessage.value = msg
+            }
+        }
+    }
+
+    fun saveContactLinks(links: List<ContactLinkItem>) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            _adminErrorMessage.value = null
+            val res = firebaseRepo.saveContactLinks(links)
+            _adminBusy.value = false
+            if (res.isSuccess) {
+                snackbarMessage.value = "קישורי יצירת הקשר נשמרו"
+            } else {
+                val msg = res.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew) ?: "שגיאה בשמירת הקישורים"
+                _adminErrorMessage.value = msg
+                snackbarMessage.value = msg
+            }
+        }
+    }
+
+    fun publishAppUpdate(
+        apkUri: Uri?,
+        apkFileName: String,
+        apkSizeBytes: Long,
+        fallbackApkUrl: String,
+        versionCode: Long,
+        versionName: String,
+        releaseNotes: String,
+        mandatory: Boolean,
+        onDone: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            _adminErrorMessage.value = null
+            apkUploadCancelSignal.value = false
+
+            var finalUrl = fallbackApkUrl.trim()
+            var storagePath = ""
+
+            if (apkUri != null) {
+                _adminApkUploadProgress.value = 0f
+                val uploadRes = firebaseRepo.uploadFileToStorage(
+                    folder = "updates",
+                    fileName = apkFileName.ifBlank { "zixgram_$versionName.apk" },
+                    fileUri = apkUri,
+                    contentType = "application/vnd.android.package-archive",
+                    onProgress = { p -> _adminApkUploadProgress.value = p },
+                    cancelSignal = apkUploadCancelSignal
+                )
+                _adminApkUploadProgress.value = null
+                if (uploadRes.isFailure) {
+                    _adminBusy.value = false
+                    val msg = if (apkUploadCancelSignal.value) {
+                        "העלאת ה-APK בוטלה"
+                    } else {
+                        uploadRes.exceptionOrNull()?.let(::friendlyStorageOrCloudError) ?: "שגיאה בהעלאת APK"
+                    }
+                    _adminErrorMessage.value = msg
+                    snackbarMessage.value = msg
+                    onDone(false)
+                    return@launch
+                }
+                val pair = uploadRes.getOrNull()
+                finalUrl = pair?.first.orEmpty()
+                storagePath = pair?.second.orEmpty()
+            }
+
+            val pubRes = firebaseRepo.publishAppUpdate(
+                versionCode = versionCode,
+                versionName = versionName,
+                releaseNotes = releaseNotes,
+                apkUrl = finalUrl,
+                storagePath = storagePath,
+                fileSizeBytes = apkSizeBytes,
+                mandatory = mandatory
+            )
+            _adminBusy.value = false
+            if (pubRes.isSuccess) {
+                snackbarMessage.value = "גרסה v$versionName פורסמה בהצלחה"
+                onDone(true)
+            } else {
+                val msg = pubRes.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew) ?: "שגיאה בפרסום העדכון"
+                _adminErrorMessage.value = msg
+                snackbarMessage.value = msg
+                onDone(false)
+            }
+        }
+    }
+
+    fun cancelAdminApkUpload() {
+        apkUploadCancelSignal.value = true
+    }
+
+    fun deleteAppUpdate(update: AppUpdateDoc) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            _adminErrorMessage.value = null
+            val res = firebaseRepo.deleteAppUpdate(update)
+            _adminBusy.value = false
+            if (res.isSuccess) {
+                snackbarMessage.value = "הגרסה נמחקה"
+            } else {
+                val msg = res.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew) ?: "שגיאה במחיקת גרסה"
+                _adminErrorMessage.value = msg
+                snackbarMessage.value = msg
+            }
+        }
+    }
+
+    // Phase 5: App APK Download & PackageInstaller integration
+    fun downloadAndInstallUpdate(update: AppUpdateDoc) {
+        viewModelScope.launch {
+            apkUpdater.downloadAndInstall(update)
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        apkUpdater.cancelDownload()
+    }
+
+    fun retryPendingApkInstall(apkPath: String) {
+        viewModelScope.launch {
+            apkUpdater.retryPendingInstall(apkPath)
+        }
+    }
+
+    fun openUnknownSourcesSettings(context: Context) {
+        runCatching {
+            context.startActivity(apkUpdater.openUnknownSourcesSettingsIntent())
+        }.onFailure {
+            snackbarMessage.value = "לא ניתן לפתוח את הגדרות התקנת המקורות הלא ידועים במכשיר זה."
+        }
+    }
+
+    fun lockNow() {
+        if (uiState.value.prefs.hasPasscode) {
+            _passcodeUnlocked.value = false
+            backgroundLockArmed = false
+        }
+    }
+
+    fun setupOrUpdatePasscode(
+        currentPin: String?,
+        newPin: String,
+        onResult: (String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            val prefs = uiState.value.prefs
+            if (prefs.hasPasscode) {
+                val curOk = withContext(Dispatchers.Default) {
+                    AppLockManager.verifyPin(
+                        pin = currentPin.orEmpty(),
+                        saltBase64 = prefs.pinSaltBase64,
+                        expectedHashBase64 = prefs.pinHashBase64
+                    )
+                }
+                if (!curOk) {
+                    onResult("הקוד הנוכחי שגוי")
+                    return@launch
+                }
+            }
+            if (newPin.isEmpty()) {
+                prefsRepo.clearPasscodePin()
+                _passcodeUnlocked.value = true
+                snackbarMessage.value = "קוד הנעילה בוטל"
+                onResult(null)
+                return@launch
+            }
+            if (!AppLockManager.isValidPinFormat(newPin)) {
+                onResult("קוד הנעילה חייב להכיל בדיוק 4 ספרות")
+                return@launch
+            }
+            val hashed = withContext(Dispatchers.Default) { AppLockManager.hashPin(newPin) }
+            prefsRepo.setHashedPin(hashed.saltBase64, hashed.hashBase64)
+            _passcodeUnlocked.value = true
+            snackbarMessage.value = if (prefs.hasPasscode) "קוד הנעילה עודכן" else "קוד הנעילה הופעל"
+            onResult(null)
+        }
+    }
+
+    fun verifyPasscodeAttempt(
+        enteredPin: String,
+        onResult: (success: Boolean, errorMessage: String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            val prefs = uiState.value.prefs
+            val nowMs = System.currentTimeMillis()
+            if (nowMs < prefs.pinLockoutUntilMs) {
+                val remSec = ((prefs.pinLockoutUntilMs - nowMs + 999L) / 1000L).coerceAtLeast(1L)
+                onResult(false, "נחסם זמנית — נסה שוב בעוד $remSec שנ׳")
+                return@launch
+            }
+            val ok = withContext(Dispatchers.Default) {
+                AppLockManager.verifyPin(
+                    pin = enteredPin,
+                    saltBase64 = prefs.pinSaltBase64,
+                    expectedHashBase64 = prefs.pinHashBase64
+                )
+            }
+            if (ok) {
+                prefsRepo.recordPinAttemptResult(0, 0L)
+                _passcodeUnlocked.value = true
+                onResult(true, null)
+            } else {
+                val nextFailed = prefs.pinFailedAttempts + 1
+                val cooldownMs = AppLockManager.computeLockoutCooldownMs(nextFailed)
+                val untilMs = if (cooldownMs > 0L) nowMs + cooldownMs else 0L
+                prefsRepo.recordPinAttemptResult(nextFailed, untilMs)
+                val msg = if (cooldownMs > 0L) {
+                    "יותר מדי ניסיונות שגויים — המתן ${cooldownMs / 1000L} שנ׳"
+                } else {
+                    "קוד PIN שגוי (ניסיון $nextFailed מתוך 5)"
+                }
+                onResult(false, msg)
+            }
+        }
+    }
+
+    fun unlockViaBiometric() {
+        viewModelScope.launch {
+            prefsRepo.recordPinAttemptResult(0, 0L)
+            _passcodeUnlocked.value = true
+        }
+    }
+
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setBiometricLockEnabled(enabled) }
+    }
+
+    fun setLockTimeoutSec(seconds: Int) {
+        viewModelScope.launch { prefsRepo.setLockTimeoutSec(seconds) }
+    }
+
+    fun setHideInRecents(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setHideInRecents(enabled) }
+    }
+
+    fun refreshPrivacySection() {
+        settingsRepo.loadAllPrivacyRules { _privacyRules.value = it }
+        settingsRepo.loadBlockedSenders { _blockedSenders.value = it }
+        settingsRepo.loadPasswordState { st, err ->
+            if (st != null) _twoStepState.value = st
+            else if (err != null) snackbarMessage.value = err
+        }
+        settingsRepo.loadAutoDeleteTime { _autoDeleteSeconds.value = it }
+    }
+
+    fun setPrivacyRule(scope: PrivacyScopeType, choice: PrivacyRuleChoice) {
+        settingsRepo.setPrivacyRule(scope, choice) { err ->
+            if (err != null) snackbarMessage.value = err
+            else {
+                _privacyRules.value = _privacyRules.value + (scope to choice)
+                snackbarMessage.value = "הגדרת הפרטיות עודכנה"
+            }
+        }
+    }
+
+    fun unblockSender(sender: BlockedSenderUi) {
+        settingsRepo.setSenderBlocked(sender.isUser, sender.id, blocked = false) { err ->
+            snackbarMessage.value = err ?: "${sender.title} שוחרר מחסימה"
+            settingsRepo.loadBlockedSenders { _blockedSenders.value = it }
+        }
+    }
+
+    fun blockUser(userId: Long) {
+        settingsRepo.setSenderBlocked(isUser = true, id = userId, blocked = true) { err ->
+            snackbarMessage.value = err ?: "המשתמש נחסם"
+            settingsRepo.loadBlockedSenders { _blockedSenders.value = it }
+        }
+    }
+
+    fun updateTwoStepPassword(
+        oldPassword: String,
+        newPassword: String,
+        newHint: String,
+        recoveryEmail: String,
+        onDone: (String?) -> Unit
+    ) {
+        settingsRepo.updateTwoStepPassword(oldPassword, newPassword, newHint, recoveryEmail) { st, err ->
+            if (st != null) {
+                _twoStepState.value = st
+                snackbarMessage.value = if (st.hasPassword) "סיסמת אימות דו-שלבי עודכנה" else "אימות דו-שלבי הוסר"
+            }
+            onDone(err)
+        }
+    }
+
+    fun setAutoDeleteTime(seconds: Int) {
+        settingsRepo.setAutoDeleteTime(seconds) { err ->
+            if (err != null) snackbarMessage.value = err
+            else {
+                _autoDeleteSeconds.value = seconds
+                snackbarMessage.value = "זמן מחיקה אוטומטית עודכן"
+            }
+        }
+    }
+
+    fun refreshDevices() {
+        _isLoadingSessions.value = true
+        settingsRepo.loadActiveSessions { list, ttl, err ->
+            _isLoadingSessions.value = false
+            _sessions.value = list
+            _inactiveSessionTtlDays.value = ttl
+            if (err != null) snackbarMessage.value = err
+        }
+    }
+
+    fun terminateSession(sessionId: Long) {
+        settingsRepo.terminateSession(sessionId) { err ->
+            snackbarMessage.value = err ?: "החיבור נותק"
+            refreshDevices()
+        }
+    }
+
+    fun terminateAllOtherSessions() {
+        settingsRepo.terminateAllOtherSessions { err ->
+            snackbarMessage.value = err ?: "כל שאר המכשירים נותקו"
+            refreshDevices()
+        }
+    }
+
+    fun openQrScanner() { _showQrScanner.value = true }
+    fun closeQrScanner() { _showQrScanner.value = false }
+
+    fun confirmDesktopQr(link: String) {
+        settingsRepo.confirmQrLoginLink(link) { okMsg, err ->
+            _showQrScanner.value = false
+            snackbarMessage.value = err ?: okMsg ?: "אושר"
+            if (err == null) refreshDevices()
+        }
+    }
+
+    fun refreshNotifications() {
+        settingsRepo.loadNotificationSettings { scopes, exceptions ->
+            _notificationScopes.value = scopes
+            _notificationExceptions.value = exceptions
+        }
+    }
+
+    fun saveScopeNotification(scopeType: NotificationScopeType, ui: ScopeNotificationUi) {
+        settingsRepo.saveScopeNotificationSettings(scopeType, ui) { err ->
+            if (err != null) snackbarMessage.value = err
+            else {
+                _notificationScopes.value = _notificationScopes.value + (scopeType to ui)
+            }
+        }
+    }
+
+    fun resetChatNotificationException(chatId: Long) {
+        settingsRepo.resetChatNotificationToDefault(chatId) { err ->
+            snackbarMessage.value = err ?: "הצ’אט אופס לברירת מחדל"
+            refreshNotifications()
+        }
+    }
+
+    fun refreshStorageAndData() {
+        _isLoadingStorage.value = true
+        settingsRepo.loadStorageStatistics { stats, err ->
+            _isLoadingStorage.value = false
+            if (stats != null) _storageStats.value = stats
+            else if (err != null) snackbarMessage.value = err
+        }
+        settingsRepo.loadAutoDownloadPresets { _autoDownload.value = it }
+        settingsRepo.loadNetworkStatistics { _networkUsage.value = it }
+    }
+
+    fun clearStorageCache(category: StorageFileCategory?) {
+        settingsRepo.clearCache(category) { err ->
+            snackbarMessage.value = err ?: "המטמון נוקה בהצלחה"
+            refreshStorageAndData()
+        }
+    }
+
+    fun saveAutoDownloadRule(networkIdx: Int, rule: AutoDownloadRuleUi, dataSaver: Boolean) {
+        settingsRepo.saveAutoDownloadRule(networkIdx, rule, dataSaver) { err ->
+            if (err != null) snackbarMessage.value = err
+            else {
+                val cur = _autoDownload.value
+                _autoDownload.value = when (networkIdx) {
+                    0 -> cur.copy(mobile = rule)
+                    1 -> cur.copy(wifi = rule)
+                    else -> cur.copy(roaming = rule)
+                }
+            }
+        }
+    }
+
+    fun loadFolderDetail(folderId: Int, onLoaded: (FolderDetailUi?) -> Unit) =
+        settingsRepo.loadFolderDetail(folderId, onLoaded)
+
+    fun saveFolder(detail: FolderDetailUi) {
+        settingsRepo.saveFolder(detail) { err ->
+            snackbarMessage.value = err ?: "תיקיית הצ’אטים נשמרה"
+        }
+    }
+
+    fun deleteFolder(folderId: Int) {
+        settingsRepo.deleteFolder(folderId) { err ->
+            snackbarMessage.value = err ?: "התיקייה נמחקה"
+        }
+    }
+
+    fun reorderFolders(folderIds: List<Int>) {
+        settingsRepo.reorderFolders(folderIds) { err ->
+            if (err != null) snackbarMessage.value = err
+        }
+    }
+
+    fun refreshLanguages() {
+        settingsRepo.loadLanguagePacks { _languages.value = it }
+    }
+
+    fun selectLanguagePack(lang: LanguagePackUi) {
+        viewModelScope.launch { prefsRepo.setSelectedLanguageId(lang.id) }
+        settingsRepo.setLanguagePackId(lang.id) { err ->
+            snackbarMessage.value = err ?: "נבחרה שפה: ${lang.nativeName}"
+        }
+    }
+
+    // Item 5: Group & Channel Admin Tools
+    fun refreshChatInfo(chatId: Long) = groupAdminRepo.loadChatInfo(chatId)
+
+    fun toggleChatMutedById(chatId: Long, mute: Boolean) {
+        tdRepo.toggleChatMuted(chatId, mute) { err ->
+            snackbarMessage.value = err ?: if (mute) "ההתראות הושתקו" else "ההתראות הופעלו"
+            groupAdminRepo.loadChatInfo(chatId)
+        }
+    }
+
+    fun updateChatTitleAndDescription(chatId: Long, title: String, desc: String) {
+        groupAdminRepo.setChatTitle(chatId, title) { err1 ->
+            if (err1 != null) {
+                snackbarMessage.value = err1
+            } else {
+                groupAdminRepo.setChatDescription(chatId, desc) { err2 ->
+                    snackbarMessage.value = err2 ?: "הפרטים עודכנו"
+                }
+            }
+        }
+    }
+
+    fun updateChatPhotoCropped(chatId: Long, localPath: String) {
+        groupAdminRepo.setChatPhoto(chatId, localPath) { err ->
+            snackbarMessage.value = err ?: "תמונת הקבוצה/ערוץ עודכנה"
+        }
+    }
+
+    fun updateChatPhotoFromUri(context: Context, chatId: Long, uri: Uri) {
+        viewModelScope.launch {
+            val tempFile = withContext(Dispatchers.IO) {
+                runCatching {
+                    val out = File(context.cacheDir, "zix_chat_photo_${System.currentTimeMillis()}.jpg")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        out.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    out.absolutePath
+                }.getOrNull()
+            }
+            if (tempFile == null) {
+                snackbarMessage.value = "לא ניתן לקרוא את התמונה שנבחרה"
+                return@launch
+            }
+            updateChatPhotoCropped(chatId, tempFile)
+        }
+    }
+
+    fun removeChatPhoto(chatId: Long) {
+        groupAdminRepo.setChatPhoto(chatId, null) { err ->
+            snackbarMessage.value = err ?: "התמונה הוסרה"
+        }
+    }
+
+    fun updateSupergroupUsername(chatId: Long, supergroupId: Long, username: String) {
+        groupAdminRepo.setSupergroupUsername(chatId, supergroupId, username) { err ->
+            snackbarMessage.value = err ?: if (username.isBlank()) "הפך לפרטי" else "קישור עודכן: @$username"
+        }
+    }
+
+    fun updateChatPermissions(chatId: Long, perms: ChatPermissionsUi) {
+        groupAdminRepo.setChatPermissions(chatId, perms) { err ->
+            snackbarMessage.value = err ?: "הרשאות הקבוצה עודכנו"
+        }
+    }
+
+    fun updateChatSlowMode(chatId: Long, seconds: Int) {
+        groupAdminRepo.setSlowModeDelay(chatId, seconds) { err ->
+            snackbarMessage.value = err ?: "מצב איטי עודכן"
+        }
+    }
+
+    fun toggleChatHistoryAvailable(chatId: Long, supergroupId: Long, visible: Boolean) {
+        groupAdminRepo.toggleAllHistoryAvailable(chatId, supergroupId, visible) { err ->
+            snackbarMessage.value = err ?: "נראות היסטוריה עודכנה"
+        }
+    }
+
+    fun updateChatAutoDeleteTime(chatId: Long, seconds: Int) {
+        groupAdminRepo.setChatAutoDeleteTime(chatId, seconds) { err ->
+            snackbarMessage.value = err ?: "מחיקה אוטומטית בצ'אט עודכנה"
+        }
+    }
+
+    fun toggleChatProtectedContent(chatId: Long, protectedContent: Boolean) {
+        groupAdminRepo.toggleProtectedContent(chatId, protectedContent) { err ->
+            snackbarMessage.value = err ?: "הגדרת הגנת תוכן עודכנה"
+        }
+    }
+
+    fun updateChatReactions(chatId: Long, mode: ReactionsMode, emojis: List<String>) {
+        groupAdminRepo.setAvailableReactions(chatId, mode, emojis) { err ->
+            snackbarMessage.value = err ?: "התגובות הזמינות עודכנו"
+        }
+    }
+
+    fun toggleChatForum(chatId: Long, supergroupId: Long, isForum: Boolean) {
+        groupAdminRepo.toggleIsForum(chatId, supergroupId, isForum) { err ->
+            snackbarMessage.value = err ?: "מצב נושאים עודכן"
+        }
+    }
+
+    fun toggleChannelSignMessages(chatId: Long, supergroupId: Long, sign: Boolean, showSender: Boolean) {
+        groupAdminRepo.toggleSignMessages(chatId, supergroupId, sign, showSender) { err ->
+            snackbarMessage.value = err ?: "הגדרת חתימת הודעות עודכנה"
+        }
+    }
+
+    fun toggleSupergroupJoinSettings(chatId: Long, supergroupId: Long, joinToSend: Boolean, joinByRequest: Boolean) {
+        groupAdminRepo.toggleJoinSettings(chatId, supergroupId, joinToSend, joinByRequest) { err ->
+            snackbarMessage.value = err ?: "הגדרות הצטרפות עודכנו"
+        }
+    }
+
+    fun toggleSupergroupHiddenMembers(chatId: Long, supergroupId: Long, hidden: Boolean) {
+        groupAdminRepo.toggleHiddenMembers(chatId, supergroupId, hidden) { err ->
+            snackbarMessage.value = err ?: "הסתרת רשימת חברים עודכנה"
+        }
+    }
+
+    fun loadSuitableDiscussionChats() = groupAdminRepo.loadSuitableDiscussionChats()
+
+    fun setChannelDiscussionGroup(channelChatId: Long, discussionChatId: Long) {
+        groupAdminRepo.setDiscussionGroup(channelChatId, discussionChatId) { err ->
+            snackbarMessage.value = err ?: if (discussionChatId == 0L) "קישור קבוצת הדיון הוסר" else "קבוצת הדיון קושרה"
+        }
+    }
+
+    fun upgradeChatToSupergroup(chatId: Long) {
+        groupAdminRepo.upgradeToSupergroup(chatId) { newId, err ->
+            if (err != null) {
+                snackbarMessage.value = err
+            } else if (newId != null) {
+                tdRepo.openChat(newId)
+                currentScreen.value = ZixScreen.ChatInfo(newId)
+                snackbarMessage.value = "הקבוצה שודרגה לסופר-קבוצה"
+            }
+        }
+    }
+
+    fun filterChatMembers(info: ChatInfoUi, tab: MemberFilterTab, query: String) =
+        groupAdminRepo.loadMembers(info, tab, query)
+
+    fun addMemberToChat(chatId: Long, userId: Long) {
+        groupAdminRepo.addChatMember(chatId, userId) { err ->
+            snackbarMessage.value = err ?: "החבר נוסף לקבוצה"
+        }
+    }
+
+    fun promoteOrUpdateAdmin(chatId: Long, userId: Long, rights: AdminRightsUi, tag: String) {
+        groupAdminRepo.promoteOrUpdateAdmin(chatId, userId, rights, tag) { err ->
+            snackbarMessage.value = err ?: "הרשאות המנהל עודכנו"
+        }
+    }
+
+    fun setChatMemberTag(chatId: Long, userId: Long, tag: String) {
+        groupAdminRepo.setMemberTag(chatId, userId, tag) { err ->
+            snackbarMessage.value = err ?: "התג עודכן"
+        }
+    }
+
+    fun demoteOrUnbanMember(chatId: Long, userId: Long) {
+        groupAdminRepo.demoteOrUnbanMember(chatId, userId) { err ->
+            snackbarMessage.value = err ?: "סטטוס החבר עודכן"
+        }
+    }
+
+    fun restrictChatMember(chatId: Long, userId: Long, perms: ChatPermissionsUi, untilEpochSec: Int) {
+        groupAdminRepo.restrictMember(chatId, userId, perms, untilEpochSec) { err ->
+            snackbarMessage.value = err ?: "ההגבלות הוחלו"
+        }
+    }
+
+    fun banChatMember(chatId: Long, userId: Long) {
+        groupAdminRepo.banMember(chatId, userId) { err ->
+            snackbarMessage.value = err ?: "המשתמש נחסם והוסר"
+        }
+    }
+
+    fun transferChatOwnership(chatId: Long, userId: Long, password: String) {
+        groupAdminRepo.transferOwnership(chatId, userId, password) { err ->
+            snackbarMessage.value = err ?: "הבעלות הועברה בהצלחה"
+        }
+    }
+
+    fun loadInviteLinks(chatId: Long) = groupAdminRepo.loadInviteLinks(chatId)
+
+    fun createInviteLink(chatId: Long, name: String, expireSec: Int, limit: Int, reqApproval: Boolean) {
+        groupAdminRepo.createInviteLink(chatId, name, expireSec, limit, reqApproval) { err ->
+            snackbarMessage.value = err ?: "קישור ההזמנה נוצר"
+        }
+    }
+
+    fun revokeInviteLink(chatId: Long, link: String) {
+        groupAdminRepo.revokeInviteLink(chatId, link) { err ->
+            snackbarMessage.value = err ?: "הקישור בוטל"
+        }
+    }
+
+    fun loadJoinRequests(chatId: Long) = groupAdminRepo.loadJoinRequests(chatId)
+
+    fun processJoinRequest(chatId: Long, userId: Long, approve: Boolean) {
+        groupAdminRepo.processJoinRequest(chatId, userId, approve) { err ->
+            snackbarMessage.value = err ?: if (approve) "הבקשה אושרה" else "הבקשה נדחתה"
+        }
+    }
+
+    fun processAllJoinRequests(chatId: Long, approve: Boolean) {
+        groupAdminRepo.processAllJoinRequests(chatId, approve) { err ->
+            snackbarMessage.value = err ?: if (approve) "כל הבקשות אושרו" else "כל הבקשות נדחו"
+        }
+    }
+
+    fun loadEventLog(chatId: Long, query: String, onlyAdmins: Boolean) =
+        groupAdminRepo.loadEventLog(chatId, query, onlyAdmins)
+
+    fun loadChatStatistics(chatId: Long, isDark: Boolean) {
+        groupAdminRepo.loadStatistics(chatId, isDark) { err ->
+            snackbarMessage.value = err
+        }
+    }
+
+    fun loadForumTopics(chatId: Long) = groupAdminRepo.loadForumTopics(chatId)
+
+    fun createForumTopic(chatId: Long, name: String) {
+        groupAdminRepo.createForumTopic(chatId, name) { err ->
+            snackbarMessage.value = err ?: "הנושא נוצר"
+        }
+    }
+
+    fun toggleForumTopicClosed(chatId: Long, topicId: Int, closed: Boolean) {
+        groupAdminRepo.toggleForumTopicClosed(chatId, topicId, closed) { err ->
+            snackbarMessage.value = err ?: if (closed) "הנושא נסגר" else "הנושא נפתח מחדש"
+        }
+    }
+
+    fun deleteForumTopic(chatId: Long, topicId: Int) {
+        groupAdminRepo.deleteForumTopic(chatId, topicId) { err ->
+            snackbarMessage.value = err ?: "הנושא נמחק"
+        }
+    }
+
+    fun leaveChat(chatId: Long) {
+        groupAdminRepo.leaveChat(chatId) { err ->
+            if (err != null) {
+                snackbarMessage.value = err
+            } else {
+                closeChat()
+                snackbarMessage.value = "עזבת את הצ'אט"
+            }
+        }
+    }
+
+    fun deleteGroupOrChannel(chatId: Long) {
+        groupAdminRepo.deleteChat(chatId) { err ->
+            if (err != null) {
+                snackbarMessage.value = err
+            } else {
+                closeChat()
+                snackbarMessage.value = "הצ'אט נמחק לצמיתות"
+            }
+        }
+    }
+}
