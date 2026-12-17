@@ -253,10 +253,10 @@ fun ChatsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 10.dp)
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(c.card)
-                    .border(1.dp, c.line, RoundedCornerShape(22.dp))
+                    .border(1.dp, c.line, RoundedCornerShape(12.dp))
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -295,7 +295,7 @@ fun ChatsScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                 }
                 if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchChange("") }) {
+                    IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(36.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "נקה חיפוש",
@@ -419,7 +419,7 @@ fun ChatsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(c.card)
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
@@ -448,9 +448,9 @@ fun ChatsScreen(
                 contentType = { _, _ -> "chat_row" }
             ) { index, chat ->
                 val shape = when {
-                    chats.size == 1 -> RoundedCornerShape(26.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-                    index == chats.lastIndex -> RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)
+                    chats.size == 1 -> RoundedCornerShape(16.dp)
+                    index == 0 -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+                    index == chats.lastIndex -> RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
                     else -> RoundedCornerShape(0.dp)
                 }
                 ChatRowCard(
@@ -482,9 +482,9 @@ fun ChatsScreen(
                     contentType = { _, _ -> "global_chat" }
                 ) { index, gChat ->
                     val shape = when {
-                        globalChatResults.size == 1 -> RoundedCornerShape(22.dp)
-                        index == 0 -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-                        index == globalChatResults.lastIndex -> RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+                        globalChatResults.size == 1 -> RoundedCornerShape(14.dp)
+                        index == 0 -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+                        index == globalChatResults.lastIndex -> RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
                         else -> RoundedCornerShape(0.dp)
                     }
                     ChatRowCard(
@@ -513,9 +513,9 @@ fun ChatsScreen(
                     contentType = { _, _ -> "global_msg" }
                 ) { index, msg ->
                     val shape = when {
-                        globalMessageResults.size == 1 -> RoundedCornerShape(22.dp)
-                        index == 0 -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-                        index == globalMessageResults.lastIndex -> RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+                        globalMessageResults.size == 1 -> RoundedCornerShape(14.dp)
+                        index == 0 -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+                        index == globalMessageResults.lastIndex -> RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
                         else -> RoundedCornerShape(0.dp)
                     }
                     Column(
@@ -574,9 +574,9 @@ fun ChatsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(c.card)
-                                .border(1.dp, ZixDangerRed.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                                .border(1.dp, ZixDangerRed.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                                 .padding(horizontal = 16.dp, vertical = 14.dp)
                                 .testTag("public_chats_error_card"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -597,9 +597,9 @@ fun ChatsScreen(
                     contentType = { _, _ -> "public_chat" }
                 ) { index, pub ->
                     val shape = when {
-                        publicChatResults.size == 1 -> RoundedCornerShape(22.dp)
-                        index == 0 -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-                        index == publicChatResults.lastIndex -> RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+                        publicChatResults.size == 1 -> RoundedCornerShape(14.dp)
+                        index == 0 -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+                        index == publicChatResults.lastIndex -> RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
                         else -> RoundedCornerShape(0.dp)
                     }
                     PublicChatResultRow(
@@ -615,7 +615,7 @@ fun ChatsScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(c.card)
                             .padding(24.dp),
                         contentAlignment = Alignment.Center
@@ -1002,7 +1002,7 @@ private fun ChatRowCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (chat.unreadCount > 0) chat.unreadCount.toString() else " ",
+                            text = if (chat.unreadCount > 0) chat.unreadCount.toString() else "•",
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
