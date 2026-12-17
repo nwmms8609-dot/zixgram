@@ -199,7 +199,7 @@ class ZixPreferencesRepository(private val context: Context) {
             liveWallpaperPresetId = prefs[Keys.LIVE_WALLPAPER_ID] ?: 0,
             backgroundVideoPath = prefs[Keys.BG_VIDEO_PATH].orEmpty(),
             perChatBackgrounds = parseChatStringMap(prefs[Keys.PER_CHAT_BG].orEmpty()),
-            animatedBubbleThemes = prefs[Keys.ANIMATED_BUBBLE_THEMES] ?: true,
+            animatedBubbleThemes = prefs[Keys.ANIMATED_BUBBLE_THEMES] ?: false,
             perChatAccentEnabled = prefs[Keys.PER_CHAT_ACCENT_ENABLED] ?: true,
             sendButtonStyle = runCatching {
                 ZixSendButtonStyle.valueOf(prefs[Keys.SEND_BUTTON_STYLE] ?: ZixSendButtonStyle.CLASSIC.name)
