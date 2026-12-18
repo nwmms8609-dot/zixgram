@@ -1,0 +1,171 @@
+name: Build tgcalls native library (arm64)
+
+# Manual only. This is a heavy, experimental native build and must never
+# block or break the normal APK build in build-apk.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      tgx_ref:
+        description: 'TGX-Android/Telegram-X ref to build (branch/tag/SHA)'
+        required: false
+        default: 'main'
+      build_task:
+        description: 'Gradle task(s) to run inside Telegram X'
+        required: false
+        default: ':app:externalNativeBuildLatestRelease'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-tgcalls
+  cancel-in-progress: false
+
+jobs:
+  build-tgcalls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      TGX_REF: ${{ inputs.tgx_ref }}
+      BUILD_TASK: ${{ inputs.build_task }}
+      # WebRTC + tgcalls compile is memory hungry; keep Gradle itself small
+      # and let ninja/clang use the RAM.
+      GRADLE_OPTS: '-Xmx3g -Dorg.gradle.daemon=false'
+      CMAKE_BUILD_PARALLEL_LEVEL: '3'
+    steps:
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk \
+            /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          sudo apt-get clean || true
+          df -h /
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git git-lfs gcc g++ make cmake ninja-build \
+            python3 perl pkg-config yasm nasm unzip file binutils
+          git lfs install
+
+      - name: Set up JDK 25 (Telegram X requirement)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # Telegram X is the simplest realistic source: it already vendors
+      # tgcalls (TGX-Android/tgcalls), its patched WebRTC fork
+      # (TGX-Android/webrtc), the org.webrtc Java classes, and a JNI bridge
+      # that produces a separate libtgcallsjni.so (app/jni/tgvoip).
+      # Building WebRTC from chromium with depot_tools/gn ourselves would
+      # be far heavier and would not include Telegram's patches.
+      - name: Clone Telegram X with submodules
+        run: |
+          git clone --depth=1 --branch "$TGX_REF" \
+            https://github.com/TGX-Android/Telegram-X tgx || \
+          (git clone https://github.com/TGX-Android/Telegram-X tgx && \
+           cd tgx && git checkout "$TGX_REF")
+          cd tgx
+          git submodule update --init --recursive --depth=1
+          git lfs pull || true
+          git rev-parse HEAD | tee ../tgx-commit.txt
+          git submodule status --recursive > ../tgx-submodules.txt || true
+          du -sh . ; df -h /
+
+      - name: Cache Rust and Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.rustup
+            ~/.cargo
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: tgx-${{ runner.os }}-${{ hashFiles('tgx/version.properties') }}
+          restore-keys: tgx-${{ runner.os }}-
+
+      - name: Set up Rust targets
+        working-directory: tgx
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # Prints rust.dir for local.properties; keep the log for debugging.
+          scripts/setup-rust.sh | tee ../setup-rust.log || true
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Configure Telegram X
+        working-directory: tgx
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # scripts/setup.sh installs the exact SDK/NDK versions TGX pins
+          # and writes local.properties. It may prompt in some versions,
+          # so feed it yes and keep going; the fallback below fills gaps.
+          yes | scripts/setup.sh 2>&1 | tee ../setup.log || true
+          touch local.properties
+          grep -q '^sdk.dir=' local.properties || echo "sdk.dir=$ANDROID_HOME" >> local.properties
+          grep -q '^rust.dir=' local.properties || echo "rust.dir=$HOME/.rustup" >> local.properties
+          # Native build does not need real API credentials or Firebase.
+          grep -q '^telegram.api_id=' local.properties || echo "telegram.api_id=1" >> local.properties
+          grep -q '^telegram.api_hash=' local.properties || echo "telegram.api_hash=00000000000000000000000000000000" >> local.properties
+          cat local.properties
+          ls "$ANDROID_HOME/ndk" 2>/dev/null || echo "no NDK yet"
+
+      - name: List native build tasks (diagnostics)
+        working-directory: tgx
+        continue-on-error: true
+        run: |
+          ./gradlew :app:tasks --all -Pabi=arm64 2>/dev/null \
+            | grep -iE 'externalNative|buildLibvpx|buildFfmpeg|cmake' \
+            | tee ../native-tasks.txt | head -60
+
+      - name: Build native libraries for arm64
+        working-directory: tgx
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # -Pabi=arm64 limits every native library to arm64-v8a.
+          # If the externalNative task name differs in this TGX revision,
+          # fall back to a full release assemble of the same flavor.
+          ./gradlew $BUILD_TASK -Pabi=arm64 --stacktrace 2>&1 | tee ../native-build.log \
+            || ./gradlew :app:assembleLatestRelease -Pabi=arm64 --stacktrace 2>&1 | tee -a ../native-build.log
+
+      - name: Collect tgcalls library and JNI surface
+        if: always()
+        run: |
+          mkdir -p out/arm64-v8a out/diagnostics
+          cp tgx-commit.txt tgx-submodules.txt native-tasks.txt setup.log \
+             setup-rust.log out/diagnostics/ 2>/dev/null || true
+          tail -c 200000 native-build.log > out/diagnostics/native-build-tail.log 2>/dev/null || true
+          # The call engine we need, plus anything it was linked against
+          # dynamically (crypto/opus may be separate in some revisions).
+          find tgx -name 'libtgcallsjni.so' -path '*arm64*' -exec cp -v {} out/arm64-v8a/ \; || true
+          find tgx -name '*.so' -path '*arm64-v8a*' | sort > out/diagnostics/all-so.txt
+          if [ -f out/arm64-v8a/libtgcallsjni.so ]; then
+            file out/arm64-v8a/libtgcallsjni.so | tee out/diagnostics/file.txt
+            readelf -d out/arm64-v8a/libtgcallsjni.so | grep NEEDED | tee out/diagnostics/needed.txt
+            # JNI entry points tell us exactly which Java classes the
+            # bridge expects (org.thunderdog.challegram.voip.* etc.).
+            nm -D --defined-only out/arm64-v8a/libtgcallsjni.so 2>/dev/null \
+              | grep -i ' Java_' | tee out/diagnostics/jni-symbols.txt | head -80
+            # Copy dynamically needed TGX libraries next to it.
+            for lib in $(grep -oE 'lib[A-Za-z0-9_+-]+\.so' out/diagnostics/needed.txt); do
+              find tgx -name "$lib" -path '*arm64-v8a*' -exec cp -n {} out/arm64-v8a/ \; 2>/dev/null || true
+            done
+          else
+            echo '::warning::libtgcallsjni.so was not produced; see diagnostics'
+          fi
+          # Java side the JNI bridge talks to. We do not copy TGX app code
+          # into 2ixgram blindly (GPLv3 + deep app coupling), but the next
+          # step needs this exact surface.
+          find tgx/app/src -path '*voip*' -name '*.java' | sort > out/diagnostics/voip-java-files.txt || true
+          ls -la out/arm64-v8a; df -h /
+
+      - name: Upload tgcalls artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgcalls-arm64
+          path: out/
+          if-no-files-found: warn
+          retention-days: 30

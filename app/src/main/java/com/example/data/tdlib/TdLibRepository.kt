@@ -271,6 +271,12 @@ class TdLibRepository private constructor(
 
     // Guarded by callLock. Auto-clears an ENDED/ERROR call screen.
     private var callDismissJob: Job? = null
+    // Guarded by callLock. Null until a real tgcalls bridge exists and
+    // its native library is packaged; see ZixVoipEngine.kt.
+    private var voipEngine: ZixVoipEngine? = null
+    private var voipCallId: Int = 0
+    private var voipRunning: Boolean = false
+    private val pendingCallSignaling = mutableListOf<Pair<Int, ByteArray>>()
     private val callPeerLoadInFlight = ConcurrentHashMap.newKeySet<Long>()
     // Last known UserFullInfo.canBeCalled per user (from UpdateUserFullInfo).
     private val canBeCalledMap = ConcurrentHashMap<Long, Boolean>()
@@ -832,18 +838,31 @@ class TdLibRepository private constructor(
             }
             is TdApi.UpdateCall -> handleCallUpdate(obj.call)
             is TdApi.UpdateNewCallSignalingData -> {
-                // Integration point for a VoIP media engine (tgcalls): the
-                // engine would consume obj.data here and answer through
-                // TdApi.SendCallSignalingData. No engine is integrated yet,
-                // so the payload is deliberately dropped — signaling and
-                // key exchange still progress, but no audio flows and
-                // CallUiState.audioAvailable stays false. Only the size is
-                // logged, never the payload itself.
-                Log.d(
-                    "ZixCall",
-                    "call signaling data dropped (no VoIP engine): " +
-                        "callId=${obj.callId} bytes=${obj.data?.size ?: 0}"
-                )
+                // Feed the VoIP engine when one is running; otherwise keep
+                // a small buffer, because signaling can arrive just before
+                // CallStateReady starts the engine. With no engine at all
+                // the payload is eventually dropped and audio stays off.
+                // Only sizes are logged, never the payload itself.
+                val data = obj.data
+                if (data != null && data.isNotEmpty()) {
+                    synchronized(callLock) {
+                        val engine = voipEngine
+                        if (engine != null && voipRunning && voipCallId == obj.callId) {
+                            runCatching { engine.receiveSignalingData(obj.callId, data) }
+                                .onFailure { Log.w("ZixCall", "VoIP signaling failed", it) }
+                        } else {
+                            pendingCallSignaling += obj.callId to data
+                            while (pendingCallSignaling.size > 64) {
+                                pendingCallSignaling.removeAt(0)
+                            }
+                            Log.d(
+                                "ZixCall",
+                                "call signaling buffered: callId=${obj.callId} " +
+                                    "bytes=${data.size} engine=${engine != null}"
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -3905,6 +3924,7 @@ class TdLibRepository private constructor(
             var startedAtMs = if (sameCall) cur?.startedAtMs else null
             var emojis = if (sameCall) cur?.emojis.orEmpty() else emptyList()
             var errorMessage: String? = null
+            var audioAvailable = sameCall && voipRunning && voipCallId == call.id
             var (phase, statusText) = when (val st = call.state) {
                 is TdApi.CallStatePending ->
                     if (call.isOutgoing) {
@@ -3920,8 +3940,9 @@ class TdLibRepository private constructor(
                     }
                     val readyEmojis = st.emojis?.filterNotNull().orEmpty()
                     if (readyEmojis.isNotEmpty()) emojis = readyEmojis
-                    // Signaling is ready, but without a VoIP engine there
-                    // is still no audio (audioAvailable stays false).
+                    // Audio becomes real only if a tgcalls bridge exists,
+                    // its native library loads, and start() succeeds.
+                    audioAvailable = ensureVoipEngineLocked(call, st)
                     CallPhase.READY to "בשיחה"
                 }
                 is TdApi.CallStateHangingUp ->
@@ -3954,6 +3975,10 @@ class TdLibRepository private constructor(
                     }
                 }
             }
+            if (phase == CallPhase.ENDED || phase == CallPhase.ERROR) {
+                stopVoipEngineLocked()
+                audioAvailable = false
+            }
             if (phase == CallPhase.ENDED) {
                 scheduleCallDismissLocked(4_000L)
             } else if (phase == CallPhase.ERROR) {
@@ -3976,8 +4001,72 @@ class TdLibRepository private constructor(
                 startedAtMs = startedAtMs,
                 emojis = emojis,
                 errorMessage = errorMessage,
-                audioAvailable = false
+                audioAvailable = audioAvailable
             )
+        }
+    }
+
+    /** Caller must hold callLock. True only when real media started. */
+    private fun ensureVoipEngineLocked(
+        call: TdApi.Call,
+        ready: TdApi.CallStateReady
+    ): Boolean {
+        if (voipRunning && voipCallId == call.id) return true
+        stopVoipEngineLocked()
+        val engine = ZixVoipEngines.create() ?: run {
+            Log.d(
+                "ZixCall",
+                "call ready without audio: tgcalls library present=" +
+                    ZixVoipEngines.nativeLibraryPresent()
+            )
+            return false
+        }
+        val started = runCatching {
+            engine.start(
+                callId = call.id,
+                isOutgoing = call.isOutgoing,
+                ready = ready,
+                sendSignalingData = { data ->
+                    client.send(TdApi.SendCallSignalingData(call.id, data)) { }
+                },
+                onStateChanged = { connected ->
+                    Log.d("ZixCall", "VoIP connected=$connected callId=${call.id}")
+                }
+            )
+        }.onFailure { Log.w("ZixCall", "VoIP engine start failed", it) }
+            .getOrDefault(false)
+        if (!started) {
+            runCatching { engine.stop() }
+            return false
+        }
+        voipEngine = engine
+        voipCallId = call.id
+        voipRunning = true
+        pendingCallSignaling.filter { it.first == call.id }.forEach { (_, data) ->
+            runCatching { engine.receiveSignalingData(call.id, data) }
+        }
+        pendingCallSignaling.clear()
+        return true
+    }
+
+    /** Caller must hold callLock. */
+    private fun stopVoipEngineLocked() {
+        voipEngine?.let { runCatching { it.stop() } }
+        voipEngine = null
+        voipCallId = 0
+        voipRunning = false
+        pendingCallSignaling.clear()
+    }
+
+    fun setCallMuted(muted: Boolean) {
+        synchronized(callLock) {
+            if (voipRunning) runCatching { voipEngine?.setMuted(muted) }
+        }
+    }
+
+    fun setCallSpeaker(speakerOn: Boolean) {
+        synchronized(callLock) {
+            if (voipRunning) runCatching { voipEngine?.setSpeaker(speakerOn) }
         }
     }
 
