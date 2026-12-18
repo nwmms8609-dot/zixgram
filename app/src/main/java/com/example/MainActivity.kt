@@ -325,6 +325,23 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
         val snackbarHostState = remember { SnackbarHostState() }
         var showLogoutConfirm by remember { mutableStateOf(false) }
 
+        // One-time 4.0 notice: the real Telegram voice-call engine made
+        // the app much heavier, and the user asked to explain that once,
+        // in plain Hebrew, on first open after updating. Flag lives in
+        // SharedPreferences so it never shows twice.
+        val versionNoticePrefs = remember {
+            appContext.getSharedPreferences("zix_version_notices", android.content.Context.MODE_PRIVATE)
+        }
+        var showV4SizeNotice by remember {
+            mutableStateOf(!versionNoticePrefs.getBoolean("v4_voice_engine_size_notice_shown", false))
+        }
+        val dismissV4SizeNotice: () -> Unit = {
+            versionNoticePrefs.edit()
+                .putBoolean("v4_voice_engine_size_notice_shown", true)
+                .apply()
+            showV4SizeNotice = false
+        }
+
         LaunchedEffect(state.snackbarMessage) {
             val msg = state.snackbarMessage
             if (!msg.isNullOrBlank()) {
@@ -1154,6 +1171,35 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                     containerColor = c.card,
                     contentColor = c.ink,
                     shape = RoundedCornerShape(20.dp)
+                )
+            }
+
+            if (showV4SizeNotice) {
+                AlertDialog(
+                    onDismissRequest = dismissV4SizeNotice,
+                    containerColor = c.card,
+                    title = {
+                        Text(
+                            "גרסה 4.0 — שיחות קול אמיתיות",
+                            color = c.ink,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = "שמת לב שהאפליקציה שוקלת יותר מבעבר? " +
+                                "זה בגלל שבגרסה 4.0 נוסף לתוכה מנוע שיחות הקול האמיתי של טלגרם, " +
+                                "כדי שתוכל לדבר בשיחות קול מתוך 2ixgram בדיוק כמו בטלגרם הרגיל.\n\n" +
+                                "המנוע הזה גדול, ולכן הקובץ כבד יותר. עבדנו להקטין אותו ככל האפשר, " +
+                                "והשיחות עצמן לא תופסות מקום נוסף בטלפון.",
+                            color = c.mut
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = dismissV4SizeNotice) {
+                            Text("הבנתי", color = c.ac, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 )
             }
 

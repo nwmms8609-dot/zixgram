@@ -204,10 +204,23 @@ jobs:
           find tgx/tgcalls/build/outputs -name '*.aar' -exec cp -v {} out/tgcalls.aar \; 2>/dev/null || true
           tail -c 50000 tgcalls-aar.log > out/diagnostics/tgcalls-aar-tail.log 2>/dev/null || true
           # Strip debug info: the unstripped engine is ~147MB, far too
-          # big to ship in the APK. Keep symbols in diagnostics only.
+          # big to ship in the APK (the first voice APK was 314MB
+          # because an unstripped artifact got packaged). Fail loudly
+          # if stripping is impossible instead of silently shipping it.
           STRIP=$(find "$ANDROID_HOME/ndk" -name 'llvm-strip' -path '*linux-x86_64*' 2>/dev/null | head -1)
-          if [ -n "$STRIP" ]; then
-            for so in out/arm64-v8a/*.so; do "$STRIP" --strip-unneeded "$so" || true; done
+          if [ -z "$STRIP" ]; then
+            echo '::error::llvm-strip not found in NDK; refusing to ship unstripped native libraries'
+            exit 1
+          fi
+          for so in out/arm64-v8a/*.so; do
+            echo "before strip: $(stat -c%s "$so") $so"
+            "$STRIP" --strip-debug --strip-unneeded "$so"
+            echo "after strip:  $(stat -c%s "$so") $so"
+          done
+          ENGINE_SIZE=$(stat -c%s out/arm64-v8a/libtgcallsjni.so)
+          if [ "$ENGINE_SIZE" -gt 62914560 ]; then
+            echo "::error::libtgcallsjni.so is still $ENGINE_SIZE bytes after strip (>60MB)"
+            exit 1
           fi
           ls -la out/arm64-v8a out/*.aar 2>/dev/null || true
           ls -la out/arm64-v8a; df -h /

@@ -95,10 +95,44 @@ jobs:
           mkdir -p app/src/main/jniLibs/arm64-v8a app/libs
           cp -v /tmp/tgcalls-artifact/arm64-v8a/*.so app/src/main/jniLibs/arm64-v8a/
           cp -v /tmp/tgcalls-artifact/tgcalls.aar app/libs/tgcalls.aar
+          # Defensive strip: build-tgcalls.yml strips before upload, but
+          # the latest successful run may predate that (the first voice
+          # APK packaged a 147MB unstripped engine this way). Strip
+          # again here with the runner's NDK llvm-strip when available.
+          STRIP=$(find "$ANDROID_HOME/ndk" -name 'llvm-strip' -path '*linux-x86_64*' 2>/dev/null | head -1)
+          if [ -n "$STRIP" ]; then
+            for so in app/src/main/jniLibs/arm64-v8a/*.so; do
+              "$STRIP" --strip-debug --strip-unneeded "$so" || true
+            done
+          fi
           ls -la app/src/main/jniLibs/arm64-v8a app/libs
+          # Never ship a giant unstripped engine again: if it is still
+          # huge, drop the voice engine (calls stay honestly without
+          # audio) rather than producing a 300MB+ APK.
+          ENGINE_SIZE=$(stat -c%s app/src/main/jniLibs/arm64-v8a/libtgcallsjni.so)
+          echo "libtgcallsjni.so size: $ENGINE_SIZE"
+          if [ "$ENGINE_SIZE" -gt 62914560 ]; then
+            echo '::error::voice engine still >60MB after strip; packaging without it'
+            rm -rf app/src/main/jniLibs app/libs/tgcalls.aar
+            exit 1
+          fi
 
       - name: Build release APK
         run: ./gradlew assembleRelease --stacktrace
+
+      # Size regression guard: report the APK size and fail loudly if
+      # it balloons again (314MB voice APK, 2026-12-18).
+      - name: Report APK size
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          SIZE=$(stat -c%s "$APK")
+          echo "APK: $APK"
+          echo "APK size bytes: $SIZE"
+          ls -lh "$APK"
+          if [ "$SIZE" -gt 178257920 ]; then
+            echo "::error::APK is $SIZE bytes (>170MB); check native libraries / ABIs"
+            exit 1
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

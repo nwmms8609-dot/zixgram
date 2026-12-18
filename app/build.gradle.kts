@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.zix.ycqcqb"
     minSdk = 26
     targetSdk = 36
-    versionCode = 300
-    versionName = "3.0"
+    versionCode = 400
+    versionName = "4.0"
 
     val envApiId = (System.getenv("TELEGRAM_API_ID")
       ?: project.findProperty("TELEGRAM_API_ID")?.toString()
@@ -28,9 +28,17 @@ android {
     buildConfigField("String", "ENV_TELEGRAM_API_ID", "\"$envApiId\"")
     buildConfigField("String", "ENV_TELEGRAM_API_HASH", "\"$envApiHash\"")
 
+    // arm64-v8a only: shipping TDLib/ML Kit native libraries for four
+    // ABIs cost ~118MB of APK that no modern phone ever loads. The app
+    // now targets 64-bit ARM phones (the user's POCO included); it will
+    // not install on 32-bit or x86 emulator images.
     ndk {
-      abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+      abiFilters += listOf("arm64-v8a")
     }
+
+    // UI languages are Hebrew + English; drop the dozens of library
+    // locales (Firebase/ML Kit/Media3) from the APK resources.
+    resourceConfigurations.addAll(listOf("he", "en"))
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -60,7 +68,7 @@ android {
       // which is the single biggest reason the app felt slow.
       isDebuggable = false
       isJniDebuggable = false
-      isCrunchPngs = false
+      isCrunchPngs = true
       // R8 stays on: proguard-rules.pro already keeps TDLib (JNI), ZXing,
       // media3, ML Kit and the Firebase data classes, the Firebase/Compose
       // AARs ship their own consumer rules, and the app uses no reflection
@@ -86,6 +94,16 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+    }
+  }
+  packaging {
+    jniLibs {
+      // Compress native libraries inside the APK (extracted once at
+      // install). The voice engine + TDLib + ML Kit .so files were
+      // stored uncompressed, so every megabyte of .so was a megabyte
+      // of download. This trades a slightly slower install for a much
+      // smaller APK file.
+      useLegacyPackaging = true
     }
   }
   compileOptions {
