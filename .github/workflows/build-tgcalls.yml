@@ -26,6 +26,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
+      # TGX scripts/set-env.sh runs tput under `set -e`; with TERM unset
+      # (the Actions default) setup-rust.sh and setup.sh die instantly and
+      # silently, so Rust and the NDK never get installed.
+      TERM: xterm
       TGX_REF: ${{ inputs.tgx_ref }}
       BUILD_TASK: ${{ inputs.build_task }}
       # WebRTC + tgcalls compile is memory hungry; keep Gradle itself small
@@ -87,30 +91,37 @@ jobs:
       - name: Set up Rust targets
         working-directory: tgx
         run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
           if ! command -v rustup >/dev/null; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
           fi
-          export PATH="$HOME/.cargo/bin:$PATH"
           # Prints rust.dir for local.properties; keep the log for debugging.
-          scripts/setup-rust.sh | tee ../setup-rust.log || true
+          # No `|| true`: a silent Rust failure only surfaces much later as
+          # a confusing buildTlottie error.
+          set -o pipefail
+          scripts/setup-rust.sh 2>&1 | tee ../setup-rust.log
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Configure Telegram X
         working-directory: tgx
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
-          # scripts/setup.sh installs the exact SDK/NDK versions TGX pins
-          # and writes local.properties. It may prompt in some versions,
-          # so feed it yes and keep going; the fallback below fills gaps.
-          yes | scripts/setup.sh 2>&1 | tee ../setup.log || true
-          touch local.properties
-          grep -q '^sdk.dir=' local.properties || echo "sdk.dir=$ANDROID_HOME" >> local.properties
-          grep -q '^rust.dir=' local.properties || echo "rust.dir=$HOME/.rustup" >> local.properties
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          # Write local.properties FIRST: setup.sh only prompts for API
+          # credentials/keystore (setup-properties.sh, which loops forever
+          # on `yes`) when local.properties is missing. With it present,
+          # setup.sh just installs the exact SDK/NDK/cmake TGX pins.
           # Native build does not need real API credentials or Firebase.
-          grep -q '^telegram.api_id=' local.properties || echo "telegram.api_id=1" >> local.properties
-          grep -q '^telegram.api_hash=' local.properties || echo "telegram.api_hash=00000000000000000000000000000000" >> local.properties
+          cat > local.properties <<EOF
+          sdk.dir=$ANDROID_HOME
+          rust.dir=$(rustup show home)
+          telegram.api_id=1
+          telegram.api_hash=00000000000000000000000000000000
+          EOF
+          set -o pipefail
+          scripts/setup.sh </dev/null 2>&1 | tee ../setup.log
           cat local.properties
-          ls "$ANDROID_HOME/ndk" 2>/dev/null || echo "no NDK yet"
+          ls "$ANDROID_HOME/ndk"
 
       - name: List native build tasks (diagnostics)
         working-directory: tgx
@@ -120,15 +131,33 @@ jobs:
             | grep -iE 'externalNative|buildLibvpx|buildFfmpeg|cmake' \
             | tee ../native-tasks.txt | head -60
 
+      # patchOpus downloads the opus DNN model from media.xiph.org with
+      # OkHttp; that fetch died with "Network is unreachable" in run
+      # 50276150279. Pre-seed its cache dir with curl (IPv4 + retries);
+      # PatchOpusTask verifies the SHA-256 itself before using it.
+      - name: Pre-seed opus model cache
+        working-directory: tgx
+        continue-on-error: true
+        run: |
+          HASH=$(grep -oE 'download_model\.sh "[0-9a-f]{64}"' \
+            app/jni/third_party/opus/autogen.sh | grep -oE '[0-9a-f]{64}')
+          echo "opus model hash: $HASH"
+          mkdir -p "$HOME/.gradle/caches/tgx/opus"
+          curl -4 -fL --retry 5 --retry-delay 5 \
+            -o "$HOME/.gradle/caches/tgx/opus/opus_data-$HASH.tar.gz" \
+            "https://media.xiph.org/opus/models/opus_data-$HASH.tar.gz"
+          echo "$HASH  $HOME/.gradle/caches/tgx/opus/opus_data-$HASH.tar.gz" | sha256sum -c -
+
       - name: Build native libraries for arm64
         working-directory: tgx
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
           # -Pabi=arm64 limits every native library to arm64-v8a.
-          # If the externalNative task name differs in this TGX revision,
-          # fall back to a full release assemble of the same flavor.
-          ./gradlew $BUILD_TASK -Pabi=arm64 --stacktrace 2>&1 | tee ../native-build.log \
-            || ./gradlew :app:assembleLatestRelease -Pabi=arm64 --stacktrace 2>&1 | tee -a ../native-build.log
+          # pipefail is essential: without it `gradlew | tee` reports
+          # tee's success and a failed native build looks green
+          # (exactly what happened in run 50276150279).
+          set -o pipefail
+          ./gradlew $BUILD_TASK -Pabi=arm64 --stacktrace 2>&1 | tee ../native-build.log
 
       - name: Collect tgcalls library and JNI surface
         if: always()
@@ -169,3 +198,14 @@ jobs:
           path: out/
           if-no-files-found: warn
           retention-days: 30
+
+      # The run is only a success if the call engine actually came out.
+      - name: Verify libtgcallsjni.so was produced
+        if: always()
+        run: |
+          if [ -f out/arm64-v8a/libtgcallsjni.so ]; then
+            ls -la out/arm64-v8a/
+          else
+            echo '::error::libtgcallsjni.so was not produced; see tgcalls-arm64 artifact diagnostics'
+            exit 1
+          fi
