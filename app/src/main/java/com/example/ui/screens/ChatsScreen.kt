@@ -1,6 +1,6 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.Animatable
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
@@ -71,7 +71,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.toSize
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -434,7 +433,7 @@ fun ChatsScreen(
                     Box(
                         modifier = Modifier
                             .offset { pillOffset.value }
-                            .size(with(density) { pillSize.value.toSize().toDpSize() })
+                            .size(with(density) { androidx.compose.ui.geometry.Size(pillSize.value.width.toFloat(), pillSize.value.height.toFloat()).toDpSize() })
                             .clip(RoundedCornerShape(18.dp))
                             .background(c.acs)
                     )
