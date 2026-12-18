@@ -29,6 +29,9 @@ interface ZixVoipEngine {
     /** Feeds one UpdateNewCallSignalingData payload into the engine. */
     fun receiveSignalingData(callId: Int, data: ByteArray)
 
+    /** Short Hebrew reason start() failed, when known. */
+    val failureReason: String? get() = null
+
     fun setMuted(muted: Boolean)
     fun setSpeaker(speakerOn: Boolean)
     fun stop()

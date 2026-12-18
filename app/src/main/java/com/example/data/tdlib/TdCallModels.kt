@@ -53,5 +53,7 @@ data class CallUiState(
     val emojis: List<String> = emptyList(),
     val errorMessage: String? = null,
     /** True only once a VoIP media engine carries real audio. */
-    val audioAvailable: Boolean = false
+    val audioAvailable: Boolean = false,
+    /** Short Hebrew reason audio is unavailable, for diagnosis. */
+    val audioDiagnostic: String? = null
 )

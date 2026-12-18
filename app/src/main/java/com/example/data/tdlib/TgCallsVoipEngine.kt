@@ -32,6 +32,10 @@ import java.io.File
  */
 class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
 
+    /** Short Hebrew reason the last start() failed; null on success. */
+    override var failureReason: String? = null
+        private set
+
     private var controller: TgCallsController? = null
     private var audioManager: AudioManager? = null
     private var previousAudioMode: Int = AudioManager.MODE_NORMAL
@@ -54,10 +58,12 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
         }.getOrDefault(false)
         if (!webrtcClassesPresent) {
             Log.w(TAG, "org.webrtc classes not packaged; call stays without audio")
+            failureReason = "חסרות מחלקות WebRTC בגרסה הזו"
             return false
         }
         if (!ZixVoipEngines.nativeLibraryPresent()) {
             Log.w(TAG, "libtgcallsjni.so not packaged; call stays without audio")
+            failureReason = "מנוע הקול לא נארז בגרסה הזו"
             return false
         }
         val supportedVersions = runCatching { N.getTgCallsVersions()?.toList().orEmpty() }
@@ -67,6 +73,7 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
         val version = peerVersions.firstOrNull { it.isNotEmpty() && it in supportedVersions }
         if (version == null) {
             Log.w(TAG, "no common tgcalls version: peer=$peerVersions ours=$supportedVersions")
+            failureReason = "אין גרסת פרוטוקול שיחה משותפת"
             return false
         }
 
@@ -121,7 +128,7 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
         val created = runCatching {
             TgCallsController(version, configuration, options, listener, null)
         }.onFailure { Log.w(TAG, "TgCallsController creation failed", it) }
-            .getOrNull() ?: return false
+            .getOrNull() ?: run { failureReason = "מנוע הקול לא נוצר"; return false }
 
         controller = created
         startAudioRouting()

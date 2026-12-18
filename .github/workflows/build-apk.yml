@@ -92,6 +92,13 @@ jobs:
           test -n "$RUN_ID" && test "$RUN_ID" != "null"
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" \
             -n tgcalls-arm64 -D /tmp/tgcalls-artifact
+          # The engine is useless without the org.webrtc Java classes:
+          # the first voice APK shipped the .so alone (AAR missing from
+          # that artifact) and calls had no audio. Require both or none.
+          if [ ! -f /tmp/tgcalls-artifact/tgcalls.aar ]; then
+            echo '::error::tgcalls.aar missing from artifact; packaging without voice engine'
+            exit 1
+          fi
           mkdir -p app/src/main/jniLibs/arm64-v8a app/libs
           cp -v /tmp/tgcalls-artifact/arm64-v8a/*.so app/src/main/jniLibs/arm64-v8a/
           cp -v /tmp/tgcalls-artifact/tgcalls.aar app/libs/tgcalls.aar

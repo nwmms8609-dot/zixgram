@@ -168,7 +168,16 @@ jobs:
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
           set -o pipefail
-          ./gradlew :tgcalls:assembleRelease -Pabi=arm64 --stacktrace 2>&1 | tee ../tgcalls-aar.log             || ./gradlew :tgcalls:assemble -Pabi=arm64 --stacktrace 2>&1 | tee -a ../tgcalls-aar.log
+          for attempt in 1 2 3; do
+            if ./gradlew :tgcalls:assembleRelease -Pabi=arm64 --stacktrace 2>&1 | tee ../tgcalls-aar.log; then
+              break
+            fi
+            echo "AAR build attempt $attempt failed; retrying after backoff"
+            sleep $((attempt * 60))
+            if [ "$attempt" = 3 ]; then
+              ./gradlew :tgcalls:assemble -Pabi=arm64 --stacktrace 2>&1 | tee -a ../tgcalls-aar.log
+            fi
+          done
           find tgcalls/build/outputs -name '*.aar' -exec ls -la {} \;
 
       - name: Collect tgcalls library and JNI surface

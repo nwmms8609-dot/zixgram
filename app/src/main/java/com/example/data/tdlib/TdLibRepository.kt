@@ -275,6 +275,7 @@ class TdLibRepository private constructor(
     // its native library is packaged; see ZixVoipEngine.kt.
     private var voipEngine: ZixVoipEngine? = null
     private var voipCallId: Int = 0
+    private var lastVoipFailureReason: String? = null
     private var voipRunning: Boolean = false
     private val pendingCallSignaling = mutableListOf<Pair<Int, ByteArray>>()
     private val callPeerLoadInFlight = ConcurrentHashMap.newKeySet<Long>()
@@ -3925,6 +3926,7 @@ class TdLibRepository private constructor(
             var emojis = if (sameCall) cur?.emojis.orEmpty() else emptyList()
             var errorMessage: String? = null
             var audioAvailable = sameCall && voipRunning && voipCallId == call.id
+            var audioDiagnostic: String? = null
             var (phase, statusText) = when (val st = call.state) {
                 is TdApi.CallStatePending ->
                     if (call.isOutgoing) {
@@ -3943,6 +3945,7 @@ class TdLibRepository private constructor(
                     // Audio becomes real only if a tgcalls bridge exists,
                     // its native library loads, and start() succeeds.
                     audioAvailable = ensureVoipEngineLocked(call, st)
+                    if (!audioAvailable) audioDiagnostic = lastVoipFailureReason
                     CallPhase.READY to "בשיחה"
                 }
                 is TdApi.CallStateHangingUp ->
@@ -4001,7 +4004,8 @@ class TdLibRepository private constructor(
                 startedAtMs = startedAtMs,
                 emojis = emojis,
                 errorMessage = errorMessage,
-                audioAvailable = audioAvailable
+                audioAvailable = audioAvailable,
+                audioDiagnostic = audioDiagnostic
             )
         }
     }
@@ -4014,6 +4018,7 @@ class TdLibRepository private constructor(
         if (voipRunning && voipCallId == call.id) return true
         stopVoipEngineLocked()
         val engine = ZixVoipEngines.create(appContext) ?: run {
+            lastVoipFailureReason = "מנוע הקול לא נארז בגרסה הזו"
             Log.d(
                 "ZixCall",
                 "call ready without audio: tgcalls library present=" +
@@ -4036,9 +4041,11 @@ class TdLibRepository private constructor(
         }.onFailure { Log.w("ZixCall", "VoIP engine start failed", it) }
             .getOrDefault(false)
         if (!started) {
+            lastVoipFailureReason = engine.failureReason ?: "מנוע הקול לא התחיל"
             runCatching { engine.stop() }
             return false
         }
+        lastVoipFailureReason = null
         voipEngine = engine
         voipCallId = call.id
         voipRunning = true

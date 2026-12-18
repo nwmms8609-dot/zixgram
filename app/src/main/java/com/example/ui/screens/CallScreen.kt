@@ -234,11 +234,11 @@ fun CallScreen(
                         modifier = Modifier.size(22.dp)
                     )
                     Text(
-                        text = if (isIncomingRinging) {
+                        text = (if (isIncomingRinging) {
                             "האודיו עדיין לא מחובר — גם אם תענו, לא תשמעו זה את זה."
                         } else {
                             "האודיו עדיין לא מחובר — השיחה מצלצלת אצל הצד השני, אבל לא תשמעו זה את זה."
-                        },
+                        }) + (state.audioDiagnostic?.let { " ($it)" } ?: ""),
                         color = Color.White,
                         fontSize = 13.5.sp,
                         lineHeight = 19.sp,
