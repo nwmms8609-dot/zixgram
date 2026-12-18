@@ -3611,7 +3611,10 @@ class TdLibRepository private constructor(
         true, // udpReflector
         65, // minLayer
         92, // maxLayer
-        arrayOf("3.0.0") // libraryVersions
+        // Advertise the versions the packaged engine really supports;
+        // a hardcoded guess can negotiate a version start() rejects.
+        ZixVoipEngines.supportedVersions()
+            .ifEmpty { listOf("3.0.0") }.toTypedArray()
     )
 
     /** True when [chatId] is a private chat we may start a voice call in. */
@@ -3926,7 +3929,16 @@ class TdLibRepository private constructor(
             var emojis = if (sameCall) cur?.emojis.orEmpty() else emptyList()
             var errorMessage: String? = null
             var audioAvailable = sameCall && voipRunning && voipCallId == call.id
-            var audioDiagnostic: String? = null
+            // Keep a known failure reason across later updates of the
+            // same call; before Ready, surface a reason only when this
+            // build cannot carry audio at all (engine not packaged).
+            // While ringing with a packaged engine there is no failure
+            // yet: the engine starts at CallStateReady, after answer.
+            var audioDiagnostic: String? = when {
+                audioAvailable -> null
+                sameCall && cur?.audioDiagnostic != null -> cur.audioDiagnostic
+                else -> ZixVoipEngines.packagingFailureReason()
+            }
             var (phase, statusText) = when (val st = call.state) {
                 is TdApi.CallStatePending ->
                     if (call.isOutgoing) {
@@ -3945,7 +3957,8 @@ class TdLibRepository private constructor(
                     // Audio becomes real only if a tgcalls bridge exists,
                     // its native library loads, and start() succeeds.
                     audioAvailable = ensureVoipEngineLocked(call, st)
-                    if (!audioAvailable) audioDiagnostic = lastVoipFailureReason
+                    audioDiagnostic =
+                        if (audioAvailable) null else lastVoipFailureReason
                     CallPhase.READY to "בשיחה"
                 }
                 is TdApi.CallStateHangingUp ->
@@ -3981,6 +3994,7 @@ class TdLibRepository private constructor(
             if (phase == CallPhase.ENDED || phase == CallPhase.ERROR) {
                 stopVoipEngineLocked()
                 audioAvailable = false
+                audioDiagnostic = null
             }
             if (phase == CallPhase.ENDED) {
                 scheduleCallDismissLocked(4_000L)

@@ -86,4 +86,30 @@ object ZixVoipEngines {
      */
     fun create(context: Context): ZixVoipEngine? =
         if (nativeLibraryPresent()) TgCallsVoipEngine(context.applicationContext) else null
+
+    /**
+     * Short Hebrew reason this APK cannot carry call audio at all
+     * (engine or WebRTC classes not packaged), or null when both are
+     * present. Lets the UI warn before the peer answers only when
+     * audio is truly impossible in this build — while ringing with a
+     * packaged engine, audio simply has not started yet.
+     */
+    fun packagingFailureReason(): String? {
+        if (!nativeLibraryPresent()) return "מנוע הקול לא נארז בגרסה הזו"
+        val webrtcPresent = runCatching {
+            Class.forName("org.webrtc.JavaAudioDeviceModule")
+            true
+        }.getOrDefault(false)
+        return if (webrtcPresent) null else "חסרות מחלקות WebRTC בגרסה הזו"
+    }
+
+    /** Protocol versions the packaged native engine actually supports. */
+    fun supportedVersions(): List<String> {
+        if (!nativeLibraryPresent()) return emptyList()
+        return runCatching {
+            org.thunderdog.challegram.N.getTgCallsVersions()
+                ?.filterNotNull()?.filter { it.isNotEmpty() }.orEmpty()
+        }.onFailure { Log.w(TAG, "getTgCallsVersions failed", it) }
+            .getOrDefault(emptyList())
+    }
 }

@@ -77,9 +77,10 @@ import kotlinx.coroutines.delay
  * there is a call (incoming or outgoing, from any screen).
  *
  * Honesty note: [CallUiState.audioAvailable] is true only when the
- * tgcalls engine actually started for this call. Until then the screen
- * says plainly that there is no audio yet and the mute/speaker buttons
- * stay disabled and marked inactive instead of pretending to work.
+ * tgcalls engine actually started for this call, which happens at
+ * CallStateReady after the peer answers. While ringing there is no
+ * failure banner; the banner and inactive labels appear only when
+ * the engine failed after Ready or is not packaged in this build.
  */
 @Composable
 fun CallScreen(
@@ -95,6 +96,13 @@ fun CallScreen(
     var speakerOn by remember(state.callId) { mutableStateOf(false) }
     val isIncomingRinging = state.phase == CallPhase.RINGING && !state.isOutgoing
     val isFinished = state.phase == CallPhase.ENDED || state.phase == CallPhase.ERROR
+    // The engine starts only at CallStateReady, after the peer
+    // answers. While ringing/calling with a packaged engine, missing
+    // audio is not a failure yet — no banner, no "inactive" labels.
+    // Show the banner only when the engine failed after Ready, or
+    // when this build has no engine at all (diagnostic set early).
+    val showAudioBanner = !state.audioAvailable && !isFinished &&
+        (state.phase == CallPhase.READY || state.audioDiagnostic != null)
 
     // Back must not navigate away under a live call (there is no
     // minimize-to-bar yet); on a finished call it closes the screen.
@@ -211,7 +219,7 @@ fun CallScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            if (!state.audioAvailable && !isFinished) {
+            if (showAudioBanner) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -234,10 +242,13 @@ fun CallScreen(
                         modifier = Modifier.size(22.dp)
                     )
                     Text(
-                        text = (if (isIncomingRinging) {
-                            "האודיו עדיין לא מחובר — גם אם תענו, לא תשמעו זה את זה."
-                        } else {
-                            "האודיו עדיין לא מחובר — השיחה מצלצלת אצל הצד השני, אבל לא תשמעו זה את זה."
+                        text = (when {
+                            state.phase == CallPhase.READY ->
+                                "האודיו לא התחבר — לא תשמעו זה את זה."
+                            isIncomingRinging ->
+                                "האודיו לא מחובר בגרסה הזו — גם אם תענו, לא תשמעו זה את זה."
+                            else ->
+                                "האודיו לא מחובר בגרסה הזו — השיחה תצלצל, אבל לא תשמעו זה את זה."
                         }) + (state.audioDiagnostic?.let { " ($it)" } ?: ""),
                         color = Color.White,
                         fontSize = 13.5.sp,
@@ -345,7 +356,7 @@ fun CallScreen(
                             background = if (muted) Color.White.copy(alpha = 0.35f)
                                 else Color.White.copy(alpha = 0.14f),
                             enabled = state.audioAvailable,
-                            showInactiveLabel = !state.audioAvailable,
+                            showInactiveLabel = showAudioBanner,
                             testTag = "call_mute_button",
                             onClick = {
                                 muted = !muted
@@ -367,7 +378,7 @@ fun CallScreen(
                             background = if (speakerOn) Color.White.copy(alpha = 0.35f)
                                 else Color.White.copy(alpha = 0.14f),
                             enabled = state.audioAvailable,
-                            showInactiveLabel = !state.audioAvailable,
+                            showInactiveLabel = showAudioBanner,
                             testTag = "call_speaker_button",
                             onClick = {
                                 speakerOn = !speakerOn

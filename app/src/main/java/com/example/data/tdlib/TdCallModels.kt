@@ -6,11 +6,12 @@ import androidx.compose.runtime.Immutable
  * Voice-call UI state, driven by TDLib call updates (see
  * [TdLibRepository.callState]).
  *
- * Honest limitation: there is no VoIP media engine (tgcalls) in the app yet,
- * so signaling and key exchange can progress through these phases — even to
- * [CallPhase.READY] — but no audio actually flows. [CallUiState.audioAvailable]
- * therefore stays false until a media engine is integrated; the UI should
- * surface that instead of pretending the call carries sound.
+ * The tgcalls media engine starts only at [CallPhase.READY], after the
+ * peer answers, so [CallUiState.audioAvailable] is false while ringing
+ * even in a healthy build. The UI must not present that as a failure:
+ * it warns only when the engine failed after READY, or when this build
+ * has no engine packaged at all ([CallUiState.audioDiagnostic] set
+ * before READY).
  */
 enum class CallPhase {
     /** Outgoing call created, waiting for the peer to answer. */
