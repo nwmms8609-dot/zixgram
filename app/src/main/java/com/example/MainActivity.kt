@@ -1193,7 +1193,9 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                     state = call,
                     onAccept = viewModel::acceptCurrentCall,
                     onDiscard = viewModel::discardCurrentCall,
-                    onDismiss = viewModel::dismissEndedCall
+                    onDismiss = viewModel::dismissEndedCall,
+                    onSetMuted = viewModel::setCallMuted,
+                    onSetSpeaker = viewModel::setCallSpeaker
                 )
             }
         }

@@ -172,3 +172,12 @@
 - ה-artifact כולל את הספרייה, את הספריות שהיא תלויה בהן, את סמלי ה-JNI שלה ואת רשימת קבצי ה-Java של השיחות. אלה בדיוק הפרטים שצריך כדי לכתוב את הגשר ב-2ixgram בלי לנחש חתימות.
 - בקוד נוסף `ZixVoipEngine.kt`: ממשק מנוע ובדיקת נוכחות של הספרייה הנייטיב. האיתות מ-TDLib כבר נשמר בבאפר קטן ומועבר למנוע כשהוא רץ, ו-`audioAvailable` נהיה true רק אם מנוע אמיתי קיים, הספרייה שלו נטענת וההפעלה הצליחה.
 - **הקול עדיין לא עובד.** אריזת ה-.so בתוך ה-APK לבדה לא תדליק אודיו: `ZixVoipEngines.create()` עדיין מחזיר null, ולכן `audioAvailable` יישאר false והשיחות יישארו בלי קול עד שגשר ה-JNI ימומש ויחזיר מנוע אמיתי. הסדר הוא: קודם להריץ את בניית tgcalls ולקבל artifact, אחר כך לבנות את הגשר לפי סמלי ה-JNI האמיתיים, ורק בסוף לאמת בשיחה אמיתית מהטלפון.
+
+## שיחות קול — מנוע tgcalls אמיתי (2026-12-18)
+
+- בניית CI ‏(build-tgcalls.yml, הרצה 50279305329) הוציאה `libtgcallsjni.so` אמיתי ל-arm64 מתוך Telegram X ‏(tgcalls + WebRTC), עם ספריות התלות `libc++_shared.so`, ‏`libsslx.so`, ‏`libcryptox.so`.
+- נוסף גשר JNI לפי החתימות האמיתיות מה-artifact ומקורות TGX: מחלקות `org.thunderdog.challegram.voip.*` מינימליות (מותאמות מ-TGX, GPLv3, בלי קישור לאפליקציית TGX) ומנוע `TgCallsVoipEngine` שמחבר איתות TDLib ‏(`SendCallSignalingData` / ‏`UpdateNewCallSignalingData`) למנוע, עם ניתוב אודיו (אפרכסת/רמקול/השתקה) דרך AudioManager.
+- `audioAvailable` נהיה true רק כשהספרייה נטענת, מחלקות `org.webrtc` קיימות, יש גרסת פרוטוקול משותפת והמנוע הנייטיב נוצר בהצלחה. כפתורי השתקה/רמקול פעילים רק אז.
+- build-tgcalls.yml בונה עכשיו גם את ה-AAR של מודול `:tgcalls` של TGX ‏(מחלקות `org.webrtc`/`org.jni_zero`) ומקלף debug info מה-`.so`; build-apk.yml מוריד את ה-artifact האחרון המוצלח ואורז את הספריות ב-`jniLibs/arm64-v8a` ואת ה-AAR ב-`app/libs`. אם ה-artifact חסר, ה-APK עדיין נבנה והשיחות נשארות בלי קול, עם הודעה כנה במסך.
+- כללי R8 שומרים על `org.thunderdog.**`, ‏`org.webrtc.**`, ‏`org.jni_zero.**` בלי שינוי שמות, כי הקוד הנייטיב מחפש אותם בשם מדויק.
+- הקול עדיין לא אומת: צריך הרצת build-tgcalls חדשה (עם ה-AAR), בניית APK, ואז שיחה חיה מהטלפון של נועם בשני הכיוונים.

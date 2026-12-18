@@ -29,3 +29,15 @@
 -keep @androidx.annotation.Keep class * { *; }
 -keep class com.example.data.firebase.** { *; }
 -keepclassmembers class com.example.data.firebase.** { *; }
+
+# tgcalls / WebRTC: native code looks these classes, fields and
+# callbacks up by exact name through JNI. Renaming or shrinking any
+# of them breaks call audio at runtime, not at build time.
+-keep class org.thunderdog.challegram.** { *; }
+-keepclassmembers class org.thunderdog.challegram.** { *; }
+-keep class org.webrtc.** { *; }
+-keepclassmembers class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
+-keepclassmembers class org.jni_zero.** { *; }
+-dontwarn org.webrtc.**
+-dontwarn org.jni_zero.**

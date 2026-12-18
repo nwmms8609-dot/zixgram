@@ -397,6 +397,14 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         tdRepo.acceptCurrentCall()
     }
 
+    fun setCallMuted(muted: Boolean) {
+        tdRepo.setCallMuted(muted)
+    }
+
+    fun setCallSpeaker(speakerOn: Boolean) {
+        tdRepo.setCallSpeaker(speakerOn)
+    }
+
     fun discardCurrentCall() {
         tdRepo.discardCurrentCall()
     }

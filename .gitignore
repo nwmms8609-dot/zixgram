@@ -17,3 +17,7 @@ local.properties
 .env
 debug.keystore
 *-debug.log
+
+# tgcalls engine binaries are fetched in CI, never committed
+app/src/main/jniLibs/
+app/libs/*.aar

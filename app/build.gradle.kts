@@ -157,6 +157,14 @@ dependencies {
   // implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
+  // org.webrtc / org.jni_zero Java classes for libtgcallsjni.so,
+  // built from Telegram X's :tgcalls module by build-tgcalls.yml and
+  // dropped into app/libs by build-apk.yml. Optional at compile time
+  // (our bridge code does not reference org.webrtc directly); without
+  // it the APK still builds and calls simply stay without audio.
+  if (file("libs/tgcalls.aar").exists()) {
+    implementation(files("libs/tgcalls.aar"))
+  }
   implementation(libs.tdlib.core)
   implementation(libs.tdlib.ktx)
   implementation(libs.zxing.core)

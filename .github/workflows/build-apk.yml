@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -73,6 +74,29 @@ jobs:
       # Release, not debug: debuggable=false lets ART AOT-compile and
       # optimize, and R8 shrinks/optimizes the code. Debug APKs were the
       # main reason the app felt slow on the phone.
+
+      # Package real call audio when available: libtgcallsjni.so (+ its
+      # TGX dependency libs) and the org.webrtc Java AAR come from the
+      # latest successful build-tgcalls.yml run. If that artifact is
+      # missing/expired the APK still builds; calls then stay without
+      # audio and the UI says so honestly.
+      - name: Fetch tgcalls engine from latest native build
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_ID=$(gh run list -R "$GITHUB_REPOSITORY" \
+            --workflow build-tgcalls.yml --status success \
+            --limit 1 --json databaseId --jq '.[0].databaseId')
+          echo "tgcalls run: $RUN_ID"
+          test -n "$RUN_ID" && test "$RUN_ID" != "null"
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" \
+            -n tgcalls-arm64 -D /tmp/tgcalls-artifact
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/libs
+          cp -v /tmp/tgcalls-artifact/arm64-v8a/*.so app/src/main/jniLibs/arm64-v8a/
+          cp -v /tmp/tgcalls-artifact/tgcalls.aar app/libs/tgcalls.aar
+          ls -la app/src/main/jniLibs/arm64-v8a app/libs
+
       - name: Build release APK
         run: ./gradlew assembleRelease --stacktrace
 

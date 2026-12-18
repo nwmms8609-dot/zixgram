@@ -76,21 +76,23 @@ import kotlinx.coroutines.delay
  * Full-screen Telegram-style call UI, shown as the top overlay whenever
  * there is a call (incoming or outgoing, from any screen).
  *
- * Honesty note: call audio (tgcalls/WebRTC) is not wired up yet, so
- * [CallUiState.audioAvailable] is currently always false. The screen says
- * so plainly and the mute/speaker buttons are disabled and marked
- * inactive instead of pretending to work. There is also no mute/speaker
- * action in the data-layer contract yet, so they stay disabled until one
- * exists — flipping [CallUiState.audioAvailable] alone must not fake them.
+ * Honesty note: [CallUiState.audioAvailable] is true only when the
+ * tgcalls engine actually started for this call. Until then the screen
+ * says plainly that there is no audio yet and the mute/speaker buttons
+ * stay disabled and marked inactive instead of pretending to work.
  */
 @Composable
 fun CallScreen(
     state: CallUiState,
     onAccept: () -> Unit,
     onDiscard: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSetMuted: (Boolean) -> Unit = {},
+    onSetSpeaker: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
+    var muted by remember(state.callId) { mutableStateOf(false) }
+    var speakerOn by remember(state.callId) { mutableStateOf(false) }
     val isIncomingRinging = state.phase == CallPhase.RINGING && !state.isOutgoing
     val isFinished = state.phase == CallPhase.ENDED || state.phase == CallPhase.ERROR
 
@@ -339,12 +341,16 @@ fun CallScreen(
                     ) {
                         CallActionButton(
                             icon = Icons.Rounded.MicOff,
-                            label = "השתקה",
-                            background = Color.White.copy(alpha = 0.14f),
-                            enabled = false,
-                            showInactiveLabel = true,
+                            label = if (muted) "ביטול השתקה" else "השתקה",
+                            background = if (muted) Color.White.copy(alpha = 0.35f)
+                                else Color.White.copy(alpha = 0.14f),
+                            enabled = state.audioAvailable,
+                            showInactiveLabel = !state.audioAvailable,
                             testTag = "call_mute_button",
-                            onClick = {}
+                            onClick = {
+                                muted = !muted
+                                onSetMuted(muted)
+                            }
                         )
                         CallActionButton(
                             icon = Icons.Rounded.CallEnd,
@@ -358,11 +364,15 @@ fun CallScreen(
                         CallActionButton(
                             icon = Icons.Rounded.VolumeUp,
                             label = "רמקול",
-                            background = Color.White.copy(alpha = 0.14f),
-                            enabled = false,
-                            showInactiveLabel = true,
+                            background = if (speakerOn) Color.White.copy(alpha = 0.35f)
+                                else Color.White.copy(alpha = 0.14f),
+                            enabled = state.audioAvailable,
+                            showInactiveLabel = !state.audioAvailable,
                             testTag = "call_speaker_button",
-                            onClick = {}
+                            onClick = {
+                                speakerOn = !speakerOn
+                                onSetSpeaker(speakerOn)
+                            }
                         )
                     }
                 }

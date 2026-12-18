@@ -159,6 +159,18 @@ jobs:
           set -o pipefail
           ./gradlew $BUILD_TASK -Pabi=arm64 --stacktrace 2>&1 | tee ../native-build.log
 
+
+      # The native library expects the org.webrtc / org.jni_zero Java
+      # classes at runtime. TGX packages exactly those as its :tgcalls
+      # library module; build its AAR so build-apk.yml can bundle it.
+      - name: Build tgcalls Java AAR (org.webrtc classes)
+        working-directory: tgx
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          set -o pipefail
+          ./gradlew :tgcalls:assembleRelease -Pabi=arm64 --stacktrace 2>&1 | tee ../tgcalls-aar.log             || ./gradlew :tgcalls:assemble -Pabi=arm64 --stacktrace 2>&1 | tee -a ../tgcalls-aar.log
+          find tgcalls/build/outputs -name '*.aar' -exec ls -la {} \;
+
       - name: Collect tgcalls library and JNI surface
         if: always()
         run: |
@@ -188,6 +200,16 @@ jobs:
           # into 2ixgram blindly (GPLv3 + deep app coupling), but the next
           # step needs this exact surface.
           find tgx/app/src -path '*voip*' -name '*.java' | sort > out/diagnostics/voip-java-files.txt || true
+          # Java AAR with org.webrtc / org.jni_zero classes.
+          find tgx/tgcalls/build/outputs -name '*.aar' -exec cp -v {} out/tgcalls.aar \; 2>/dev/null || true
+          tail -c 50000 tgcalls-aar.log > out/diagnostics/tgcalls-aar-tail.log 2>/dev/null || true
+          # Strip debug info: the unstripped engine is ~147MB, far too
+          # big to ship in the APK. Keep symbols in diagnostics only.
+          STRIP=$(find "$ANDROID_HOME/ndk" -name 'llvm-strip' -path '*linux-x86_64*' 2>/dev/null | head -1)
+          if [ -n "$STRIP" ]; then
+            for so in out/arm64-v8a/*.so; do "$STRIP" --strip-unneeded "$so" || true; done
+          fi
+          ls -la out/arm64-v8a out/*.aar 2>/dev/null || true
           ls -la out/arm64-v8a; df -h /
 
       - name: Upload tgcalls artifact
@@ -203,9 +225,9 @@ jobs:
       - name: Verify libtgcallsjni.so was produced
         if: always()
         run: |
-          if [ -f out/arm64-v8a/libtgcallsjni.so ]; then
-            ls -la out/arm64-v8a/
+          if [ -f out/arm64-v8a/libtgcallsjni.so ] && [ -f out/tgcalls.aar ]; then
+            ls -la out/arm64-v8a/ out/tgcalls.aar
           else
-            echo '::error::libtgcallsjni.so was not produced; see tgcalls-arm64 artifact diagnostics'
+            echo '::error::libtgcallsjni.so or tgcalls.aar was not produced; see tgcalls-arm64 artifact diagnostics'
             exit 1
           fi

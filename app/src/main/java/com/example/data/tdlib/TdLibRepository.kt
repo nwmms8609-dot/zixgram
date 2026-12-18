@@ -4013,7 +4013,7 @@ class TdLibRepository private constructor(
     ): Boolean {
         if (voipRunning && voipCallId == call.id) return true
         stopVoipEngineLocked()
-        val engine = ZixVoipEngines.create() ?: run {
+        val engine = ZixVoipEngines.create(appContext) ?: run {
             Log.d(
                 "ZixCall",
                 "call ready without audio: tgcalls library present=" +

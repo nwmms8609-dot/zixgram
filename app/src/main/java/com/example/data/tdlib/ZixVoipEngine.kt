@@ -1,5 +1,6 @@
 package com.example.data.tdlib
 
+import android.content.Context
 import android.util.Log
 import org.drinkless.tdlib.TdApi
 
@@ -9,11 +10,11 @@ import org.drinkless.tdlib.TdApi
  * TDLib only does signaling. Real audio needs Telegram's native tgcalls
  * library (`libtgcallsjni.so`, WebRTC inside), which has no ready-made
  * Maven artifact; `.github/workflows/build-tgcalls.yml` builds it from
- * Telegram X in CI. Until that library is actually packaged in the APK
- * *and* a JNI bridge implementation of this interface exists,
- * [ZixVoipEngines.create] returns null and
- * [CallUiState.audioAvailable] must stay false. Loading a .so alone is
- * not audio, and the UI must never pretend otherwise.
+ * Telegram X in CI and `build-apk.yml` packages it (plus the
+ * org.webrtc Java classes) into the APK. The JNI bridge is
+ * [TgCallsVoipEngine] over org.thunderdog.challegram.voip classes.
+ * [CallUiState.audioAvailable] may turn true only after the engine
+ * actually started; loading a .so alone is not audio.
  */
 interface ZixVoipEngine {
     /** Starts media for a call TDLib reported ready. */
@@ -52,6 +53,11 @@ object ZixVoipEngines {
             synchronized(this) {
                 if (!probed) {
                     libraryPresent = try {
+                        // Dependency order from the artifact's DT_NEEDED:
+                        // libc++_shared, libsslx, libcryptox, then the engine.
+                        for (lib in listOf("c++_shared", "sslx", "cryptox", "tgcallsjni")) {
+                            runCatching { System.loadLibrary(lib) }
+                        }
                         System.loadLibrary("tgcallsjni")
                         true
                     } catch (e: UnsatisfiedLinkError) {
@@ -69,11 +75,12 @@ object ZixVoipEngines {
     }
 
     /**
-     * Returns a working engine, or null while audio is not integrated.
-     *
-     * The bridge implementation lands here once CI produces
-     * libtgcallsjni.so and its JNI surface (the Java classes it expects)
-     * is known exactly. Do not return a stub that reports success.
+     * Returns the real tgcalls engine, or null when the native library
+     * is not packaged in this APK (e.g. a build where the tgcalls
+     * artifact download was unavailable). Never a stub: when this
+     * returns an engine, start() still has to succeed before the UI
+     * may claim audio is available.
      */
-    fun create(): ZixVoipEngine? = null
+    fun create(context: Context): ZixVoipEngine? =
+        if (nativeLibraryPresent()) TgCallsVoipEngine(context.applicationContext) else null
 }
