@@ -114,6 +114,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -137,12 +138,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -729,17 +732,7 @@ fun ChatDetailScreen(
                         nextNewer.senderId == msg.senderId &&
                         nextNewer.isOutgoing == msg.isOutgoing &&
                         (nextNewer.dateSec - msg.dateSec) in 0..180
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateItem(
-                                fadeInSpec = tween(220),
-                                placementSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            )
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         if (showDateHeader) {
                             DateSeparatorPill(label = msg.dateGroupLabel)
                         }
@@ -877,7 +870,6 @@ fun ChatDetailScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(c.card)
-                        .border(1.dp, c.ac.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -936,13 +928,13 @@ fun ChatDetailScreen(
                     }
                 }
             } else {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
+                        .shadow(3.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
                         .clip(RoundedCornerShape(26.dp))
-                        .background(if (glassEnabled) c.gl else c.card.copy(alpha = 0.96f))
-                        .border(1.dp, if (glassEnabled) c.gb else c.line, RoundedCornerShape(26.dp))
+                        .background(c.gl)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1171,6 +1163,7 @@ fun ChatDetailScreen(
                         }
                     }
                 }
+                }
 
                 if (searchExpanded) {
                     Row(
@@ -1241,7 +1234,7 @@ fun ChatDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(c.card.copy(alpha = 0.96f))
+                            .background(c.card)
                             .border(1.dp, c.line, RoundedCornerShape(18.dp))
                             .clickable { jumpToMessage(pinnedMessage.id) }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
@@ -1291,8 +1284,7 @@ fun ChatDetailScreen(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(if (glassEnabled) c.gl else c.card)
-                    .border(1.dp, if (glassEnabled) c.gb else c.line, CircleShape)
+                    .background(c.card)
                     .clickable {
                         coroutineScope.launch { listState.animateScrollToItem(0) }
                     }
@@ -1765,7 +1757,6 @@ fun ChatDetailScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(c.card)
-                                .border(1.dp, c.ac.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1881,10 +1872,9 @@ fun ChatDetailScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
+                                .shadow(3.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
                                 .clip(RoundedCornerShape(26.dp))
-                                .background(if (glassEnabled) c.gl else c.card)
-                                .border(1.dp, if (glassEnabled) c.gb else c.line, RoundedCornerShape(26.dp))
+                                .background(c.card)
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1915,7 +1905,7 @@ fun ChatDetailScreen(
                                         text = when {
                                             activeEdit != null -> "ערוך הודעה..."
                                             !canComposeText -> "הודעות טקסט חסומות"
-                                            else -> "כתוב הודעה…"
+                                            else -> "הודעה"
                                         },
                                         color = c.mut,
                                         style = MaterialTheme.typography.bodyLarge
@@ -2062,7 +2052,7 @@ fun ChatDetailScreen(
                                             .minimumInteractiveComponentSize()
                                             .size(44.dp)
                                             .clip(CircleShape)
-                                            .background(c.acs)
+                                            .background(activeThemePreset.accent)
                                             .pointerInput(slowModeBlocked) {
                                                 awaitEachGesture {
                                                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -2143,7 +2133,7 @@ fun ChatDetailScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Mic,
                                             contentDescription = "הקלט הודעה קולית",
-                                            tint = activeThemePreset.accent,
+                                            tint = Color.White,
                                             modifier = Modifier.size(21.dp)
                                         )
                                     }
@@ -2163,8 +2153,7 @@ fun ChatDetailScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(if (glassEnabled) c.gl else c.card)
-                                        .border(0.7.dp, c.line, RoundedCornerShape(14.dp))
+                                        .background(c.card)
                                         .clickable {
                                             emojiPanelInitialTab = 1
                                             emojiPanelInitialSetIdx = idx

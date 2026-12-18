@@ -4,7 +4,6 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,6 +84,7 @@ import com.example.data.tdlib.StickerUi
 import com.example.data.tdlib.TdMessageFormatter
 import com.example.ui.components.ZixAvatar
 import com.example.ui.theme.LocalZixColors
+import com.example.ui.theme.ZixSelectedTextDark
 import com.example.ui.theme.ZixAccentBlue
 import com.example.ui.theme.ZixAmber
 import com.example.ui.theme.ZixIndigo
@@ -605,7 +605,7 @@ fun ContactPickerDialog(
                 Text("לא נמצאו אנשי קשר זמינים", color = c.mut)
             } else {
                 LazyColumn(modifier = Modifier.heightIn(max = 340.dp)) {
-                    items(contacts, key = { it.userId }) { contact ->
+                    items(contacts, key = { it.userId }, contentType = { "contact" }) { contact ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -666,9 +666,8 @@ fun EmojiStickerGifPanel(
         modifier = Modifier
             .fillMaxWidth()
             .height(250.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(c.card)
-            .border(1.dp, c.line, RoundedCornerShape(22.dp))
             .padding(10.dp)
     ) {
         Row(
@@ -717,19 +716,19 @@ fun EmojiStickerGifPanel(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(bottom = 6.dp)
                     ) {
-                        items(stickerSets.indices.toList()) { idx ->
+                        items(stickerSets.indices.toList(), key = { it }, contentType = { "sticker_set" }) { idx ->
                             val set = stickerSets[idx]
                             val sel = idx == selectedSetIdx
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (sel) c.ac else c.acs)
+                                    .background(if (sel) c.acs else Color.Transparent)
                                     .clickable { selectedSetIdx = idx }
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
                                     text = set.title,
-                                    color = if (sel) Color.White else c.ink,
+                                    color = if (sel) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut,
                                     fontSize = 12.sp,
                                     maxLines = 1
                                 )
@@ -756,7 +755,7 @@ fun EmojiStickerGifPanel(
                                 modifier = Modifier
                                     .aspectRatio(1f)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(c.acs.copy(alpha = 0.5f))
+                                    .background(c.bg)
                                     .clickable { onPickSticker(st) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -796,7 +795,7 @@ fun EmojiStickerGifPanel(
                                 modifier = Modifier
                                     .aspectRatio(1.2f)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(c.acs)
+                                    .background(c.bg)
                                     .clickable { onPickGif(gif) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -830,14 +829,15 @@ private fun PanelTabPill(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) c.ac else c.acs)
+            .background(if (selected) c.acs else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = if (selected) Color.White else c.ink, modifier = Modifier.size(16.dp))
-        Text(label, color = if (selected) Color.White else c.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+        val pillColor = if (selected) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut
+        Icon(icon, contentDescription = null, tint = pillColor, modifier = Modifier.size(16.dp))
+        Text(label, color = pillColor, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
     }
 }
 

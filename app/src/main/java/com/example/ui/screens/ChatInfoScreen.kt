@@ -661,7 +661,7 @@ fun ChatInfoScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+                        .background(c.card)
                         .border(1.dp, c.gb, RoundedCornerShape(18.dp))
                         .clickable { selectedMember = member }
                         .padding(horizontal = 12.dp, vertical = 10.dp),

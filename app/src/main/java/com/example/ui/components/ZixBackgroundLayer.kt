@@ -73,14 +73,7 @@ fun ZixBackgroundLayer(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    presetColors.firstOrNull() ?: c.bg,
-                                    presetColors.getOrNull(1) ?: c.bg
-                                )
-                            )
-                        )
+                        .background(presetColors.firstOrNull() ?: c.bg)
                 )
             }
             ZixBackgroundType.IMAGE -> {
@@ -105,17 +98,10 @@ fun ZixBackgroundLayer(
                     )
                 } else {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        presetColors.firstOrNull() ?: c.bg,
-                                        presetColors.getOrNull(1) ?: c.bg
-                                    )
-                                )
-                            )
-                    )
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(presetColors.firstOrNull() ?: c.bg)
+                )
                 }
             }
             ZixBackgroundType.VIDEO -> {
@@ -185,17 +171,10 @@ fun ZixBackgroundLayer(
                 } else {
                     // Static fallback when no video exists or power saving is enabled
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        presetColors.firstOrNull() ?: c.bg,
-                                        presetColors.getOrNull(1) ?: c.bg
-                                    )
-                                )
-                            )
-                    )
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(presetColors.firstOrNull() ?: c.bg)
+                )
                 }
             }
             ZixBackgroundType.LIVE_ANIMATED -> {
@@ -211,7 +190,7 @@ fun ZixBackgroundLayer(
             // Static doodle wallpaper like Telegram's dark chat background:
             // tiny outlined shapes (plane, star, heart, circle, bolt) drawn
             // once on a Canvas — no infinite animation, no jank.
-            val doodleColor = if (c.isDark) Color.White.copy(alpha = 0.045f)
+            val doodleColor = if (c.isDark) Color.White.copy(alpha = 0.032f)
             else Color.Black.copy(alpha = 0.04f)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val stepX = 92f

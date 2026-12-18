@@ -67,8 +67,8 @@ fun ContactsScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 14.dp,
-            end = 14.dp,
+            start = 0.dp,
+            end = 0.dp,
             top = statusTop,
             bottom = navBottom + 104.dp
         )
@@ -77,6 +77,7 @@ fun ContactsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
                     .padding(top = 12.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -92,6 +93,7 @@ fun ContactsScreen(
                     contentDescription = "חיפוש אנשי קשר",
                     onClick = onToggleSearch,
                     glassEnabled = glassEnabled,
+                    showBackground = false,
                     modifier = Modifier.testTag("contacts_search_toggle")
                 )
             }
@@ -102,11 +104,12 @@ fun ContactsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                         .padding(bottom = 12.dp)
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
-                        .padding(horizontal = 16.dp),
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(c.card)
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -154,8 +157,6 @@ fun ContactsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -172,24 +173,16 @@ fun ContactsScreen(
                 key = { _, item -> item.userId },
                 contentType = { _, _ -> "contact_row" }
             ) { index, contact ->
-                val shape = when {
-                    contacts.size == 1 -> RoundedCornerShape(26.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-                    index == contacts.lastIndex -> RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)
-                    else -> RoundedCornerShape(0.dp)
-                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(shape)
-                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
                         .clickable { onContactClick(contact.userId) }
                         .testTag("contact_item_${contact.userId}")
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ZixAvatar(
@@ -223,7 +216,11 @@ fun ContactsScreen(
                         }
                     }
                     if (index < contacts.lastIndex) {
-                        HorizontalDivider(color = c.line, thickness = 1.dp)
+                        HorizontalDivider(
+                            color = c.line,
+                            thickness = 1.dp,
+                            modifier = Modifier.padding(start = 76.dp)
+                        )
                     }
                 }
             }

@@ -8,25 +8,40 @@ val ZixAccentBlue = Color(0xFF2AABEE)
 val ZixAccentBlueDeep = Color(0xFF229ED9)
 val ZixAccentBlueBright = Color(0xFF2AABEE)
 
-val ZixBgLight = Color(0xFFFFFFFF)
+// Telegram-like flat palette (dark is the primary look, like the
+// reference screenshots): blue-black background, flat #17212B cards,
+// no bright glass borders, no glow, no colorful gradients.
+val ZixBgLight = Color(0xFFF0F2F5)
 val ZixCardLight = Color(0xFFFFFFFF)
 val ZixInkLight = Color(0xFF000000)
 val ZixMutLight = Color(0xFF707579)
-val ZixGlassLight = Color(0xB3FFFFFF)
-val ZixGlassBorderLight = Color(0xCCFFFFFF)
+val ZixGlassLight = Color(0xF2FFFFFF)
+val ZixGlassBorderLight = Color(0xFFE6E8EB)
 val ZixShadowLight = Color(0x14000000)
-val ZixSnowLight = Color(0x142AABEE)
+val ZixSnowLight = Color(0x0D2AABEE)
 val ZixLineLight = Color(0xFFE6E8EB)
 
-val ZixBgDark = Color(0xFF0A121C)
-val ZixCardDark = Color(0xFF16212D)
-val ZixInkDark = Color(0xFFF5F5F5)
+val ZixBgDark = Color(0xFF0E1621)
+val ZixCardDark = Color(0xFF17212B)
+val ZixInkDark = Color(0xFFFFFFFF)
 val ZixMutDark = Color(0xFF7F91A4)
-val ZixGlassDark = Color(0xB31C2A3A)
-val ZixGlassBorderDark = Color(0x38FFFFFF)
-val ZixShadowDark = Color(0x8C000000)
-val ZixSnowDark = Color(0x1AFFFFFF)
-val ZixLineDark = Color(0x1AFFFFFF)
+// Only floating bars (bottom nav, chat header) use this slightly
+// translucent variant; regular surfaces are flat opaque ZixCardDark.
+val ZixGlassDark = Color(0xEB1C2733)
+val ZixGlassBorderDark = Color(0x14FFFFFF)
+val ZixShadowDark = Color(0x33000000)
+val ZixSnowDark = Color(0x14FFFFFF)
+val ZixLineDark = Color(0xFF17212B)
+
+// Flat Telegram dark accents: selected folder/nav pill and outgoing
+// bubble are the same muted dark blue; buttons/badges use bright blue.
+val ZixSelectedPillDark = Color(0xFF2B5278)
+val ZixOutgoingBubbleDark = Color(0xFF2B5278)
+val ZixIncomingBubbleDark = Color(0xFF182533)
+val ZixBlueButton = Color(0xFF3390EC)
+val ZixUnreadBadge = Color(0xFF4082BC)
+val ZixMutedBadgeDark = Color(0xFF3E4C5C)
+val ZixSelectedTextDark = Color(0xFF6AB3F3)
 
 val ZixDangerRed = Color(0xFFDC4D5C)
 val ZixSuccessGreen = Color(0xFF3DAE5A)
@@ -61,8 +76,8 @@ data class ZixColors(
     val isDark: Boolean
 )
 
-val ZixDarkGlassBubble = Color(0xFF182533)
-val ZixDarkGlassBubbleBorder = Color(0x2EFFFFFF)
+val ZixDarkGlassBubble = ZixIncomingBubbleDark
+val ZixDarkGlassBubbleBorder = Color.Transparent
 
 @Immutable
 data class ChatThemePreset(
@@ -74,7 +89,7 @@ data class ChatThemePreset(
 )
 
 val ZixChatThemePresets = listOf(
-    ChatThemePreset(0, "כחול Zix", ZixAccentBlue, ZixAccentBlueDeep, ZixAccentBlueBright),
+    ChatThemePreset(0, "כחול Zix", ZixAccentBlue, ZixOutgoingBubbleDark, ZixOutgoingBubbleDark),
     ChatThemePreset(1, "אמרלד", Color(0xFF0E9F6E), Color(0xFF0E9F6E), Color(0xFF0E9F6E)),
     ChatThemePreset(2, "סגול", Color(0xFF8774E1), Color(0xFF8774E1), Color(0xFF8774E1)),
     ChatThemePreset(3, "ורד", Color(0xFFD9577B), Color(0xFFD9577B), Color(0xFFD9577B)),
@@ -94,7 +109,7 @@ data class ChatWallpaperPreset(
 )
 
 val ZixChatWallpaperPresets = listOf(
-    ChatWallpaperPreset(0, "ברירת מחדל", listOf(Color(0xFF0D1826), Color(0xFF08101A)), listOf(Color(0xFFDCE6F0), Color(0xFFDCE6F0))),
+    ChatWallpaperPreset(0, "ברירת מחדל", listOf(Color(0xFF0E1621), Color(0xFF0E1621)), listOf(Color(0xFFDCE6F0), Color(0xFFDCE6F0))),
     ChatWallpaperPreset(1, "לילה עמוק", listOf(Color(0xFF0B141D), Color(0xFF0B141D)), listOf(Color(0xFF1B2A3A), Color(0xFF1B2A3A))),
     ChatWallpaperPreset(2, "אמרלד", listOf(Color(0xFF0E1F1C), Color(0xFF0E1F1C)), listOf(Color(0xFFDCEDE6), Color(0xFFDCEDE6))),
     ChatWallpaperPreset(3, "חם", listOf(Color(0xFF21161B), Color(0xFF21161B)), listOf(Color(0xFFF0E2DC), Color(0xFFF0E2DC))),
@@ -123,7 +138,7 @@ fun darkZixColors(accent: Color = ZixAccentBlue): ZixColors = ZixColors(
     ink = ZixInkDark,
     mut = ZixMutDark,
     ac = accent,
-    acs = accent.copy(alpha = 0.24f),
+    acs = if (accent == ZixAccentBlue) ZixSelectedPillDark else accent.copy(alpha = 0.24f),
     gl = ZixGlassDark,
     gb = ZixGlassBorderDark,
     sh = ZixShadowDark,

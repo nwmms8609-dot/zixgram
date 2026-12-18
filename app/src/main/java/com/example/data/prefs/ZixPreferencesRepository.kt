@@ -152,7 +152,7 @@ class ZixPreferencesRepository(private val context: Context) {
         val features = ZixFeaturesCatalog.all.map { item ->
             prefs[Keys.featureKey(item.index)] ?: item.defaultEnabled
         }
-        val themeStr = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
+        val themeStr = prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name
         val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.DARK)
         ZixPrefsState(
             featureStates = features,

@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +52,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +63,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,6 +76,7 @@ import com.example.ui.SettingsSection
 import com.example.ui.components.GlassCircleButton
 import com.example.ui.components.ZixAvatar
 import com.example.ui.theme.LocalZixColors
+import com.example.ui.theme.ZixSelectedTextDark
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ZixAccentBlue
 import com.example.ui.theme.ZixAmber
@@ -282,20 +285,27 @@ fun SettingsScreen(
         )
     ) {
         item {
-            Row(
+          CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "הגדרות",
                     color = c.ink,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(c.card)
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp)
+                ) {
                     GlassCircleButton(
                         icon = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
                         contentDescription = "חיפוש בהגדרות",
@@ -304,6 +314,7 @@ fun SettingsScreen(
                             if (!searchExpanded) searchQuery = ""
                         },
                         glassEnabled = glassEnabled,
+                        showBackground = false,
                         modifier = Modifier.testTag("settings_search_button")
                     )
                     GlassCircleButton(
@@ -311,10 +322,12 @@ fun SettingsScreen(
                         contentDescription = "קוד QR של החשבון",
                         onClick = onOpenQr,
                         glassEnabled = glassEnabled,
+                        showBackground = false,
                         modifier = Modifier.testTag("settings_qr_button")
                     )
                 }
             }
+          }
         }
 
         if (searchExpanded) {
@@ -324,9 +337,8 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
                         .height(44.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
-                        .border(1.dp, c.gb, RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(c.card)
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -360,8 +372,8 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.card)
                     .clickable { onOpenSection(SettingsSection.ACCOUNT) }
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("settings_account_card"),
@@ -405,8 +417,8 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(c.card)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -424,11 +436,6 @@ fun SettingsScreen(
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(if (selected) c.acs else Color.Transparent)
-                                .border(
-                                    width = if (selected) 1.dp else 0.dp,
-                                    color = if (selected) c.ac.copy(alpha = 0.45f) else Color.Transparent,
-                                    shape = RoundedCornerShape(16.dp)
-                                )
                                 .clickable { onSelectThemeMode(mode) }
                                 .testTag(iconAndTag.second),
                             horizontalArrangement = Arrangement.Center,
@@ -437,13 +444,13 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = iconAndTag.first,
                                 contentDescription = label,
-                                tint = if (selected) c.ac else c.mut,
+                                tint = if (selected) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = label,
-                                color = if (selected) c.ac else c.mut,
+                                color = if (selected) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut,
                                 fontSize = 13.5.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             )
@@ -459,8 +466,8 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.card)
             ) {
                 displayedRows.forEachIndexed { index, item ->
                     Row(
@@ -473,8 +480,8 @@ fun SettingsScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(13.dp))
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
                                 .background(item.iconBg),
                             contentAlignment = Alignment.Center
                         ) {
@@ -503,7 +510,11 @@ fun SettingsScreen(
                         }
                     }
                     if (index < displayedRows.lastIndex) {
-                        HorizontalDivider(color = c.line, thickness = 1.dp)
+                        HorizontalDivider(
+                            color = c.bg,
+                            thickness = 1.dp,
+                            modifier = Modifier.padding(start = 60.dp)
+                        )
                     }
                 }
             }
@@ -514,8 +525,8 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.card)
                     .clickable(onClick = onLogOutClick)
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("settings_logout_button"),
@@ -523,8 +534,8 @@ fun SettingsScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
                         .background(ZixDangerRed.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {

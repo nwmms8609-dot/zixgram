@@ -49,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -123,32 +122,40 @@ fun ProfileScreen(
         )
     ) {
         item {
-            Row(
+          CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "פרופיל",
                     color = c.ink,
-                    fontSize = 22.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(c.card)
+                        .padding(horizontal = 4.dp)
+                ) {
                     GlassCircleButton(
                         icon = Icons.Rounded.QrCode2,
                         contentDescription = "קישור מכשיר",
                         onClick = onOpenQr,
-                        glassEnabled = glassEnabled
+                        glassEnabled = glassEnabled,
+                        showBackground = false
                     )
                     Box {
                         GlassCircleButton(
                             icon = Icons.Rounded.MoreVert,
                             contentDescription = "עוד",
                             onClick = { menuExpanded = true },
-                            glassEnabled = glassEnabled
+                            glassEnabled = glassEnabled,
+                            showBackground = false
                         )
                         DropdownMenu(
                             expanded = menuExpanded,
@@ -181,9 +188,10 @@ fun ProfileScreen(
                     }
                 }
             }
+          }
         }
 
-        // Hero profile matching .prof
+        // Hero profile
         item {
             Column(
                 modifier = Modifier
@@ -191,14 +199,7 @@ fun ProfileScreen(
                     .padding(top = 6.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(
-                    modifier = Modifier.shadow(
-                        elevation = 16.dp,
-                        shape = RoundedCornerShape(64.dp),
-                        ambientColor = c.sh,
-                        spotColor = c.sh
-                    )
-                ) {
+                Box {
                     ZixAvatar(
                         title = profile.fullName,
                         initials = profile.initials,
@@ -335,8 +336,8 @@ fun ProfileScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(c.card)
                         .padding(18.dp)
                         .testTag("profile_wallet_card")
                 ) {
@@ -393,7 +394,7 @@ fun ProfileScreen(
                                 onClick = {
                                     onDemoWalletAction("מצב הדגמה בלבד: לא מבוצעים תשלומים אמיתיים בארנק Zix")
                                 },
-                                shape = RoundedCornerShape(22.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = c.acs,
                                     contentColor = c.ac
@@ -409,7 +410,7 @@ fun ProfileScreen(
                                 onClick = {
                                     onDemoWalletAction("מצב הדגמה בלבד: קישורי תשלום הם להמחשה בלבד")
                                 },
-                                shape = RoundedCornerShape(22.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = c.acs,
                                     contentColor = c.ac
@@ -433,7 +434,7 @@ fun ProfileScreen(
                         Button(
                             onClick = onRegisterWallet,
                             enabled = !isWalletCreating,
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(20.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = c.ac,
                                 contentColor = Color.White
@@ -543,8 +544,8 @@ private fun TriActionCard(
     val c = LocalZixColors.current
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+            .clip(RoundedCornerShape(20.dp))
+            .background(c.card)
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -50,14 +49,13 @@ import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixAccentBlueBright
 import com.example.ui.theme.ZixAccentBlueDeep
 import com.example.ui.theme.ZixChatWallpaperPresets
-import com.example.ui.theme.ZixPurple
 
 @Composable
 fun ZixByBadge(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Brush.linearGradient(listOf(ZixAccentBlueDeep, ZixPurple)))
+            .background(ZixAccentBlueDeep)
             .padding(horizontal = 7.dp, vertical = 2.dp)
     ) {
         Text(
@@ -179,7 +177,7 @@ fun ZixDesignPanelSubScreen(
                                         modifier = Modifier
                                             .size(52.dp)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(Brush.linearGradient(colors))
+                                            .background(colors.firstOrNull() ?: c.card)
                                             .border(
                                                 if (sel) 2.5.dp else 1.dp,
                                                 if (sel) c.ac else c.line,
@@ -274,7 +272,7 @@ fun ZixDesignPanelSubScreen(
                                         modifier = Modifier
                                             .size(54.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(Brush.linearGradient(cols))
+                                            .background(cols.firstOrNull() ?: c.card)
                                             .border(
                                                 if (sel) 2.5.dp else 1.dp,
                                                 if (sel) c.ac else c.line,

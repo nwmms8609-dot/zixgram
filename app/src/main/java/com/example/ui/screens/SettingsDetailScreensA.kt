@@ -62,6 +62,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -71,11 +72,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -100,6 +102,7 @@ import com.example.ui.components.GlassCircleButton
 import com.example.ui.components.ImageCropOverlay
 import com.example.ui.components.ZixAvatar
 import com.example.ui.theme.LocalZixColors
+import com.example.ui.theme.ZixBlueButton
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ZixAccentBlue
 import com.example.ui.theme.ZixDangerRed
@@ -128,29 +131,35 @@ fun SettingsSubScreenScaffold(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(
+          CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                contentAlignment = Alignment.Center
             ) {
                 GlassCircleButton(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "חזרה",
                     onClick = onBack,
                     glassEnabled = glassEnabled,
-                    modifier = Modifier.testTag("settings_sub_back")
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .testTag("settings_sub_back")
                 )
-                Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = title,
                     color = c.ink,
-                    fontSize = 21.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 56.dp)
                 )
-                trailingAction?.invoke()
+                Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                    trailingAction?.invoke()
+                }
             }
+          }
         }
         content()
     }
@@ -165,9 +174,8 @@ fun SettingsGroupCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
-            .border(1.dp, c.gb, RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(c.card)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -381,7 +389,8 @@ fun AccountSettingsSubScreen(
                 )
                 Button(
                     onClick = { onUpdateProfile(firstName, lastName, bio) },
-                    colors = ButtonDefaults.buttonColors(containerColor = c.ac),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("שמור שם וביו", color = Color.White)
@@ -401,7 +410,8 @@ fun AccountSettingsSubScreen(
                 )
                 Button(
                     onClick = { onUpdateUsername(username) },
-                    colors = ButtonDefaults.buttonColors(containerColor = c.ac),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("עדכן שם משתמש", color = Color.White)
@@ -442,7 +452,8 @@ fun AccountSettingsSubScreen(
                         onClick = {
                             onUpdateBirthdate(bDay.toIntOrNull() ?: 0, bMonth.toIntOrNull() ?: 0, bYear.toIntOrNull() ?: 0)
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = c.ac),
+                        shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("שמור תאריך לידה", color = Color.White)
@@ -596,9 +607,8 @@ fun ChatAppearanceSubScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.linearGradient(listOf(ZixAccentBlue.copy(alpha = 0.16f), Color(0xFF8A62D6).copy(alpha = 0.16f))))
-                    .border(1.2.dp, c.ac.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.card)
                     .clickable(onClick = onOpenZixDesignPanel)
                     .padding(horizontal = 16.dp, vertical = 14.dp)
                     .testTag("open_zix_design_panel_button"),
@@ -695,7 +705,7 @@ fun ChatAppearanceSubScreen(
                                 modifier = Modifier
                                     .size(56.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Brush.linearGradient(colors))
+                                    .background(colors.firstOrNull() ?: c.card)
                                     .border(if (sel) 2.5.dp else 1.dp, if (sel) c.ac else c.line, RoundedCornerShape(14.dp))
                             )
                             Spacer(modifier = Modifier.height(4.dp))
@@ -1007,7 +1017,8 @@ fun PrivacySecuritySubScreen(
                     Button(
                         enabled = !isReportingBusy,
                         onClick = { onSaveReportingEmail(reportingEmailDraft) },
-                        colors = ButtonDefaults.buttonColors(containerColor = c.ac),
+                        shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("שמור מייל", color = Color.White)
@@ -1379,8 +1390,8 @@ fun DevicesSessionsSubScreen(
         item {
             Button(
                 onClick = onOpenQrScanner,
-                colors = ButtonDefaults.buttonColors(containerColor = c.ac),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)

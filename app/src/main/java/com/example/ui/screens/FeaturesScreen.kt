@@ -102,7 +102,7 @@ fun FeaturesScreen(
                     .padding(bottom = 12.dp)
                     .height(46.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+                    .background(c.card)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -150,8 +150,8 @@ fun FeaturesScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(c.card)
                         .padding(20.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -169,16 +169,16 @@ fun FeaturesScreen(
                 contentType = { _, _ -> "feature_row" }
             ) { index, (feature, isOn) ->
                 val shape = when {
-                    features.size == 1 -> RoundedCornerShape(26.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-                    index == features.lastIndex -> RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)
+                    features.size == 1 -> RoundedCornerShape(20.dp)
+                    index == 0 -> RoundedCornerShape(topStart = 26.dp, topEnd = 20.dp)
+                    index == features.lastIndex -> RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 20.dp)
                     else -> RoundedCornerShape(0.dp)
                 }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(shape)
-                        .background(c.card.copy(alpha = if (c.isDark) 0.80f else 0.92f))
+                        .background(c.card)
                         .clickable { onToggleFeature(feature.index, !isOn) }
                         .testTag("feature_row_${feature.index}")
                 ) {

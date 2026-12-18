@@ -18,7 +18,7 @@ enum class ThemeMode {
 
 @Composable
 fun ZixTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themeMode: ThemeMode = ThemeMode.DARK,
     accentColor: Color = ZixAccentBlue,
     largeText: Boolean = false,
     content: @Composable () -> Unit

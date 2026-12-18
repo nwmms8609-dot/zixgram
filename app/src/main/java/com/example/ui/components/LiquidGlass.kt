@@ -15,7 +15,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -52,9 +51,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -63,7 +59,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -83,7 +78,8 @@ import coil.compose.AsyncImage
 import com.example.ZixImageRequests
 import com.example.ui.ZixTab
 import com.example.ui.theme.LocalZixColors
-import com.example.ui.theme.ZixAccentBlueDeep
+import com.example.ui.theme.ZixSelectedTextDark
+import com.example.ui.theme.ZixUnreadBadge
 import com.example.ui.theme.ZixAvatarPalette
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -93,50 +89,31 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Liquid-glass surface: translucent gradient fill, a bright hairline border
- * (brighter at the top, like light catching glass) and a soft shadow.
- * Used for every card, bar and round button so the whole app shares the
- * same glass look from the reference screenshots.
+ * Flat Telegram-style surface: opaque card color (#17212B in dark),
+ * no gradient, no bright glass border, no big shadow. The name is kept
+ * for compatibility with existing call sites. Only floating bars
+ * (bottom nav) pass [translucent] = true for a slightly see-through
+ * dark pill like the original Telegram app.
  */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(20.dp),
     glassEnabled: Boolean = true,
+    translucent: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val c = LocalZixColors.current
-    val fillBrush = remember(c.gl, c.card, c.isDark, glassEnabled) {
-        if (glassEnabled) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    c.gl.copy(alpha = if (c.isDark) 0.82f else 0.72f),
-                    c.card.copy(alpha = if (c.isDark) 0.78f else 0.82f)
-                )
-            )
-        } else {
-            Brush.verticalGradient(colors = listOf(c.card, c.card))
-        }
-    }
-    val borderBrush = remember(c.gb, c.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = if (c.isDark) 0.28f else 0.85f),
-                c.gb.copy(alpha = if (c.isDark) 0.12f else 0.55f)
-            )
-        )
-    }
     Box(
         modifier = modifier
             .shadow(
-                elevation = 10.dp,
+                elevation = if (translucent) 4.dp else 0.dp,
                 shape = shape,
                 ambientColor = c.sh,
                 spotColor = c.sh
             )
             .clip(shape)
-            .background(fillBrush)
-            .border(1.dp, borderBrush, shape),
+            .background(if (translucent) c.gl else c.card),
         content = content
     )
 }
@@ -170,9 +147,33 @@ fun GlassCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     glassEnabled: Boolean = true,
-    tint: Color = LocalZixColors.current.ink
+    tint: Color = LocalZixColors.current.ink,
+    showBackground: Boolean = true
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    if (!showBackground) {
+        // Bare white icon, like the Telegram chat-list header.
+        Box(
+            modifier = modifier
+                .minimumInteractiveComponentSize()
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        return
+    }
     LiquidGlassSurface(
         modifier = modifier
             .minimumInteractiveComponentSize()
@@ -217,13 +218,9 @@ fun ZixAvatar(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .then(
-                if (isHeroGradient) {
-                    Modifier.background(ZixAccentBlueDeep)
-                } else {
-                    Modifier.background(bgColor)
-                }
-            ),
+            // Flat palette color; also serves as the same-size
+            // placeholder behind the photo so rows never jump.
+            .background(bgColor),
         contentAlignment = Alignment.Center
     ) {
         if (avatarRequest != null) {
@@ -285,7 +282,6 @@ fun ZixSwitch(
             modifier = Modifier
                 .offset(x = thumbOffset)
                 .size(24.dp)
-                .shadow(3.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Color.White)
         )
@@ -300,11 +296,13 @@ private data class NavTabSpec(
     val testTag: String
 )
 
+// RTL row: first tab sits at the right, like Telegram in Hebrew —
+// chats, contacts, settings, profile (right to left).
 private val zixNavTabs = listOf(
-    NavTabSpec(ZixTab.PROFILE, "פרופיל", Icons.Rounded.Person, Icons.Outlined.Person, "nav_profile"),
-    NavTabSpec(ZixTab.SETTINGS, "הגדרות", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings"),
+    NavTabSpec(ZixTab.CHATS, "צ’אטים", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_chats"),
     NavTabSpec(ZixTab.CONTACTS, "אנשי קשר", Icons.Rounded.Group, Icons.Outlined.Group, "nav_contacts"),
-    NavTabSpec(ZixTab.CHATS, "צ’אטים", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_chats")
+    NavTabSpec(ZixTab.SETTINGS, "הגדרות", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings"),
+    NavTabSpec(ZixTab.PROFILE, "פרופיל", Icons.Rounded.Person, Icons.Outlined.Person, "nav_profile")
 )
 
 @Composable
@@ -339,7 +337,8 @@ fun ZixLiquidBottomBar(
                 .fillMaxWidth()
                 .height(66.dp),
             shape = RoundedCornerShape(28.dp),
-            glassEnabled = glassEnabled
+            glassEnabled = glassEnabled,
+            translucent = true
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -349,10 +348,7 @@ fun ZixLiquidBottomBar(
                 val tabWidth = maxWidth / zixNavTabs.size
                 val pillOffset by animateDpAsState(
                     targetValue = tabWidth * activeIndex,
-                    animationSpec = spring(
-                        dampingRatio = 0.78f,
-                        stiffness = 420f
-                    ),
+                    animationSpec = tween(200),
                     label = "navSlidingPill"
                 )
 
@@ -363,19 +359,7 @@ fun ZixLiquidBottomBar(
                         .width(tabWidth)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(21.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    c.ac.copy(alpha = 0.34f),
-                                    c.ac.copy(alpha = 0.18f)
-                                )
-                            )
-                        )
-                        .border(
-                            1.dp,
-                            Color.White.copy(alpha = if (c.isDark) 0.22f else 0.5f),
-                            RoundedCornerShape(21.dp)
-                        )
+                        .background(c.acs)
                 )
 
                 Row(
@@ -386,7 +370,7 @@ fun ZixLiquidBottomBar(
                         val tabInteraction = remember(spec.tab) { MutableInteractionSource() }
                         val isSelected = spec.tab == activeTab
                         val itemColor by animateColorAsState(
-                            targetValue = if (isSelected) c.ac else c.ink,
+                            targetValue = if (isSelected) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut,
                             animationSpec = tween(150),
                             label = "navItemColor"
                         )
@@ -418,24 +402,12 @@ fun ZixLiquidBottomBar(
                                 )
                                 if (spec.tab == ZixTab.CHATS && unreadCount > 0) {
                                     val badgeText = if (unreadCount > 99) "\u200E99+" else "\u200E$unreadCount"
-                                    var badgePopped by remember(unreadCount) { mutableStateOf(false) }
-                                    LaunchedEffect(unreadCount) { badgePopped = true }
-                                    val badgeScale by androidx.compose.animation.core.animateFloatAsState(
-                                        targetValue = if (badgePopped) 1f else 0.5f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMediumLow
-                                        ),
-                                        label = "navBadgePop"
-                                    )
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
-                                            .scale(badgeScale)
                                             .offset(x = (-1).dp, y = (-2).dp)
                                             .clip(RoundedCornerShape(9.dp))
-                                            .background(c.ac)
-                                            .border(1.dp, Color.White.copy(alpha = 0.78f), RoundedCornerShape(9.dp))
+                                            .background(if (c.isDark) ZixUnreadBadge else c.ac)
                                             .padding(horizontal = 4.dp, vertical = 0.5.dp),
                                         contentAlignment = Alignment.Center
                                     ) {

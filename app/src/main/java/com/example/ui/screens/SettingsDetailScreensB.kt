@@ -80,6 +80,7 @@ import com.example.data.tdlib.StorageStatsUi
 import com.example.data.tdlib.TdMessageFormatter
 import com.example.ui.components.GlassCircleButton
 import com.example.ui.theme.LocalZixColors
+import com.example.ui.theme.ZixBlueButton
 import com.example.ui.theme.ZixDangerRed
 
 @Composable
@@ -241,7 +242,8 @@ fun StorageDataSubScreen(
                     }
                     Button(
                         onClick = { onClearCache(null) },
-                        colors = ButtonDefaults.buttonColors(containerColor = c.ac),
+                        shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("נקה את כל המטמון", color = Color.White)
@@ -786,7 +788,8 @@ fun StickersPowerHelpSubScreen(
                         )
                         Button(
                             onClick = onOpenAbout,
-                            colors = ButtonDefaults.buttonColors(containerColor = c.ac),
+                            shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("help_open_about_button")

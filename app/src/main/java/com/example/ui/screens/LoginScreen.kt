@@ -269,9 +269,9 @@ fun LoginScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(c.card)
-                            .border(1.dp, c.line, RoundedCornerShape(26.dp))
+                            .border(1.dp, c.line, RoundedCornerShape(20.dp))
                             .padding(28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -289,9 +289,9 @@ fun LoginScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(c.card)
-                            .border(1.dp, c.line, RoundedCornerShape(26.dp))
+                            .border(1.dp, c.line, RoundedCornerShape(20.dp))
                             .padding(22.dp)
                     ) {
                         Column(
@@ -360,9 +360,9 @@ fun LoginScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(c.card)
-                            .border(1.dp, c.line, RoundedCornerShape(26.dp))
+                            .border(1.dp, c.line, RoundedCornerShape(20.dp))
                             .padding(22.dp)
                     ) {
                         if (selectedModeIsQr) {
@@ -618,9 +618,9 @@ fun LoginScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(c.card)
-                            .border(1.dp, c.line, RoundedCornerShape(26.dp))
+                            .border(1.dp, c.line, RoundedCornerShape(20.dp))
                             .padding(22.dp)
                     ) {
                         Column(
@@ -756,9 +756,9 @@ fun LoginScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(c.card)
-                            .border(1.dp, c.line, RoundedCornerShape(26.dp))
+                            .border(1.dp, c.line, RoundedCornerShape(20.dp))
                             .padding(22.dp)
                     ) {
                         Column(
@@ -895,9 +895,9 @@ fun LoginScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(c.card)
-                            .border(1.dp, c.line, RoundedCornerShape(26.dp))
+                            .border(1.dp, c.line, RoundedCornerShape(20.dp))
                             .padding(22.dp)
                     ) {
                         Column(
@@ -1038,9 +1038,9 @@ fun LoginScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(c.card)
-                            .border(1.dp, c.line, RoundedCornerShape(26.dp))
+                            .border(1.dp, c.line, RoundedCornerShape(20.dp))
                             .padding(22.dp)
                     ) {
                         Column(
@@ -1168,9 +1168,9 @@ fun LoginScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(c.card)
-                            .border(1.dp, c.line, RoundedCornerShape(26.dp))
+                            .border(1.dp, c.line, RoundedCornerShape(20.dp))
                             .padding(22.dp)
                     ) {
                         Column(

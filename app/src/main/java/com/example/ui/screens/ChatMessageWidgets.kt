@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -80,9 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -114,7 +113,7 @@ import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixChatThemePresets
 import com.example.ui.theme.ZixDangerRed
 import com.example.ui.theme.ZixDarkGlassBubble
-import com.example.ui.theme.ZixDarkGlassBubbleBorder
+import com.example.ui.theme.ZixAvatarPalette
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -134,9 +133,8 @@ fun DateSeparatorPill(label: String) {
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
                 .background(
-                    if (c.isDark) c.gl.copy(alpha = 0.74f) else Color.White.copy(alpha = 0.84f)
+                    if (c.isDark) Color(0xCC1C2733) else Color.White.copy(alpha = 0.84f)
                 )
-                .border(0.8.dp, c.gb, RoundedCornerShape(16.dp))
                 .padding(horizontal = 13.dp, vertical = 4.dp)
         ) {
             Text(
@@ -185,41 +183,30 @@ fun MessageBubbleRow(
     val scope = rememberCoroutineScope()
     var showQuickReactionsBar by remember(message.id) { mutableStateOf(false) }
 
-    val mainRadius = if (roundedBubbles) 21.dp else 10.dp
+    val mainRadius = if (roundedBubbles) 16.dp else 10.dp
     val tailRadius = if (!groupedWithNext) {
-        if (roundedBubbles) 5.dp else 3.dp
+        if (roundedBubbles) 6.dp else 3.dp
     } else {
-        if (roundedBubbles) 16.dp else 9.dp
+        if (roundedBubbles) 12.dp else 9.dp
     }
     val bubbleShape = if (message.isOutgoing) {
         RoundedCornerShape(
             topStart = mainRadius,
-            topEnd = if (groupedWithPrev) 16.dp else mainRadius,
+            topEnd = if (groupedWithPrev) 12.dp else mainRadius,
             bottomStart = tailRadius,
             bottomEnd = mainRadius
         )
     } else {
         RoundedCornerShape(
-            topStart = if (groupedWithPrev) 16.dp else mainRadius,
+            topStart = if (groupedWithPrev) 12.dp else mainRadius,
             topEnd = mainRadius,
             bottomStart = mainRadius,
             bottomEnd = tailRadius
         )
     }
 
-    // Subtle pop animation (<200ms) ONLY on newly sent outgoing messages (transform + alpha only)
-    val shouldPop = remember(message.id) {
-        val nowSec = System.currentTimeMillis() / 1000L
-        message.isOutgoing && (message.isSending || (nowSec - message.dateSec) in -2L..3L)
-    }
-    val popScale = remember(message.id) { Animatable(if (shouldPop) 0.91f else 1f) }
-    val popAlpha = remember(message.id) { Animatable(if (shouldPop) 0.65f else 1f) }
-    LaunchedEffect(message.id, shouldPop) {
-        if (shouldPop) {
-            launch { popScale.animateTo(1f, tween(durationMillis = 165)) }
-            launch { popAlpha.animateTo(1f, tween(durationMillis = 140)) }
-        }
-    }
+    // No per-message pop animation: a LaunchedEffect + two Animatables
+    // on every visible row made fast scrolling stutter.
 
     // Reply swipe gesture (horizontal translation only, 60fps)
     val swipeOffsetPx = remember(message.id) { Animatable(0f) }
@@ -231,24 +218,11 @@ fun MessageBubbleRow(
     }
 
     val isSticker = message.media?.kind == MediaKind.STICKER
-    // Static liquid-glass gradient for outgoing bubbles (no animation —
-    // a per-bubble infinite transition would cost battery and jank).
-    val outgoingBrush = remember(themePreset.accent, themePreset.gradientEnd) {
-        Brush.verticalGradient(
-            colors = listOf(
-                themePreset.gradientEnd.copy(alpha = 0.95f),
-                themePreset.accent.copy(alpha = 0.88f)
-            )
-        )
-    }
-    val incomingBrush = remember(c.isDark) {
-        if (c.isDark) Brush.verticalGradient(
-            colors = listOf(
-                ZixDarkGlassBubble.copy(alpha = 0.92f),
-                ZixDarkGlassBubble.copy(alpha = 0.78f)
-            )
-        ) else Brush.verticalGradient(colors = listOf(Color.White, Color.White))
-    }
+    // Flat Telegram bubble colors: outgoing dark blue (#2B5278 for the
+    // default theme), incoming #182533 in dark / white in light.
+    // No gradient, no border, no shadow — cheap to draw while scrolling.
+    val outgoingColor = if (c.isDark) themePreset.gradientEnd else themePreset.accent
+    val incomingColor = if (c.isDark) ZixDarkGlassBubble else Color.White
 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (showQuickReactionsBar && canReact) {
@@ -257,8 +231,7 @@ fun MessageBubbleRow(
                     .align(if (message.isOutgoing) Alignment.Start else Alignment.End)
                     .padding(bottom = 4.dp, start = 6.dp, end = 6.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(if (c.isDark) c.card.copy(alpha = 0.96f) else Color.White)
-                    .border(1.dp, c.gb, RoundedCornerShape(20.dp))
+                    .background(c.card)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -317,9 +290,6 @@ fun MessageBubbleRow(
                     .fillMaxWidth()
                     .graphicsLayer {
                         translationX = swipeOffsetPx.value
-                        scaleX = popScale.value
-                        scaleY = popScale.value
-                        alpha = popAlpha.value
                     }
                     .then(
                         if (!isSelectionMode) {
@@ -385,37 +355,17 @@ fun MessageBubbleRow(
                     )
                 }
 
-                val incomingShadowMod = if (!message.isOutgoing && !isSticker && !c.isDark) {
-                    Modifier.shadow(
-                        elevation = 1.dp,
-                        shape = bubbleShape,
-                        ambientColor = Color.Black.copy(alpha = 0.14f),
-                        spotColor = Color.Black.copy(alpha = 0.14f)
-                    )
-                } else Modifier
-
                 val bubbleBgMod = when {
                     isSticker -> Modifier.background(Color.Transparent)
-                    message.isOutgoing -> Modifier.background(outgoingBrush)
-                    else -> Modifier.background(incomingBrush)
-                }
-
-                val bubbleBorderMod = when {
-                    isSticker -> Modifier
-                    message.isOutgoing -> Modifier.border(
-                        0.8.dp, Color.White.copy(alpha = 0.28f), bubbleShape
-                    )
-                    c.isDark -> Modifier.border(0.9.dp, ZixDarkGlassBubbleBorder, bubbleShape)
-                    else -> Modifier.border(0.6.dp, c.line, bubbleShape)
+                    message.isOutgoing -> Modifier.background(outgoingColor)
+                    else -> Modifier.background(incomingColor)
                 }
 
                 Column(
                     modifier = Modifier
                         .widthIn(min = 76.dp, max = 304.dp)
-                        .then(incomingShadowMod)
                         .clip(bubbleShape)
                         .then(bubbleBgMod)
-                        .then(bubbleBorderMod)
                         .padding(
                             horizontal = if (compactDensity) 11.dp else 13.dp,
                             vertical = if (compactDensity) 6.dp else 9.dp
@@ -424,7 +374,10 @@ fun MessageBubbleRow(
                     if (!message.isOutgoing && !groupedWithPrev && message.senderName.isNotBlank() && !isSticker) {
                         Text(
                             text = message.senderName,
-                            color = themePreset.accent,
+                            color = ZixAvatarPalette[
+                                ((message.senderId % ZixAvatarPalette.size) + ZixAvatarPalette.size)
+                                    .toInt() % ZixAvatarPalette.size
+                            ],
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -916,17 +869,19 @@ private fun MediaBubbleContent(
                         ?: media.thumbnailPath?.takeIf { it.isNotBlank() }
                     if (p != null) ZixImageRequests.thumbnail(context, p, 560) else null
                 }
+                val mediaAspect = remember(media.width, media.height) {
+                    if (media.width > 0 && media.height > 0) {
+                        (media.width.toFloat() / media.height.toFloat()).coerceIn(0.65f, 1.7f)
+                    } else {
+                        1.25f
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 140.dp, max = 230.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .aspectRatio(mediaAspect)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color.Black.copy(alpha = 0.18f))
-                        .border(
-                            0.6.dp,
-                            if (isOutgoing) Color.White.copy(alpha = 0.22f) else c.line,
-                            RoundedCornerShape(16.dp)
-                        )
                         .clickable(onClick = onClick),
                     contentAlignment = Alignment.Center
                 ) {

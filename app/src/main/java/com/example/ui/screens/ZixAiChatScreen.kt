@@ -82,6 +82,8 @@ import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixAccentBlueBright
 import com.example.ui.theme.ZixAccentBlueDeep
+import java.net.HttpURLConnection
+import java.net.URL
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -89,14 +91,18 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
-// Zix AI — local, on-device assistant chat. There is no AI engine or API key
-// in the app yet, so replies come from a small Hebrew keyword engine below
+// Zix AI — assistant chat connected to free, keyless AI models over the
+// network (see zixRemoteReply below). No API key is stored in the app.
+// If every free provider fails or returns an empty answer, the small
+// Hebrew keyword engine at the bottom of this file answers locally
 // (summarize / translate / writing templates / jokes / time / calculator).
-// Nothing here touches the network.
 
 private data class ZixAiMessage(
     val id: Int,
@@ -140,14 +146,122 @@ private fun zixNowTime(): String =
 
 private fun zixGreetingText(): String =
     "היי! אני Zix, העוזר החכם של 2ixgram 👋\n\n" +
-        "אני רץ כרגע במצב מקומי על המכשיר, בלי חיבור לרשת. אני יכול:\n" +
-        "• לסכם טקסט — כתבו: סכם: <הטקסט>\n" +
-        "• לתרגם מילים וביטויים פשוטים — תרגם: hello\n" +
-        "• לעזור בניסוח הודעות וברכות — נסח: <הנושא>\n" +
-        "• לתת רעיון לפוסט, שאלה מעניינת או בדיחה\n" +
-        "• לחשב — למשל: כמה זה 12 * 8?\n" +
-        "• להגיד שעה ותאריך\n\n" +
-        "בחרו צ'יפ למטה או כתבו לי משהו 🙂"
+        "אני מחובר עכשיו למודל AI חינמי אמיתי, אז אפשר לשאול אותי הכול:\n" +
+        "• שאלות כלליות והסברים בכל נושא\n" +
+        "• סיכום טקסטים ותרגום בין שפות\n" +
+        "• ניסוח הודעות, ברכות, שירים ורעיונות לפוסטים\n" +
+        "• בדיחות, חידות, חישובים ועזרה בלימודים\n\n" +
+        "בחרו צ'יפ למטה או כתבו לי מה שבא לכם 🙂\n" +
+        "(אם אין רשת או שהשירות החינמי עמוס, אענה בינתיים במצב מקומי.)"
+
+// ---------------------------------------------------------------------------
+// Free AI over the network — no API key anywhere in the app.
+//
+// The chain tries each free provider in turn and uses the first real
+// answer: Pollinations' OpenAI-compatible endpoint, then its classic
+// endpoint (same host, plain-text or JSON answer), then OVHcloud's
+// anonymous AI Endpoints. Keyless tiers are rate-limited per network
+// (Pollinations classic allows roughly one reply every 45 seconds, OVH
+// about two requests a minute per model), so a busy provider fails fast
+// with an HTTP error and the next one gets its turn. If all of them fail
+// or answer empty, send() falls back to the local engine below.
+// ---------------------------------------------------------------------------
+
+private val ZixSystemPrompt =
+    "אתה Zix, העוזר החכם של אפליקציית 2ixgram. " +
+        "ענה בעברית, בצורה ידידותית, ברורה וקצרה יחסית, אלא אם המשתמש כתב בשפה אחרת או ביקש תשובה ארוכה. " +
+        "כתוב טקסט רגיל שמתאים לצ'אט בטלפון: בלי טבלאות ובלי עיצוב Markdown כבד, אימוג'י אחד מדי פעם זה בסדר. " +
+        "אם המשתמש לוחץ על אפשרות מהירה כמו \"סכם לי\", \"תרגם\" או \"עזור לכתוב\" בלי פרטים, " +
+        "בקש ממנו בקצרה את הטקסט או הנושא. " +
+        "אם אתה לא יודע משהו או שזה דורש מידע עדכני מהרשת, אמור את זה בכנות במקום להמציא."
+
+private data class ZixAiProvider(val url: String, val model: String)
+
+private val ZixAiProviders = listOf(
+    ZixAiProvider("https://text.pollinations.ai/openai", "openai-fast"),
+    ZixAiProvider("https://text.pollinations.ai/", "openai-fast"),
+    ZixAiProvider(
+        "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
+        "gpt-oss-20b"
+    )
+)
+
+private fun zixRemoteReply(history: List<ZixAiMessage>): String? {
+    for (provider in ZixAiProviders) {
+        val reply = zixChatCompletion(provider, history)
+        if (!reply.isNullOrBlank()) return reply.trim()
+    }
+    return null
+}
+
+private fun zixChatCompletion(
+    provider: ZixAiProvider,
+    history: List<ZixAiMessage>
+): String? {
+    val messagesJson = JSONArray()
+    messagesJson.put(
+        JSONObject().put("role", "system").put("content", ZixSystemPrompt)
+    )
+    for (message in history) {
+        messagesJson.put(
+            JSONObject()
+                .put("role", if (message.fromUser) "user" else "assistant")
+                .put("content", message.text)
+        )
+    }
+    val body = JSONObject()
+        .put("model", provider.model)
+        .put("messages", messagesJson)
+        .toString()
+
+    return try {
+        val connection = URL(provider.url).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 45_000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("Accept", "application/json, text/plain")
+            connection.setRequestProperty("User-Agent", "2ixgram/1.0 (Android)")
+            connection.outputStream.use { stream ->
+                stream.write(body.toByteArray(Charsets.UTF_8))
+            }
+            if (connection.responseCode !in 200..299) {
+                null
+            } else {
+                val text = connection.inputStream
+                    .bufferedReader(Charsets.UTF_8)
+                    .use { reader -> reader.readText() }
+                    .trim()
+                zixParseAiReply(text)
+            }
+        } finally {
+            connection.disconnect()
+        }
+    } catch (e: Exception) {
+        // No network, timeout, reset connection — let the caller try the
+        // next provider, and finally the local engine.
+        null
+    }
+}
+
+private fun zixParseAiReply(text: String): String? {
+    if (text.isEmpty()) return null
+    if (!text.startsWith("{")) return text // classic endpoint: plain text
+    return try {
+        val json = JSONObject(text)
+        val content = json.optJSONArray("choices")
+            ?.optJSONObject(0)
+            ?.optJSONObject("message")
+            ?.optString("content")
+            .orEmpty()
+            .trim()
+        if (content.isEmpty()) null else content
+    } catch (e: Exception) {
+        null
+    }
+}
 
 @Composable
 fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -173,16 +287,28 @@ fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     fun send(rawText: String) {
         val text = rawText.trim()
         if (text.isEmpty()) return
-        val reply = zixLocalReply(text, rotation)
+        val rotationSnapshot = rotation
         rotation += 1
-        encodedMessages = encodedMessages + zixEncodeMessage(true, zixNowTime(), text)
+        val updated = encodedMessages + zixEncodeMessage(true, zixNowTime(), text)
+        encodedMessages = updated
+        // The model gets the system prompt plus the last 12 messages of
+        // the conversation, without the opening greeting.
+        val history = updated.drop(1).takeLast(12)
+            .mapIndexed { index, encoded -> zixDecodeMessage(index, encoded) }
         pendingReplies += 1
         // rememberCoroutineScope is cancelled when the screen leaves
-        // composition, so a pending reply can never leak or crash.
+        // composition (and clearChat cancels its children), so a pending
+        // reply can never leak or crash. The typing bubble stays up for
+        // the real network wait.
         scope.launch {
-            delay(750)
-            encodedMessages = encodedMessages + zixEncodeMessage(false, zixNowTime(), reply)
-            pendingReplies = (pendingReplies - 1).coerceAtLeast(0)
+            try {
+                val reply = withContext(Dispatchers.IO) { zixRemoteReply(history) }
+                    ?: zixLocalReply(text, rotationSnapshot)
+                encodedMessages =
+                    encodedMessages + zixEncodeMessage(false, zixNowTime(), reply)
+            } finally {
+                pendingReplies = (pendingReplies - 1).coerceAtLeast(0)
+            }
         }
     }
 
@@ -248,7 +374,7 @@ fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (isTyping) "מקליד..." else "עוזר חכם • מקומי",
+                                text = if (isTyping) "מקליד..." else "עוזר חכם • מחובר",
                                 color = if (isTyping) c.ac else c.mut,
                                 fontSize = 12.5.sp,
                                 maxLines = 1,
@@ -270,7 +396,7 @@ fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = "מקומי",
+                                text = "AI חינמי",
                                 color = c.ac,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium

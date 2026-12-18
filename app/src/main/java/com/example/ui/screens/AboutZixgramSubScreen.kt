@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -76,8 +74,6 @@ import com.example.data.firebase.ZixFirebaseRulesHelper
 import com.example.data.tdlib.LoginDiagnostics
 import com.example.data.tdlib.TdMessageFormatter
 import com.example.ui.theme.LocalZixColors
-import com.example.ui.theme.ZixAccentBlueBright
-import com.example.ui.theme.ZixAccentBlueDeep
 import com.example.ui.theme.ZixDangerRed
 import com.example.ui.theme.ZixSuccessGreen
 import com.example.updates.UpdateDownloadState
@@ -213,15 +209,14 @@ fun AboutZixgramSubScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(Brush.linearGradient(listOf(ZixAccentBlueDeep, ZixAccentBlueBright)))
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(26.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.card)
                     .padding(18.dp)
                     .testTag("about_welcome_card")
             ) {
                 Text(
                     text = ZixAboutContent.WELCOME_TEXT,
-                    color = Color.White,
+                    color = c.ink,
                     fontSize = 14.5.sp,
                     lineHeight = 22.sp,
                     fontWeight = FontWeight.Medium

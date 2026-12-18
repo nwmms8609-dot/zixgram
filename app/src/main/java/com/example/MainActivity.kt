@@ -15,8 +15,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -364,15 +362,12 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                     AnimatedContent(
                         targetState = state.currentScreen,
                         transitionSpec = {
-                            val duration = if (state.prefs.animationsEnabled) 240 else 0
-                            (fadeIn(tween(duration)) + scaleIn(
-                                animationSpec = tween(duration),
-                                initialScale = 0.97f
-                            ) + slideInHorizontally(tween(duration)) { it / 14 }) togetherWith
-                                (fadeOut(tween(duration * 3 / 4)) + scaleOut(
-                                    animationSpec = tween(duration * 3 / 4),
-                                    targetScale = 0.985f
-                                ))
+                            // Short, simple fade+slide only — no scale/blur,
+                            // so screen switches never fight list scrolling.
+                            val duration = if (state.prefs.animationsEnabled) 200 else 0
+                            (fadeIn(tween(duration)) +
+                                slideInHorizontally(tween(duration)) { it / 16 }) togetherWith
+                                fadeOut(tween(duration * 3 / 4))
                         },
                         modifier = Modifier.fillMaxSize(),
                         label = "zixScreenTransition"

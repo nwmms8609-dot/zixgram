@@ -1,12 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
@@ -64,22 +59,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.R
 import com.example.data.firebase.AnnouncementDoc
 import com.example.data.tdlib.ChatFolderTab
 import com.example.data.tdlib.ChatSummary
@@ -87,11 +82,13 @@ import com.example.data.tdlib.GlobalSearchMessageUi
 import com.example.data.tdlib.PublicChatSearchResultUi
 import com.example.ui.ChatListFilter
 import com.example.ui.components.GlassCircleButton
-import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.zixPressScale
 import com.example.ui.components.ZixAvatar
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
+import com.example.ui.theme.ZixMutedBadgeDark
+import com.example.ui.theme.ZixSelectedTextDark
+import com.example.ui.theme.ZixUnreadBadge
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -144,16 +141,18 @@ fun ChatsScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 14.dp,
-            end = 14.dp,
+            start = 0.dp,
+            end = 0.dp,
             top = statusTop,
             bottom = navBottom + 104.dp
         )
     ) {
         item(key = "header", contentType = "header") {
+          CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
                     .padding(top = 12.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -161,18 +160,10 @@ fun ChatsScreen(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.zixgram_logo_mark),
-                        contentDescription = "סמל 2ixgram",
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "2ixgram",
-                        color = c.ac,
-                        fontSize = 24.sp,
+                        color = c.ink,
+                        fontSize = 23.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp
                     )
@@ -206,6 +197,7 @@ fun ChatsScreen(
                         contentDescription = "קישור מכשיר",
                         onClick = onQrClick,
                         glassEnabled = glassEnabled,
+                        showBackground = false,
                         modifier = Modifier.testTag("chats_qr_button")
                     )
                     Box {
@@ -214,6 +206,7 @@ fun ChatsScreen(
                             contentDescription = "תפריט",
                             onClick = { menuExpanded = true },
                             glassEnabled = glassEnabled,
+                            showBackground = false,
                             modifier = Modifier.testTag("chats_more_button")
                         )
                         DropdownMenu(
@@ -254,6 +247,7 @@ fun ChatsScreen(
                     }
                 }
             }
+          }
         }
 
         // Search input
@@ -261,12 +255,12 @@ fun ChatsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
                     .padding(bottom = 10.dp)
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(23.dp))
-                    .background(c.gl)
-                    .border(1.dp, c.gb, RoundedCornerShape(23.dp))
-                    .padding(horizontal = 16.dp),
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(c.card)
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -318,11 +312,18 @@ fun ChatsScreen(
 
         // Folders & Filter row
         item(key = "filters_row", contentType = "filters") {
+          Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 8.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(c.card)
+                .padding(4.dp)
+          ) {
             LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 item(key = "f_all", contentType = "filter_chip") {
                     FilterChipTab(
@@ -359,6 +360,7 @@ fun ChatsScreen(
                     )
                 }
             }
+          }
         }
 
         if (bannerAnnouncement != null && searchQuery.isBlank()) {
@@ -367,10 +369,10 @@ fun ChatsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
                         .padding(bottom = 10.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(c.acs.copy(alpha = 0.72f))
-                        .border(1.dp, c.ac.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(c.card)
                         .clickable(enabled = actionUrl.isNotBlank()) { onOpenAnnouncementLink(actionUrl) }
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("chats_zix_banner"),
@@ -434,8 +436,6 @@ fun ChatsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(c.card)
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -462,25 +462,11 @@ fun ChatsScreen(
                 key = { _, item -> item.id },
                 contentType = { _, _ -> "chat_row" }
             ) { index, chat ->
-                val shape = when {
-                    chats.size == 1 -> RoundedCornerShape(20.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-                    index == chats.lastIndex -> RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
-                    else -> RoundedCornerShape(0.dp)
-                }
                 ChatRowCard(
                     chat = chat,
-                    shape = shape,
                     showDivider = index < chats.lastIndex,
                     onClick = { onChatClick(chat.id) },
-                    onLongClick = { actionTargetChat = chat },
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = tween(200),
-                        placementSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                    )
+                    onLongClick = { actionTargetChat = chat }
                 )
             }
         }
@@ -495,7 +481,7 @@ fun ChatsScreen(
                         color = c.mut,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                     )
                 }
                 itemsIndexed(
@@ -503,15 +489,8 @@ fun ChatsScreen(
                     key = { _, item -> "g_${item.id}" },
                     contentType = { _, _ -> "global_chat" }
                 ) { index, gChat ->
-                    val shape = when {
-                        globalChatResults.size == 1 -> RoundedCornerShape(14.dp)
-                        index == 0 -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
-                        index == globalChatResults.lastIndex -> RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
-                        else -> RoundedCornerShape(0.dp)
-                    }
                     ChatRowCard(
                         chat = gChat,
-                        shape = shape,
                         showDivider = index < globalChatResults.lastIndex,
                         onClick = { onChatClick(gChat.id) },
                         onLongClick = { actionTargetChat = gChat }
@@ -526,7 +505,7 @@ fun ChatsScreen(
                         color = c.mut,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                     )
                 }
                 itemsIndexed(
@@ -534,19 +513,11 @@ fun ChatsScreen(
                     key = { _, m -> "gm_${m.chatId}_${m.messageId}" },
                     contentType = { _, _ -> "global_msg" }
                 ) { index, msg ->
-                    val shape = when {
-                        globalMessageResults.size == 1 -> RoundedCornerShape(14.dp)
-                        index == 0 -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
-                        index == globalMessageResults.lastIndex -> RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
-                        else -> RoundedCornerShape(0.dp)
-                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(shape)
-                            .background(c.card)
                             .clickable { onGlobalMessageClick(msg.chatId, msg.messageId) }
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -587,7 +558,7 @@ fun ChatsScreen(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
                             .testTag("public_chats_section_header")
                     )
                 }
@@ -596,9 +567,6 @@ fun ChatsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(c.card)
-                                .border(1.dp, ZixDangerRed.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                                 .padding(horizontal = 16.dp, vertical = 14.dp)
                                 .testTag("public_chats_error_card"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -618,15 +586,8 @@ fun ChatsScreen(
                     key = { _, item -> "pub_${item.chatId}" },
                     contentType = { _, _ -> "public_chat" }
                 ) { index, pub ->
-                    val shape = when {
-                        publicChatResults.size == 1 -> RoundedCornerShape(14.dp)
-                        index == 0 -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
-                        index == publicChatResults.lastIndex -> RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
-                        else -> RoundedCornerShape(0.dp)
-                    }
                     PublicChatResultRow(
                         item = pub,
-                        shape = shape,
                         showDivider = index < publicChatResults.lastIndex,
                         onClick = { previewPublicChatId = pub.chatId }
                     )
@@ -637,8 +598,6 @@ fun ChatsScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(c.card)
                             .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -926,7 +885,6 @@ fun ChatsScreen(
 @Composable
 private fun ChatRowCard(
     chat: ChatSummary,
-    shape: RoundedCornerShape,
     showDivider: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -937,9 +895,6 @@ private fun ChatRowCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .zixPressScale(rowInteraction, pressedScale = 0.985f)
-            .clip(shape)
-            .background(c.card.copy(alpha = if (c.isDark) 0.82f else 0.92f))
             .combinedClickable(
                 interactionSource = rowInteraction,
                 indication = null,
@@ -951,7 +906,7 @@ private fun ChatRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ZixAvatar(
@@ -975,7 +930,7 @@ private fun ChatRowCard(
                         text = chat.title,
                         color = c.ink,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -1010,7 +965,7 @@ private fun ChatRowCard(
                         Icon(
                             imageVector = Icons.Rounded.PushPin,
                             contentDescription = "נעוץ",
-                            tint = c.ac,
+                            tint = c.mut,
                             modifier = Modifier.size(13.dp)
                         )
                     }
@@ -1024,7 +979,7 @@ private fun ChatRowCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(11.dp))
-                            .background(if (chat.isMuted) c.mut else c.ac)
+                            .background(if (chat.isMuted) (if (c.isDark) ZixMutedBadgeDark else c.mut) else (if (c.isDark) ZixUnreadBadge else c.ac))
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1039,7 +994,11 @@ private fun ChatRowCard(
             }
         }
         if (showDivider) {
-            HorizontalDivider(color = c.line, thickness = 1.dp)
+            HorizontalDivider(
+                color = c.line,
+                thickness = 1.dp,
+                modifier = Modifier.padding(start = 76.dp)
+            )
         }
     }
 }
@@ -1053,22 +1012,12 @@ private fun FilterChipTab(
 ) {
     val c = LocalZixColors.current
     val chipInteraction = remember(title) { MutableInteractionSource() }
-    val bgColor by androidx.compose.animation.animateColorAsState(
-        targetValue = if (selected) c.ac else c.gl,
-        animationSpec = tween(180),
-        label = "filterChipBg"
-    )
     Box(
         modifier = modifier
-            .height(38.dp)
-            .zixPressScale(chipInteraction, pressedScale = 0.94f)
-            .clip(RoundedCornerShape(19.dp))
-            .background(bgColor)
-            .border(
-                1.dp,
-                if (selected) Color.White.copy(alpha = 0.35f) else c.gb,
-                RoundedCornerShape(19.dp)
-            )
+            .height(36.dp)
+            .zixPressScale(chipInteraction, pressedScale = 0.96f)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) c.acs else Color.Transparent)
             .clickable(
                 interactionSource = chipInteraction,
                 indication = null,
@@ -1079,7 +1028,7 @@ private fun FilterChipTab(
     ) {
         Text(
             text = title,
-            color = if (selected) Color.White else c.ink,
+            color = if (selected) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             fontSize = 13.5.sp,
             maxLines = 1
@@ -1088,46 +1037,34 @@ private fun FilterChipTab(
 }
 
 /**
- * Pinned Zix AI chat at the top of the chat list, like a pinned Telegram
- * chat: glass card, gradient avatar, pin icon and quick-action hint.
+ * Pinned Zix AI chat at the top of the chat list, flat like a pinned
+ * Telegram chat row (no card, no gradient).
  */
 @Composable
 private fun ZixAiPinnedRow(onClick: () -> Unit) {
     val c = LocalZixColors.current
     val rowInteraction = remember { MutableInteractionSource() }
-    LiquidGlassSurface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 10.dp)
-            .zixPressScale(rowInteraction, pressedScale = 0.98f)
             .clickable(
                 interactionSource = rowInteraction,
                 indication = null,
                 onClick = onClick
             )
-            .testTag("zix_ai_pinned_row"),
-        shape = RoundedCornerShape(20.dp)
+            .testTag("zix_ai_pinned_row")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFF2AABEE), Color(0xFF8774E1))
-                        )
-                    )
-                    .border(
-                        1.dp,
-                        Color.White.copy(alpha = 0.4f),
-                        androidx.compose.foundation.shape.CircleShape
-                    ),
+                    .background(Color(0xFF2AABEE)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1178,8 +1115,8 @@ private fun ZixAiPinnedRow(onClick: () -> Unit) {
             Icon(
                 imageVector = Icons.Rounded.PushPin,
                 contentDescription = "מוצמד",
-                tint = c.ac,
-                modifier = Modifier.size(16.dp)
+                tint = c.mut,
+                modifier = Modifier.size(14.dp)
             )
         }
     }
@@ -1210,7 +1147,6 @@ private fun ChatContextActionRow(
 @Composable
 private fun PublicChatResultRow(
     item: PublicChatSearchResultUi,
-    shape: RoundedCornerShape,
     showDivider: Boolean,
     onClick: () -> Unit
 ) {
@@ -1218,15 +1154,13 @@ private fun PublicChatResultRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(c.card)
             .clickable(onClick = onClick)
             .testTag("public_chat_row_${item.chatId}")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ZixAvatar(
@@ -1282,7 +1216,11 @@ private fun PublicChatResultRow(
             }
         }
         if (showDivider) {
-            HorizontalDivider(color = c.line, thickness = 1.dp)
+            HorizontalDivider(
+                color = c.line,
+                thickness = 1.dp,
+                modifier = Modifier.padding(start = 72.dp)
+            )
         }
     }
 }
