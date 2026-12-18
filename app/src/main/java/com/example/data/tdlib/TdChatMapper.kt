@@ -28,7 +28,7 @@ internal object TdChatMapper {
 
         val lastMsg = chat.lastMessage
         val preview = if (lastMsg != null) {
-            TdMessageFormatter.formatMessagePreview(lastMsg.content)
+            TdMessageFormatter.formatMessagePreview(lastMsg.content, lastMsg.isOutgoing)
         } else {
             ""
         }
@@ -98,7 +98,10 @@ internal object TdChatMapper {
             val target = messagesMap[r.messageId]
             if (target != null) {
                 replySender = resolveSenderName(target.senderId, usersMap, chatsMap).ifBlank { "הודעה" }
-                replyPreview = TdMessageFormatter.formatMessagePreview(target.content)
+                replyPreview = TdMessageFormatter.formatMessagePreview(
+                    target.content,
+                    target.isOutgoing
+                )
             } else {
                 replySender = resolveOriginName(r.origin, usersMap, chatsMap) ?: "הודעה קודמת"
                 replyPreview = r.quote?.text?.text
@@ -206,7 +209,11 @@ internal object TdChatMapper {
             }
         } else null
 
-        val plainText = if (isExpiredMedia) "" else TdMessageFormatter.extractPlainText(content)
+        val plainText = if (isExpiredMedia) {
+            ""
+        } else {
+            TdMessageFormatter.extractPlainText(content, msg.isOutgoing)
+        }
         val isSending = msg.sendingState is TdApi.MessageSendingStatePending
         val failedState = msg.sendingState as? TdApi.MessageSendingStateFailed
         val isFailed = failedState != null
@@ -233,7 +240,7 @@ internal object TdChatMapper {
             text = when {
                 isExpiredMedia -> ""
                 pollUi != null -> (content as? TdApi.MessagePoll)?.description?.text.orEmpty()
-                media == null -> TdMessageFormatter.formatMessagePreview(content)
+                media == null -> TdMessageFormatter.formatMessagePreview(content, msg.isOutgoing)
                 else -> plainText
             },
             caption = plainText,

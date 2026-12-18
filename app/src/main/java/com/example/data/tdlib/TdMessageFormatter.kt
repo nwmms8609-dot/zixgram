@@ -80,7 +80,16 @@ object TdMessageFormatter {
         return String.format(Locale.US, "%d:%02d", min, sec)
     }
 
-    fun formatMessagePreview(content: TdApi.MessageContent?): String {
+    /**
+     * [isOutgoing] is the direction of the message itself, when the caller
+     * knows it (chat list / message bubble). It only affects call-history
+     * entries, where direction changes the meaning ("שיחה שלא נענתה" vs
+     * "שיחה יוצאת שלא נענתה"); null keeps the direction-less wording.
+     */
+    fun formatMessagePreview(
+        content: TdApi.MessageContent?,
+        isOutgoing: Boolean? = null
+    ): String {
         return when (content) {
             is TdApi.MessageText -> content.text?.text.orEmpty()
             is TdApi.MessagePhoto -> {
@@ -106,7 +115,7 @@ object TdMessageFormatter {
             is TdApi.MessageLocation -> "📍 מיקום"
             is TdApi.MessageContact -> "👤 ${listOfNotNull(content.contact?.firstName, content.contact?.lastName).joinToString(" ").ifBlank { "איש קשר" }}"
             is TdApi.MessagePoll -> "📊 סקר: ${content.poll?.question?.text.orEmpty()}"
-            is TdApi.MessageCall -> "📞 שיחה"
+            is TdApi.MessageCall -> formatCallMessage(content, isOutgoing)
             is TdApi.MessageChatAddMembers -> "הצטרפות לקבוצה"
             is TdApi.MessageChatDeleteMember -> "עזיבת קבוצה"
             is TdApi.MessagePinMessage -> "📌 הודעה ננעצה"
@@ -119,7 +128,10 @@ object TdMessageFormatter {
         }
     }
 
-    fun extractPlainText(content: TdApi.MessageContent?): String {
+    fun extractPlainText(
+        content: TdApi.MessageContent?,
+        isOutgoing: Boolean? = null
+    ): String {
         return when (content) {
             is TdApi.MessageText -> content.text?.text.orEmpty()
             is TdApi.MessagePhoto -> content.caption?.text.orEmpty()
@@ -128,7 +140,55 @@ object TdMessageFormatter {
             is TdApi.MessageAudio -> content.caption?.text.orEmpty()
             is TdApi.MessageDocument -> content.caption?.text.orEmpty()
             is TdApi.MessageAnimation -> content.caption?.text.orEmpty()
-            else -> formatMessagePreview(content)
+            else -> formatMessagePreview(content, isOutgoing)
+        }
+    }
+
+    /**
+     * Call-history entry: direction, duration and discard reason in Hebrew,
+     * as far as MessageCall carries them. [isOutgoing] null = unknown
+     * direction, so the wording stays neutral.
+     */
+    fun formatCallMessage(content: TdApi.MessageCall, isOutgoing: Boolean?): String {
+        val noun = if (content.isVideo) "שיחת וידאו" else "שיחה"
+        val definiteNoun = if (content.isVideo) "שיחת הווידאו" else "השיחה"
+        val durationSec = content.duration.coerceAtLeast(0)
+        val direction = when (isOutgoing) {
+            true -> "יוצאת"
+            false -> "נכנסת"
+            null -> ""
+        }
+        val base = when (content.discardReason) {
+            is TdApi.CallDiscardReasonMissed -> when (isOutgoing) {
+                true -> "$noun יוצאת שלא נענתה"
+                else -> "$noun שלא נענתה"
+            }
+            is TdApi.CallDiscardReasonDeclined -> when (isOutgoing) {
+                true -> "$definiteNoun נדחתה"
+                false -> "$noun נכנסת שנדחתה"
+                null -> "$noun שנדחתה"
+            }
+            is TdApi.CallDiscardReasonDisconnected ->
+                if (durationSec > 0) {
+                    listOf(noun, direction).filter { it.isNotBlank() }
+                        .joinToString(" ") + " שנותקה"
+                } else {
+                    "$definiteNoun נותקה"
+                }
+            else -> when {
+                // Empty / HungUp: a real conversation shows its duration;
+                // zero duration means it never connected.
+                durationSec > 0 ->
+                    listOf(noun, direction).filter { it.isNotBlank() }.joinToString(" ")
+                isOutgoing == true -> "$noun יוצאת שבוטלה"
+                isOutgoing == false -> "$noun שלא נענתה"
+                else -> "$noun שהסתיימה"
+            }
+        }
+        return if (durationSec > 0) {
+            "📞 $base • ${formatDuration(durationSec)}"
+        } else {
+            "📞 $base"
         }
     }
 

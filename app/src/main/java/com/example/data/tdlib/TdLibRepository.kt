@@ -2,10 +2,12 @@ package com.example.data.tdlib
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import com.example.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -259,6 +261,19 @@ class TdLibRepository private constructor(
 
     private val _photoUploadState = MutableStateFlow(PhotoUploadUiState())
     val photoUploadState: StateFlow<PhotoUploadUiState> = _photoUploadState.asStateFlow()
+
+    // --- Voice calls (TDLib signaling only; no VoIP media engine yet) ---
+    // All transitions are serialized on callLock: TDLib updates arrive on
+    // its own thread while start/accept/discard come from the UI thread.
+    private val callLock = Any()
+    private val _callState = MutableStateFlow<CallUiState?>(null)
+    val callState: StateFlow<CallUiState?> = _callState.asStateFlow()
+
+    // Guarded by callLock. Auto-clears an ENDED/ERROR call screen.
+    private var callDismissJob: Job? = null
+    private val callPeerLoadInFlight = ConcurrentHashMap.newKeySet<Long>()
+    // Last known UserFullInfo.canBeCalled per user (from UpdateUserFullInfo).
+    private val canBeCalledMap = ConcurrentHashMap<Long, Boolean>()
 
     @Volatile
     private var activeUploadFilePath: String? = null
@@ -657,6 +672,7 @@ class TdLibRepository private constructor(
                 val wasContact = usersMap[user.id]?.isContact == true
                 usersMap[user.id] = user
                 prefetchUserAvatar(user)
+                if (_callState.value?.userId == user.id) refreshCallPeerInfo(user.id)
                 if (user.id == myUserId) {
                     publishProfile(user, _profile.value.bio)
                 }
@@ -677,6 +693,7 @@ class TdLibRepository private constructor(
                 }
             }
             is TdApi.UpdateUserFullInfo -> {
+                obj.userFullInfo?.let { canBeCalledMap[obj.userId] = it.canBeCalled }
                 if (obj.userId == myUserId) {
                     val user = usersMap[myUserId]
                     val full = obj.userFullInfo
@@ -777,6 +794,13 @@ class TdLibRepository private constructor(
                     if (contactAvatarFileIds.contains(file.id)) {
                         publishContacts()
                     }
+                    _callState.value?.let { call ->
+                        if (chatAvatarFileIds.contains(file.id) ||
+                            contactAvatarFileIds.contains(file.id)
+                        ) {
+                            refreshCallPeerInfo(call.userId)
+                        }
+                    }
                     usersMap[myUserId]?.let { me ->
                         if (me.profilePhoto?.small?.id == file.id || me.profilePhoto?.big?.id == file.id) {
                             publishProfile(me, _profile.value.bio)
@@ -805,6 +829,21 @@ class TdLibRepository private constructor(
                         publishActiveMessages()
                     }
                 }
+            }
+            is TdApi.UpdateCall -> handleCallUpdate(obj.call)
+            is TdApi.UpdateNewCallSignalingData -> {
+                // Integration point for a VoIP media engine (tgcalls): the
+                // engine would consume obj.data here and answer through
+                // TdApi.SendCallSignalingData. No engine is integrated yet,
+                // so the payload is deliberately dropped — signaling and
+                // key exchange still progress, but no audio flows and
+                // CallUiState.audioAvailable stays false. Only the size is
+                // logged, never the payload itself.
+                Log.d(
+                    "ZixCall",
+                    "call signaling data dropped (no VoIP engine): " +
+                        "callId=${obj.callId} bytes=${obj.data?.size ?: 0}"
+                )
             }
         }
     }
@@ -1046,6 +1085,12 @@ class TdLibRepository private constructor(
                 openedViewOnceMessageIds.clear()
                 activeChatId = null
                 myUserId = 0L
+                synchronized(callLock) {
+                    callDismissJob?.cancel()
+                    callDismissJob = null
+                    _callState.value = null
+                }
+                canBeCalledMap.clear()
                 _chats.value = emptyList()
                 _archivedChats.value = emptyList()
                 _chatFolders.value = emptyList()
@@ -3511,6 +3556,545 @@ class TdLibRepository private constructor(
             avatarPath = photoPath,
             initials = TdMessageFormatter.initialsOf(fullName)
         )
+    }
+
+    // ------------------------------------------------------------------
+    // Voice calls: TDLib signaling only.
+    //
+    // There is NO VoIP media engine (tgcalls) in the app yet, so a call can
+    // ring, be accepted and even reach CallStateReady, but no audio flows
+    // in either direction. CallUiState.audioAvailable stays false and the
+    // UI must say so. The missing piece is a media engine consuming
+    // UpdateNewCallSignalingData / SendCallSignalingData plus the
+    // CallStateReady servers/config/encryptionKey.
+    // ------------------------------------------------------------------
+
+    private val activeCallPhases = setOf(
+        CallPhase.CALLING,
+        CallPhase.RINGING,
+        CallPhase.CONNECTING,
+        CallPhase.READY,
+        CallPhase.HANGING_UP
+    )
+
+    private fun hasActiveCallLocked(): Boolean =
+        _callState.value?.phase in activeCallPhases
+
+    /**
+     * Conservative call protocol. The layer range and library version mirror
+     * current Telegram clients so signaling negotiates normally; they are
+     * placeholders until a real VoIP engine (tgcalls) is integrated — until
+     * then nothing actually speaks this protocol and no audio is carried.
+     */
+    private fun callProtocol(): TdApi.CallProtocol = TdApi.CallProtocol(
+        true, // udpP2p
+        true, // udpReflector
+        65, // minLayer
+        92, // maxLayer
+        arrayOf("3.0.0") // libraryVersions
+    )
+
+    /** True when [chatId] is a private chat we may start a voice call in. */
+    fun canCallChat(chatId: Long): Boolean {
+        val type = chatsMap[chatId]?.type as? TdApi.ChatTypePrivate ?: return false
+        val userId = type.userId
+        if (userId == 0L || userId == myUserId) return false
+        val user = usersMap[userId]
+        if (user != null &&
+            (user.type is TdApi.UserTypeBot || user.type is TdApi.UserTypeDeleted)
+        ) {
+            return false
+        }
+        if (canBeCalledMap[userId] == false) return false
+        return synchronized(callLock) { !hasActiveCallLocked() }
+    }
+
+    fun startVoiceCall(chatId: Long) {
+        val type = chatsMap[chatId]?.type as? TdApi.ChatTypePrivate
+        if (type == null) {
+            _sendErrorEvents.tryEmit("אפשר להתקשר רק בצ'אט פרטי")
+            return
+        }
+        val userId = type.userId
+        if (userId == 0L || userId == myUserId) {
+            _sendErrorEvents.tryEmit("אי אפשר להתקשר לעצמך")
+            return
+        }
+        val knownUser = usersMap[userId]
+        if (knownUser != null && knownUser.type is TdApi.UserTypeBot) {
+            _sendErrorEvents.tryEmit("אי אפשר להתקשר לבוט")
+            return
+        }
+        if (knownUser != null && knownUser.type is TdApi.UserTypeDeleted) {
+            _sendErrorEvents.tryEmit("המשתמש נמחק, אי אפשר להתקשר אליו")
+            return
+        }
+        if (canBeCalledMap[userId] == false) {
+            _sendErrorEvents.tryEmit("המשתמש לא מאפשר שיחות ממך")
+            return
+        }
+        synchronized(callLock) {
+            if (hasActiveCallLocked()) {
+                _sendErrorEvents.tryEmit("כבר יש שיחה פעילה")
+                return
+            }
+            callDismissJob?.cancel()
+            callDismissJob = null
+            val peer = callPeerInfo(userId)
+            // Placeholder with callId 0 until CreateCall returns / the
+            // first UpdateCall arrives, so the UI can show "מתקשר…" at once
+            // and a second tap cannot start another call.
+            _callState.value = CallUiState(
+                callId = 0,
+                userId = userId,
+                peerName = peer.name,
+                avatarPath = peer.avatarPath,
+                initials = peer.initials,
+                avatarColorIndex = peer.colorIndex,
+                isOutgoing = true,
+                isVideo = false,
+                phase = CallPhase.CALLING,
+                statusText = "מתקשר…"
+            )
+        }
+        ensureCallPeerLoaded(userId)
+        when {
+            knownUser == null -> {
+                // Peer not cached: verify it is not a bot before calling.
+                // On a lookup error, still try — CreateCall reports the
+                // real problem and it is mapped to Hebrew below.
+                client.send(TdApi.GetUser(userId)) { obj ->
+                    if (obj is TdApi.User) {
+                        usersMap[obj.id] = obj
+                        prefetchUserAvatar(obj)
+                        refreshCallPeerInfo(obj.id)
+                        when (obj.type) {
+                            is TdApi.UserTypeBot ->
+                                failPendingOutgoingCall(userId, "אי אפשר להתקשר לבוט")
+                            is TdApi.UserTypeDeleted ->
+                                failPendingOutgoingCall(userId, "המשתמש נמחק, אי אפשר להתקשר אליו")
+                            else -> createCallInternal(userId)
+                        }
+                    } else {
+                        createCallInternal(userId)
+                    }
+                }
+            }
+            canBeCalledMap[userId] == null -> {
+                // Privacy pre-check; on error, still try the call.
+                client.send(TdApi.GetUserFullInfo(userId)) { obj ->
+                    if (obj is TdApi.UserFullInfo) {
+                        canBeCalledMap[userId] = obj.canBeCalled
+                        if (!obj.canBeCalled) {
+                            failPendingOutgoingCall(userId, "המשתמש לא מאפשר שיחות ממך")
+                            return@send
+                        }
+                    }
+                    createCallInternal(userId)
+                }
+            }
+            else -> createCallInternal(userId)
+        }
+    }
+
+    private fun createCallInternal(userId: Long) {
+        synchronized(callLock) {
+            val cur = _callState.value
+            // The user may have cancelled (or another call replaced the
+            // placeholder) while the pre-checks were in flight.
+            if (cur == null || cur.callId != 0 || cur.userId != userId ||
+                cur.phase != CallPhase.CALLING
+            ) {
+                return
+            }
+        }
+        client.send(TdApi.CreateCall(userId, callProtocol(), false)) { res ->
+            when (res) {
+                is TdApi.CallId -> synchronized(callLock) {
+                    val cur = _callState.value
+                    when {
+                        cur != null && cur.userId == userId && cur.callId == 0 &&
+                            cur.phase in activeCallPhases ->
+                            _callState.value = cur.copy(callId = res.id)
+                        cur != null && cur.callId == res.id -> Unit // UpdateCall won the race
+                        else -> {
+                            // Cancelled/dismissed meanwhile, or replaced by
+                            // another call: discard the just-created call so
+                            // the peer does not keep ringing.
+                            discardCallById(res.id, isVideo = false, durationSec = 0)
+                        }
+                    }
+                }
+                is TdApi.Error -> failPendingOutgoingCall(userId, formatCallError(res))
+                else -> failPendingOutgoingCall(userId, "השיחה נכשלה")
+            }
+        }
+    }
+
+    /** Turns the outgoing placeholder into an ERROR screen. */
+    private fun failPendingOutgoingCall(userId: Long, message: String) {
+        synchronized(callLock) {
+            val cur = _callState.value ?: return
+            if (cur.userId != userId || cur.phase !in activeCallPhases) return
+            _callState.value = cur.copy(
+                phase = CallPhase.ERROR,
+                statusText = "השיחה נכשלה",
+                errorMessage = message
+            )
+            scheduleCallDismissLocked(6_000L)
+        }
+    }
+
+    fun acceptCurrentCall() {
+        val cur = synchronized(callLock) {
+            val c = _callState.value
+            if (c == null || c.phase != CallPhase.RINGING || c.isOutgoing) {
+                return
+            }
+            _callState.value = c.copy(
+                phase = CallPhase.CONNECTING,
+                statusText = "מתחבר…"
+            )
+            c
+        }
+        client.send(TdApi.AcceptCall(cur.callId, callProtocol())) { res ->
+            if (res is TdApi.Error) {
+                synchronized(callLock) {
+                    val now = _callState.value
+                    if (now != null && now.callId == cur.callId &&
+                        now.phase in activeCallPhases
+                    ) {
+                        _callState.value = now.copy(
+                            phase = CallPhase.ERROR,
+                            statusText = "השיחה נכשלה",
+                            errorMessage = formatCallError(res)
+                        )
+                        scheduleCallDismissLocked(6_000L)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Declines a ringing call or hangs up an ongoing one, per phase. */
+    fun discardCurrentCall() {
+        val cur = synchronized(callLock) { _callState.value } ?: return
+        when (cur.phase) {
+            CallPhase.ENDED, CallPhase.ERROR -> dismissEndedCall()
+            CallPhase.HANGING_UP -> Unit // already discarding
+            else -> {
+                // Real duration only counts from READY (startedAtMs).
+                val durationSec = cur.startedAtMs?.let {
+                    ((System.currentTimeMillis() - it) / 1000L).toInt().coerceAtLeast(0)
+                } ?: 0
+                synchronized(callLock) {
+                    val now = _callState.value
+                    if (now == null || now.callId != cur.callId ||
+                        now.userId != cur.userId || now.phase !in activeCallPhases
+                    ) {
+                        return
+                    }
+                    _callState.value = now.copy(
+                        phase = CallPhase.HANGING_UP,
+                        statusText = "מסיים שיחה…"
+                    )
+                }
+                if (cur.callId == 0) {
+                    // CreateCall has not returned yet (or pre-checks are
+                    // still running): end locally now; createCallInternal /
+                    // its callback discards the real call if one appears.
+                    synchronized(callLock) {
+                        val now = _callState.value
+                        if (now != null && now.callId == 0 && now.userId == cur.userId &&
+                            now.phase == CallPhase.HANGING_UP
+                        ) {
+                            _callState.value = now.copy(
+                                phase = CallPhase.ENDED,
+                                statusText = "השיחה הסתיימה"
+                            )
+                            scheduleCallDismissLocked(4_000L)
+                        }
+                    }
+                    return
+                }
+                client.send(
+                    TdApi.DiscardCall(
+                        cur.callId,
+                        false, // isDisconnected
+                        "", // inviteLink (group calls only)
+                        durationSec,
+                        cur.isVideo,
+                        0L // connectionId
+                    )
+                ) { res ->
+                    if (res is TdApi.Error) {
+                        // TDLib refused (e.g. already discarded): do not
+                        // leave the UI stuck on "מסיים שיחה…".
+                        synchronized(callLock) {
+                            val now = _callState.value
+                            if (now != null && now.callId == cur.callId &&
+                                now.phase == CallPhase.HANGING_UP
+                            ) {
+                                _callState.value = now.copy(
+                                    phase = CallPhase.ENDED,
+                                    statusText = "השיחה הסתיימה"
+                                )
+                                scheduleCallDismissLocked(4_000L)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Clears an ENDED/ERROR call screen; a no-op for an active call. */
+    fun dismissEndedCall() {
+        synchronized(callLock) {
+            val cur = _callState.value ?: return
+            if (cur.phase != CallPhase.ENDED && cur.phase != CallPhase.ERROR) return
+            callDismissJob?.cancel()
+            callDismissJob = null
+            _callState.value = null
+        }
+    }
+
+    private fun discardCallById(callId: Int, isVideo: Boolean, durationSec: Int) {
+        client.send(
+            TdApi.DiscardCall(callId, false, "", durationSec, isVideo, 0L)
+        ) { }
+    }
+
+    private fun handleCallUpdate(call: TdApi.Call?) {
+        if (call == null) return
+        ensureCallPeerLoaded(call.userId)
+        synchronized(callLock) {
+            val cur = _callState.value
+            val curActive = cur != null && cur.phase in activeCallPhases
+            val sameCall = cur != null && (cur.callId == call.id ||
+                (cur.callId == 0 && call.isOutgoing && cur.userId == call.userId))
+            if (curActive && !sameCall) {
+                // Busy with another call: auto-decline a new incoming one
+                // and ignore updates belonging to any other call (including
+                // the discarded update of the one just declined).
+                if (!call.isOutgoing && call.state is TdApi.CallStatePending) {
+                    discardCallById(call.id, call.isVideo, durationSec = 0)
+                }
+                return
+            }
+            if (!curActive &&
+                (call.state is TdApi.CallStateDiscarded ||
+                    call.state is TdApi.CallStateError)
+            ) {
+                // Terminal update with no live call screen (auto-declined
+                // second call, call handled on another device, duplicate):
+                // never pop an ended/error screen out of nowhere.
+                return
+            }
+            if (!curActive && cur != null && cur.callId == 0 &&
+                cur.phase == CallPhase.ENDED && call.isOutgoing &&
+                cur.userId == call.userId
+            ) {
+                // The user cancelled the outgoing placeholder before
+                // CreateCall returned; this is that call surfacing late.
+                // Discard it instead of resurrecting the call screen.
+                discardCallById(call.id, call.isVideo, durationSec = 0)
+                return
+            }
+            val peer = callPeerInfo(call.userId)
+            var startedAtMs = if (sameCall) cur?.startedAtMs else null
+            var emojis = if (sameCall) cur?.emojis.orEmpty() else emptyList()
+            var errorMessage: String? = null
+            var (phase, statusText) = when (val st = call.state) {
+                is TdApi.CallStatePending ->
+                    if (call.isOutgoing) {
+                        CallPhase.CALLING to "מתקשר…"
+                    } else {
+                        CallPhase.RINGING to "מצלצל…"
+                    }
+                is TdApi.CallStateExchangingKeys ->
+                    CallPhase.CONNECTING to "מתחבר…"
+                is TdApi.CallStateReady -> {
+                    if (startedAtMs == null) {
+                        startedAtMs = System.currentTimeMillis()
+                    }
+                    val readyEmojis = st.emojis?.filterNotNull().orEmpty()
+                    if (readyEmojis.isNotEmpty()) emojis = readyEmojis
+                    // Signaling is ready, but without a VoIP engine there
+                    // is still no audio (audioAvailable stays false).
+                    CallPhase.READY to "בשיחה"
+                }
+                is TdApi.CallStateHangingUp ->
+                    CallPhase.HANGING_UP to "מסיים שיחה…"
+                is TdApi.CallStateDiscarded ->
+                    CallPhase.ENDED to discardedCallStatusText(st.reason, call.isOutgoing)
+                is TdApi.CallStateError -> {
+                    errorMessage = st.error?.let { formatCallError(it) } ?: "השיחה נכשלה"
+                    CallPhase.ERROR to "השיחה נכשלה"
+                }
+                else -> CallPhase.CONNECTING to "מתחבר…"
+            }
+            // Never move the same call backwards: an optimistic accept /
+            // hang-up (or a reached READY) must not be undone by a late
+            // Pending/ExchangingKeys update.
+            if (sameCall && cur != null && phase in activeCallPhases) {
+                when {
+                    cur.phase == CallPhase.HANGING_UP && phase != CallPhase.HANGING_UP -> {
+                        phase = CallPhase.HANGING_UP
+                        statusText = "מסיים שיחה…"
+                    }
+                    cur.phase == CallPhase.CONNECTING && phase == CallPhase.RINGING -> {
+                        phase = CallPhase.CONNECTING
+                        statusText = "מתחבר…"
+                    }
+                    cur.phase == CallPhase.READY && phase != CallPhase.READY &&
+                        phase != CallPhase.HANGING_UP -> {
+                        phase = CallPhase.READY
+                        statusText = "בשיחה"
+                    }
+                }
+            }
+            if (phase == CallPhase.ENDED) {
+                scheduleCallDismissLocked(4_000L)
+            } else if (phase == CallPhase.ERROR) {
+                scheduleCallDismissLocked(6_000L)
+            } else {
+                callDismissJob?.cancel()
+                callDismissJob = null
+            }
+            _callState.value = CallUiState(
+                callId = call.id,
+                userId = call.userId,
+                peerName = peer.name,
+                avatarPath = peer.avatarPath,
+                initials = peer.initials,
+                avatarColorIndex = peer.colorIndex,
+                isOutgoing = call.isOutgoing,
+                isVideo = call.isVideo,
+                phase = phase,
+                statusText = statusText,
+                startedAtMs = startedAtMs,
+                emojis = emojis,
+                errorMessage = errorMessage,
+                audioAvailable = false
+            )
+        }
+    }
+
+    private fun discardedCallStatusText(
+        reason: TdApi.CallDiscardReason?,
+        isOutgoing: Boolean
+    ): String = when (reason) {
+        is TdApi.CallDiscardReasonDeclined -> "השיחה נדחתה"
+        is TdApi.CallDiscardReasonMissed ->
+            if (isOutgoing) "השיחה לא נענתה" else "שיחה שלא נענתה"
+        is TdApi.CallDiscardReasonDisconnected -> "השיחה נותקה"
+        else -> "השיחה הסתיימה" // Empty / HungUp / unknown
+    }
+
+    /** Caller must hold callLock. */
+    private fun scheduleCallDismissLocked(delayMs: Long) {
+        callDismissJob?.cancel()
+        callDismissJob = scope.launch {
+            delay(delayMs)
+            synchronized(callLock) {
+                val cur = _callState.value
+                if (cur != null &&
+                    (cur.phase == CallPhase.ENDED || cur.phase == CallPhase.ERROR)
+                ) {
+                    _callState.value = null
+                    callDismissJob = null
+                }
+            }
+        }
+    }
+
+    private data class CallPeerInfo(
+        val name: String,
+        val avatarPath: String?,
+        val initials: String,
+        val colorIndex: Int
+    )
+
+    private fun callPeerInfo(userId: Long): CallPeerInfo {
+        val user = usersMap[userId]
+        // In TDLib a private chat's id equals the peer's user id.
+        val chat = chatsMap[userId]
+        val name = listOf(user?.firstName.orEmpty(), user?.lastName.orEmpty())
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .ifBlank { user?.usernames?.editableUsername.orEmpty() }
+            .ifBlank { chat?.title.orEmpty() }
+            .ifBlank { "משתמש" }
+        val avatarPath = resolveFilePath(user?.profilePhoto?.big)
+            ?: resolveFilePath(user?.profilePhoto?.small)
+            ?: resolveFilePath(chat?.photo?.small)
+        return CallPeerInfo(
+            name = name,
+            avatarPath = avatarPath,
+            initials = TdMessageFormatter.initialsOf(name),
+            colorIndex = TdMessageFormatter.colorIndexFor(
+                userId,
+                com.example.ui.theme.ZixAvatarPalette.size
+            )
+        )
+    }
+
+    private fun ensureCallPeerLoaded(userId: Long) {
+        val cached = usersMap[userId]
+        if (cached != null) {
+            prefetchUserAvatar(cached)
+            return
+        }
+        if (!callPeerLoadInFlight.add(userId)) return
+        client.send(TdApi.GetUser(userId)) { obj ->
+            callPeerLoadInFlight.remove(userId)
+            if (obj is TdApi.User) {
+                usersMap[obj.id] = obj
+                prefetchUserAvatar(obj)
+                refreshCallPeerInfo(obj.id)
+            }
+        }
+    }
+
+    private fun refreshCallPeerInfo(userId: Long) {
+        synchronized(callLock) {
+            val cur = _callState.value ?: return
+            if (cur.userId != userId) return
+            val peer = callPeerInfo(userId)
+            if (peer.name != cur.peerName || peer.avatarPath != cur.avatarPath ||
+                peer.initials != cur.initials
+            ) {
+                _callState.value = cur.copy(
+                    peerName = peer.name,
+                    avatarPath = peer.avatarPath,
+                    initials = peer.initials,
+                    avatarColorIndex = peer.colorIndex
+                )
+            }
+        }
+    }
+
+    private fun formatCallError(err: TdApi.Error): String {
+        val msg = err.message.orEmpty()
+        val upper = msg.uppercase(Locale.US)
+        return when {
+            upper.contains("USER_PRIVACY_RESTRICTED") ->
+                "המשתמש לא מאפשר שיחות ממך"
+            upper.contains("USER_IS_BOT") || upper.contains("BOT") ->
+                "אי אפשר להתקשר לבוט"
+            upper.contains("CALL_ALREADY_ACCEPTED") ->
+                "השיחה כבר נענתה במכשיר אחר"
+            upper.contains("CALL_ALREADY_DECLINED") ->
+                "השיחה כבר נדחתה"
+            upper.contains("PEER_ID_INVALID") || upper.contains("USER_ID_INVALID") ||
+                upper.contains("CALL_PEER_INVALID") ->
+                "אי אפשר להתקשר למשתמש זה"
+            upper.contains("FLOOD_WAIT") ->
+                "יותר מדי ניסיונות שיחה, נסו שוב מאוחר יותר"
+            msg.isNotBlank() -> "השיחה נכשלה ($msg)"
+            else -> "השיחה נכשלה"
+        }
     }
 
     internal fun formatTdError(err: TdApi.Error): String {

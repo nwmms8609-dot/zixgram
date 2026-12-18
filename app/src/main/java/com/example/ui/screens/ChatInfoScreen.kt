@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -82,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.core.content.ContextCompat
 import com.example.data.tdlib.AdminRightsUi
 import com.example.data.tdlib.ChatEventUi
 import com.example.data.tdlib.ChatInfoUi
@@ -164,6 +168,8 @@ fun ChatInfoScreen(
     onDeleteTopic: (Int) -> Unit,
     onLeaveChat: () -> Unit,
     onDeleteChat: () -> Unit,
+    canCall: Boolean = false,
+    onStartVoiceCall: () -> Unit = {},
     onShowMessage: (String) -> Unit
 ) {
     BackHandler { onBack() }
@@ -202,6 +208,18 @@ fun ChatInfoScreen(
         if (uri != null) {
             onClearPhotoUploadError()
             pendingCropUri = uri
+        }
+    }
+
+    // Just-in-time mic permission before dialing, same pattern as the
+    // voice-note permission in ChatDetailScreen.
+    val callPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onStartVoiceCall()
+        } else {
+            onShowMessage("נדרשת הרשאת מיקרופון לשיחה")
         }
     }
 
@@ -399,6 +417,27 @@ fun ChatInfoScreen(
         // Quick Actions Card
         item {
             SettingsGroupCard {
+                if (canCall) {
+                    SettingsActionRow(
+                        icon = Icons.Rounded.Call,
+                        title = "שיחת קול",
+                        valueText = "האודיו עדיין לא מחובר בגרסה זו",
+                        onClick = {
+                            val hasPerm = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasPerm) {
+                                onStartVoiceCall()
+                            } else {
+                                callPermissionLauncher.launch(
+                                    Manifest.permission.RECORD_AUDIO
+                                )
+                            }
+                        }
+                    )
+                    HorizontalDivider(color = c.line)
+                }
                 SettingsActionRow(
                     icon = if (info.isMuted) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
                     title = if (info.isMuted) "בטל השתקת התראות" else "השתק התראות",

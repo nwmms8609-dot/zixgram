@@ -80,6 +80,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -269,6 +270,8 @@ fun ChatDetailScreen(
     onSearchInsideChat: (String) -> Unit,
     onClearChatSearch: () -> Unit,
     onOpenChatInfo: () -> Unit = {},
+    canCall: Boolean = false,
+    onStartVoiceCall: () -> Unit = {},
     onOpenForumTopics: () -> Unit = {},
     onOpenComments: (Long) -> Unit = {},
     onJoinChat: () -> Unit = {},
@@ -524,6 +527,18 @@ fun ChatDetailScreen(
             onShowMessage("המיקרופון מוכן — לחצו ממושכות להקלטה")
         } else {
             onShowMessage("נדרשת הרשאת מיקרופון להקלטת הודעה קולית")
+        }
+    }
+
+    // Same just-in-time mic permission pattern as voice notes, but a
+    // granted permission dials immediately instead of just arming the mic.
+    val callPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onStartVoiceCall()
+        } else {
+            onShowMessage("נדרשת הרשאת מיקרופון לשיחה")
         }
     }
 
@@ -1122,6 +1137,28 @@ fun ChatDetailScreen(
                             onClick = onOpenForumTopics,
                             glassEnabled = glassEnabled,
                             modifier = Modifier.testTag("chat_forum_topics_button")
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    if (canCall) {
+                        GlassCircleButton(
+                            icon = Icons.Rounded.Call,
+                            contentDescription = "שיחת קול",
+                            onClick = {
+                                val hasPerm = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasPerm) {
+                                    onStartVoiceCall()
+                                } else {
+                                    callPermissionLauncher.launch(
+                                        Manifest.permission.RECORD_AUDIO
+                                    )
+                                }
+                            },
+                            glassEnabled = glassEnabled,
+                            modifier = Modifier.testTag("chat_call_button")
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                     }

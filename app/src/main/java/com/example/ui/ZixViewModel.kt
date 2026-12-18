@@ -25,6 +25,7 @@ import com.example.data.prefs.ZixPrefsState
 import com.example.data.prefs.ZixSendButtonStyle
 import com.example.data.tdlib.AuthUiState
 import com.example.data.tdlib.AdminRightsUi
+import com.example.data.tdlib.CallUiState
 import com.example.data.tdlib.ChannelCommentsThreadUi
 import com.example.data.tdlib.ChatAccessStateUi
 import com.example.data.tdlib.ChatFolderTab
@@ -381,6 +382,28 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     val savedGifs: StateFlow<List<SavedGifUi>> = _savedGifs
 
     val audioPlaybackState: StateFlow<AudioPlaybackUiState> = audioPlayback.state
+
+    // Voice/video call state (TDLib signalling; audio itself is not
+    // wired up yet, see CallUiState.audioAvailable). Null = no call.
+    val callState: StateFlow<CallUiState?> = tdRepo.callState
+
+    fun canCallChat(chatId: Long): Boolean = tdRepo.canCallChat(chatId)
+
+    fun startVoiceCall(chatId: Long) {
+        tdRepo.startVoiceCall(chatId)
+    }
+
+    fun acceptCurrentCall() {
+        tdRepo.acceptCurrentCall()
+    }
+
+    fun discardCurrentCall() {
+        tdRepo.discardCurrentCall()
+    }
+
+    fun dismissEndedCall() {
+        tdRepo.dismissEndedCall()
+    }
 
     // Phase 4 state holders
     private val _privacyRules = MutableStateFlow<Map<PrivacyScopeType, PrivacyRuleChoice>>(emptyMap())

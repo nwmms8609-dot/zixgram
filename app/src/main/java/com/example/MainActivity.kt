@@ -65,6 +65,7 @@ import com.example.ui.screens.AccountSettingsSubScreen
 import com.example.ui.screens.AdminPanelSubScreen
 import com.example.ui.screens.AnnouncementPopupPreviewDialog
 import com.example.ui.screens.AppLockOverlay
+import com.example.ui.screens.CallScreen
 import com.example.ui.screens.ChannelCommentsScreen
 import com.example.ui.screens.ChatAppearanceSubScreen
 import com.example.ui.screens.ChatDetailScreen
@@ -132,6 +133,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     val languages by viewModel.languages.collectAsStateWithLifecycle()
     val showQrScanner by viewModel.showQrScanner.collectAsStateWithLifecycle()
     val passcodeUnlocked by viewModel.passcodeUnlocked.collectAsStateWithLifecycle()
+    val callState by viewModel.callState.collectAsStateWithLifecycle()
 
     val chatInfo by viewModel.chatInfo.collectAsStateWithLifecycle()
     val chatMembers by viewModel.chatMembers.collectAsStateWithLifecycle()
@@ -900,6 +902,10 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                     },
                                     onClearChatSearch = viewModel::clearChatSearch,
                                     onOpenChatInfo = { viewModel.openChatInfo(screen.chatId) },
+                                    canCall = remember(screen.chatId, state.chats, state.archivedChats) {
+                                        viewModel.canCallChat(screen.chatId)
+                                    },
+                                    onStartVoiceCall = { viewModel.startVoiceCall(screen.chatId) },
                                     onOpenForumTopics = { viewModel.openForumTopicsList(screen.chatId) },
                                     onOpenComments = { postMsgId -> viewModel.openChannelComments(screen.chatId, postMsgId) },
                                     onJoinChat = { viewModel.joinChat(screen.chatId) },
@@ -1008,6 +1014,10 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                     onDeleteTopic = { tid -> viewModel.deleteForumTopic(screen.chatId, tid) },
                                     onLeaveChat = { viewModel.leaveChat(screen.chatId) },
                                     onDeleteChat = { viewModel.deleteGroupOrChannel(screen.chatId) },
+                                    canCall = remember(screen.chatId, chatInfo) {
+                                        viewModel.canCallChat(screen.chatId)
+                                    },
+                                    onStartVoiceCall = { viewModel.startVoiceCall(screen.chatId) },
                                     onShowMessage = viewModel::showDemoMessage
                                 )
                             }
@@ -1173,6 +1183,17 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                             Text("ביטול", color = c.ac)
                         }
                     }
+                )
+            }
+
+            // Call screen is the top layer: an incoming call must cover
+            // whatever screen is open.
+            callState?.let { call ->
+                CallScreen(
+                    state = call,
+                    onAccept = viewModel::acceptCurrentCall,
+                    onDiscard = viewModel::discardCurrentCall,
+                    onDismiss = viewModel::dismissEndedCall
                 )
             }
         }
