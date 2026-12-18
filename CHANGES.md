@@ -4,6 +4,7 @@
 
 - סיבת השורש: ה-APK הראשון עם מנוע הקול נארז עם `libtgcallsjni.so` אבל בלי מחלקות `org.webrtc` — ה-AAR לא היה ב-artifact של אותה הרצה, ובניית ה-AAR בהרצה הבאה נכשלה על 429 מ-Maven. המנוע סירב להתחיל (`audioAvailable=false`) והשיחות נשארו בלי קול.
 - build-apk לא אורז יותר מנוע בלי AAR (שניהם או אף אחד), ובניית ה-AAR ב-build-tgcalls מנסה שוב עם המתנה בין ניסיונות.
+- - בניית ה-APK הראשונה עם ה-AAR נכשלה ב-`checkReleaseAarMetadata`: ה-AAR דורש compileSdk 37 ו-core library desugaring. תוקן: `compileSdk 37`, `isCoreLibraryDesugaringEnabled=true` עם `desugar_jdk_libs`, וה-workflow מתקין גם `platforms;android-37`.
 - מסך השיחה מציג עכשיו בבאנר גם את סיבת כשל האודיו בעברית קצרה, כדי שאפשר יהיה לאבחן מהטלפון בלי לוגים.
 
 ## גרסה 4.0 (400) — שיחות קול אמיתיות, קובץ קטן יותר
