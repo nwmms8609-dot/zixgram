@@ -33,7 +33,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -113,7 +112,10 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val stickerSets by viewModel.stickerSets.collectAsStateWithLifecycle()
     val savedGifs by viewModel.savedGifs.collectAsStateWithLifecycle()
-    val audioPlaybackState by viewModel.audioPlaybackState.collectAsStateWithLifecycle()
+    // Deliberately NOT delegated with `by`: the playback position changes
+    // every 120ms, and reading it here recomposed the entire screen tree
+    // on every tick. Screens receive the State and read it per message.
+    val audioPlaybackState = viewModel.audioPlaybackState.collectAsStateWithLifecycle()
 
     val privacyRules by viewModel.privacyRules.collectAsStateWithLifecycle()
     val blockedSenders by viewModel.blockedSenders.collectAsStateWithLifecycle()
@@ -229,6 +231,23 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
         activeAlerts.firstOrNull { !state.prefs.dismissedAlertIds.contains(it.id) }
     }
 
+    // filteredChats/Contacts/Features are computed getters: without this
+    // every recomposition of the root (any TDLib update, any announcement,
+    // any snackbar) rebuilt the list and handed the screen a brand-new
+    // instance, which defeats Compose skipping for the whole list.
+    val filteredChats = remember(
+        state.chats,
+        state.archivedChats,
+        state.selectedChatFilter,
+        state.chatsSearchQuery
+    ) { state.filteredChats }
+    val filteredContacts = remember(state.contacts, state.contactsSearchQuery) {
+        state.filteredContacts
+    }
+    val filteredFeatures = remember(state.prefs.featureStates, state.featuresSearchQuery) {
+        state.filteredFeatures
+    }
+
     val featureStates = state.prefs.featureStates
     val glassEnabled = featureStates.getOrElse(ZixFeaturesCatalog.IDX_GLASS_LOOK) { true }
     val blurTransitions = featureStates.getOrElse(ZixFeaturesCatalog.IDX_BLUR_TRANSITIONS) { false }
@@ -255,8 +274,13 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     ) {
         val c = LocalZixColors.current
         val view = LocalView.current
+        val shouldHideSecure = state.prefs.hasPasscode &&
+            (state.prefs.hideInRecents || !passcodeUnlocked)
         if (!view.isInEditMode) {
-            SideEffect {
+            // Was a SideEffect, so enableEdgeToEdge + a fresh insets pass
+            // ran on every recomposition of the root. Nothing here depends
+            // on more than the theme and the passcode flag.
+            LaunchedEffect(c.isDark, shouldHideSecure) {
                 val activity = view.context as? ComponentActivity
                 val darkBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                 val lightBarStyle = SystemBarStyle.light(
@@ -277,8 +301,6 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         isAppearanceLightStatusBars = !c.isDark
                         isAppearanceLightNavigationBars = !c.isDark
                     }
-                    val shouldHideSecure = state.prefs.hasPasscode &&
-                        (state.prefs.hideInRecents || !passcodeUnlocked)
                     if (shouldHideSecure) {
                         win.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     } else {
@@ -376,7 +398,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                             when (screen) {
                                 is ZixScreen.MainTab -> when (screen.tab) {
                                     ZixTab.CHATS -> ChatsScreen(
-                                        chats = state.filteredChats,
+                                        chats = filteredChats,
                                         archivedCount = state.archivedChats.size,
                                         chatFolders = state.chatFolders,
                                         selectedFilter = state.selectedChatFilter,
@@ -412,7 +434,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onOpenZixAi = viewModel::openZixAi
                                     )
                                     ZixTab.CONTACTS -> ContactsScreen(
-                                        contacts = state.filteredContacts,
+                                        contacts = filteredContacts,
                                         searchQuery = state.contactsSearchQuery,
                                         searchExpanded = state.contactsSearchExpanded,
                                         glassEnabled = glassEnabled,
@@ -462,7 +484,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                 )
 
                                 ZixScreen.Features -> FeaturesScreen(
-                                    features = state.filteredFeatures,
+                                    features = filteredFeatures,
                                     searchQuery = state.featuresSearchQuery,
                                     glassEnabled = glassEnabled,
                                     onSearchChange = viewModel::setFeaturesSearchQuery,
@@ -705,7 +727,15 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                 )
 
                                 is ZixScreen.ChatDetail -> ChatDetailScreen(
-                                    chatSummary = viewModel.getChatSummary(screen.chatId),
+                                    // Reuse the published summary when we have
+                                    // one; getChatSummary() remaps the chat
+                                    // (dates, preview, avatar) on every
+                                    // recomposition and returns a new object.
+                                    chatSummary = remember(screen.chatId, state.chats, state.archivedChats) {
+                                        state.chats.firstOrNull { it.id == screen.chatId }
+                                            ?: state.archivedChats.firstOrNull { it.id == screen.chatId }
+                                            ?: viewModel.getChatSummary(screen.chatId)
+                                    },
                                     fallbackTitle = viewModel.getChatTitle(screen.chatId),
                                     messages = state.activeMessages,
                                     allChats = state.chats,

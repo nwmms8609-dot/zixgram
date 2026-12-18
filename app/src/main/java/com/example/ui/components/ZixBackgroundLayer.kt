@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -77,7 +79,9 @@ fun ZixBackgroundLayer(
                 )
             }
             ZixBackgroundType.IMAGE -> {
-                val hasFile = customImagePath.isNotBlank() && File(customImagePath).exists()
+                val hasFile = remember(customImagePath) {
+                    customImagePath.isNotBlank() && File(customImagePath).exists()
+                }
                 if (hasFile) {
                     val req = remember(customImagePath) {
                         ZixImageRequests.thumbnail(context, customImagePath, 1080)
@@ -275,7 +279,10 @@ private fun LiveAnimatedWallpaperCanvas(
         else -> if (isDark) listOf(Color(0xFF27111E), Color(0xFF4D1E37), Color(0xFFB54969))
         else listOf(Color(0xFFFBE2EB), Color(0xFFF7CBD9), Color(0xFFF0A6BE))
     }
-    val phase = if (animate) {
+    // Keep the phase as State and read it inside the Canvas: reading
+    // .value here recomposed the background (and re-created its draw
+    // lambda) on every animation frame for as long as a chat was open.
+    val phaseState: State<Float> = if (animate) {
         val transition = rememberInfiniteTransition(label = "zixLiveBg")
         transition.animateFloat(
             initialValue = 0f,
@@ -285,12 +292,13 @@ private fun LiveAnimatedWallpaperCanvas(
                 repeatMode = RepeatMode.Restart
             ),
             label = "zixLiveBgPhase"
-        ).value
+        )
     } else {
-        0.5f
+        remember { mutableFloatStateOf(0.5f) }
     }
 
     Canvas(modifier = Modifier.fillMaxSize()) {
+        val phase = phaseState.value
         drawRect(
             brush = Brush.linearGradient(
                 colors = listOf(palette[0], palette[1]),

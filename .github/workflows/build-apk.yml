@@ -1,4 +1,4 @@
-name: Build Zixgram debug APK
+name: Build 2ixgram release APK
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-debug-apk:
+  build-release-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -23,6 +23,10 @@ jobs:
       # but Telegram login shows the API_ID/API_HASH error.
       TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
       TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+      # Sign the release APK with the same stable keystore that signed every
+      # debug APK before 3.0 (see app/build.gradle.kts), so it installs as
+      # an update over the app already on the phone.
+      ZIX_SIGN_RELEASE_WITH_STABLE_KEY: 'true'
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -66,13 +70,16 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      # Release, not debug: debuggable=false lets ART AOT-compile and
+      # optimize, and R8 shrinks/optimizes the code. Debug APKs were the
+      # main reason the app felt slow on the phone.
+      - name: Build release APK
+        run: ./gradlew assembleRelease --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zixgram-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: zixgram-release-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30

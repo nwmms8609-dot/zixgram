@@ -105,6 +105,19 @@ class TdLibRepository private constructor(
             return size > 8
         }
     }
+    // Last automatic DownloadFile request per file id (see
+    // requestFileDownloadIfSmall) and throttles for file-progress updates.
+    private val autoDownloadRequestedAtMs = ConcurrentHashMap<Int, Long>()
+    @Volatile
+    private var lastFileProgressPublishMs: Long = 0L
+    @Volatile
+    private var lastUploadProgressPublishMs: Long = 0L
+    // Previously published UI models, only touched on mappingDispatcher
+    // (single thread). Reusing the old instance when nothing changed keeps
+    // list identity stable so Compose can skip unchanged rows by reference.
+    private var lastChatSummariesById: Map<Long, ChatSummary> = emptyMap()
+    private var lastMessageUiChatId: Long? = null
+    private var lastMessageUiById: Map<Long, ChatMessageUi> = emptyMap()
     private val chatsDirty = AtomicBoolean(false)
     private val messagesDirty = AtomicBoolean(false)
     private val contactsDirty = AtomicBoolean(false)
@@ -251,7 +264,17 @@ class TdLibRepository private constructor(
     private var activeUploadFilePath: String? = null
 
     init {
-        initClient()
+        if (clientGateway is RealTdClientGateway) {
+            // Client.create loads libtdjni and opens the TDLib database;
+            // doing that in the constructor blocked the first frame because
+            // the ViewModel is created on the main thread. The UI already
+            // shows Initializing until the first auth update arrives, and
+            // gateway.send reports an error instead of crashing if anything
+            // races ahead of the native client.
+            scope.launch { initClient() }
+        } else {
+            initClient()
+        }
     }
 
     internal fun <R : TdApi.Object> sendTd(
@@ -631,13 +654,27 @@ class TdLibRepository private constructor(
             }
             is TdApi.UpdateUser -> {
                 val user = obj.user
+                val wasContact = usersMap[user.id]?.isContact == true
                 usersMap[user.id] = user
                 prefetchUserAvatar(user)
                 if (user.id == myUserId) {
                     publishProfile(user, _profile.value.bio)
                 }
-                publishContacts()
-                publishActiveMessages()
+                // TDLib sends UpdateUser for every user it knows about.
+                // Remapping contacts and the whole open chat for a user who
+                // is in neither was constant background work plus a full
+                // uiState emission (and root recomposition) each time.
+                if (user.isContact || wasContact) {
+                    publishContacts()
+                }
+                val cid = activeChatId
+                if (cid != null && activeMessagesMap.values.any { msg ->
+                        msg.chatId == cid &&
+                            (msg.senderId as? TdApi.MessageSenderUser)?.userId == user.id
+                    }
+                ) {
+                    publishActiveMessages()
+                }
             }
             is TdApi.UpdateUserFullInfo -> {
                 if (obj.userId == myUserId) {
@@ -660,7 +697,9 @@ class TdLibRepository private constructor(
             is TdApi.UpdateUserStatus -> {
                 usersMap[obj.userId]?.let { user ->
                     user.status = obj.status
-                    publishContacts()
+                    // Online/offline churn is the most frequent update of
+                    // all; non-contacts don't appear in the contacts list.
+                    if (user.isContact) publishContacts()
                     activeChatId?.let { cid -> publishActiveChatPresence(cid) }
                 }
             }
@@ -713,11 +752,18 @@ class TdLibRepository private constructor(
                     if (remote != null) {
                         val total = maxOf(file.size, file.expectedSize, 1L)
                         val frac = if (remote.isUploadingCompleted) 1f else (remote.uploadedSize.toFloat() / total.toFloat()).coerceIn(0f, 0.98f)
-                        _photoUploadState.value = PhotoUploadUiState(
-                            isUploading = !remote.isUploadingCompleted,
-                            progress = frac,
-                            errorMessage = null
-                        )
+                        // UpdateFile fires many times a second during an
+                        // upload and this state is collected at the app root;
+                        // a progress bar doesn't need more than ~5 updates/s.
+                        val nowMs = System.currentTimeMillis()
+                        if (remote.isUploadingCompleted || nowMs - lastUploadProgressPublishMs >= 200L) {
+                            lastUploadProgressPublishMs = nowMs
+                            _photoUploadState.value = PhotoUploadUiState(
+                                isUploading = !remote.isUploadingCompleted,
+                                progress = frac,
+                                errorMessage = null
+                            )
+                        }
                     }
                 }
                 if (file.local?.isDownloadingCompleted == true && !path.isNullOrEmpty()) {
@@ -743,7 +789,21 @@ class TdLibRepository private constructor(
                             file.remote?.isUploadingCompleted == true
                         )
                 ) {
-                    publishActiveMessages()
+                    // Completion is published immediately so media appears
+                    // the moment it lands. Pure progress ticks are throttled:
+                    // remapping every message in the chat (and recomposing
+                    // the screen) on each of TDLib's many progress updates
+                    // per second was the main jank while media downloaded.
+                    // Note: remote.isUploadingCompleted is also true for
+                    // ordinary received media, so "nothing in flight" is
+                    // the reliable sign that this isn't a progress tick.
+                    val finished = file.local?.isDownloadingActive != true &&
+                        file.remote?.isUploadingActive != true
+                    val nowMs = System.currentTimeMillis()
+                    if (finished || nowMs - lastFileProgressPublishMs >= 300L) {
+                        lastFileProgressPublishMs = nowMs
+                        publishActiveMessages()
+                    }
                 }
             }
         }
@@ -3268,14 +3328,36 @@ class TdLibRepository private constructor(
 
     internal fun requestFileDownloadIfSmall(file: TdApi.File?) {
         if (file == null) return
-        filesMap[file.id] = file
-        val path = file.local?.path
-        if (file.local?.isDownloadingCompleted == true && !path.isNullOrEmpty()) {
-            downloadedFiles[file.id] = path
-        } else if (file.local?.canBeDownloaded == true && file.local?.isDownloadingActive == false) {
-            val size = file.expectedSize
+        // The mapper calls this on every publish with the File object frozen
+        // inside the message/chat. Storing that stale object used to erase
+        // the fresh download progress UpdateFile had just delivered (so the
+        // bubble changed on every publish), and because the stale copy said
+        // "not downloading", DownloadFile was re-sent to TDLib constantly.
+        val known = filesMap.putIfAbsent(file.id, file) ?: file
+        // Except when the incoming copy proves the file finished on disk
+        // and our copy missed it: then the incoming copy wins.
+        val latest = if (file.local?.isDownloadingCompleted == true &&
+            known.local?.isDownloadingCompleted != true
+        ) {
+            filesMap[file.id] = file
+            file
+        } else {
+            known
+        }
+        val path = latest.local?.path
+        if (latest.local?.isDownloadingCompleted == true && !path.isNullOrEmpty()) {
+            downloadedFiles[latest.id] = path
+        } else if (latest.local?.canBeDownloaded == true && latest.local?.isDownloadingActive == false) {
+            val size = latest.expectedSize
             if (size in 1L..2_500_000L) {
-                client.send(TdApi.DownloadFile(file.id, 16, 0, 0, false)) { }
+                // One automatic request per file; retry only after 30s so a
+                // download that failed while offline can still recover.
+                val nowMs = System.currentTimeMillis()
+                val last = autoDownloadRequestedAtMs[latest.id] ?: 0L
+                if (nowMs - last >= 30_000L) {
+                    autoDownloadRequestedAtMs[latest.id] = nowMs
+                    client.send(TdApi.DownloadFile(latest.id, 16, 0, 0, false)) { }
+                }
             }
         }
     }
@@ -3300,8 +3382,11 @@ class TdLibRepository private constructor(
         scope.launch(mappingDispatcher) {
             delay(75)
             chatsDirty.set(false)
+            val previous = lastChatSummariesById
             val allMapped = chatsMap.values.toList()
                 .mapNotNull { TdChatMapper.toChatSummary(it, ::resolveFilePath, isChatForum(it.id)) }
+                .map { summary -> previous[summary.id]?.takeIf { it == summary } ?: summary }
+            lastChatSummariesById = allMapped.associateBy { it.id }
             val mainList = allMapped
                 .filter { !it.isArchived }
                 .sortedWith(
@@ -3333,6 +3418,7 @@ class TdLibRepository private constructor(
                 .filter { it.chatId == chatId }
                 .sortedWith(compareByDescending<TdApi.Message> { it.date }.thenByDescending { it.id })
             val trackedFiles = HashSet<Int>(rawMsgs.size * 2)
+            val previousUi = if (lastMessageUiChatId == chatId) lastMessageUiById else emptyMap()
             val list = rawMsgs.map { msg ->
                 val ui = TdChatMapper.toChatMessageUi(
                     msg = msg,
@@ -3346,8 +3432,10 @@ class TdLibRepository private constructor(
                     failedMessageErrors = failedMessageErrors
                 )
                 ui.media?.fileId?.takeIf { it > 0 }?.let { trackedFiles.add(it) }
-                ui
+                previousUi[ui.id]?.takeIf { it == ui } ?: ui
             }
+            lastMessageUiChatId = chatId
+            lastMessageUiById = list.associateBy { it.id }
             activeMessageFileIds.clear()
             activeMessageFileIds.addAll(trackedFiles)
             if (chatId == activeChatId) {
@@ -3360,7 +3448,10 @@ class TdLibRepository private constructor(
     private fun publishContacts() {
         if (contactsDirty.getAndSet(true)) return
         scope.launch(mappingDispatcher) {
-            delay(80)
+            // Presence/avatar churn only: 400ms still feels instant in the
+            // contacts list, but it stops a steady stream of uiState
+            // emissions while the user is looking at a chat.
+            delay(400)
             contactsDirty.set(false)
             val list = usersMap.values.toList()
                 .filter { it.isContact && it.id != myUserId }

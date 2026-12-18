@@ -55,6 +55,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -470,7 +472,7 @@ fun ChannelCommentsScreen(
     fontSizeScale: Float,
     sendByEnter: Boolean,
     glassEnabled: Boolean,
-    audioPlayback: AudioPlaybackUiState,
+    audioPlayback: State<AudioPlaybackUiState>,
     onBack: () -> Unit,
     onSendComment: (String, Long?) -> Unit,
     onReact: (Long, String, Boolean) -> Unit,
@@ -555,6 +557,13 @@ fun ChannelCommentsScreen(
                     ) { index, msg ->
                         val showDate = index == thread.messages.lastIndex ||
                             msg.dateDayKey != thread.messages[index + 1].dateDayKey
+                        val audioForMessage by remember(msg.id) {
+                            derivedStateOf {
+                                audioPlayback.value
+                                    .takeIf { it.activeMessageId == msg.id }
+                                    ?: AudioPlaybackUiState()
+                            }
+                        }
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (showDate) {
                                 DateSeparatorPill(label = msg.dateGroupLabel)
@@ -566,7 +575,7 @@ fun ChannelCommentsScreen(
                                 isSelectionMode = false,
                                 isSelected = false,
                                 isHighlighted = false,
-                                audioPlayback = audioPlayback,
+                                audioPlayback = audioForMessage,
                                 onClick = { replyingTo = msg },
                                 onLongClick = { replyingTo = msg },
                                 onReplyClick = { },

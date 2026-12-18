@@ -123,6 +123,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -203,7 +204,7 @@ fun ChatDetailScreen(
     contacts: List<ContactUi>,
     stickerSets: List<StickerSetUi>,
     savedGifs: List<SavedGifUi>,
-    audioPlayback: AudioPlaybackUiState,
+    audioPlayback: State<AudioPlaybackUiState>,
     pinnedMessage: ChatMessageUi?,
     chatSearchResults: List<ChatMessageUi>,
     isLoadingMessages: Boolean,
@@ -732,6 +733,16 @@ fun ChatDetailScreen(
                         nextNewer.senderId == msg.senderId &&
                         nextNewer.isOutgoing == msg.isOutgoing &&
                         (nextNewer.dateSec - msg.dateSec) in 0..180
+                    // Only the bubble that's actually playing sees the
+                    // 120ms position ticks; derivedStateOf keeps every
+                    // other row from even being invalidated.
+                    val audioForMessage by remember(msg.id) {
+                        derivedStateOf {
+                            audioPlayback.value
+                                .takeIf { it.activeMessageId == msg.id }
+                                ?: AudioPlaybackUiState()
+                        }
+                    }
                     Column(modifier = Modifier.fillMaxWidth()) {
                         if (showDateHeader) {
                             DateSeparatorPill(label = msg.dateGroupLabel)
@@ -743,7 +754,7 @@ fun ChatDetailScreen(
                             isSelectionMode = selectedMessageIds.isNotEmpty(),
                             isSelected = selectedMessageIds.contains(msg.id),
                             isHighlighted = highlightedMessageId == msg.id,
-                            audioPlayback = audioPlayback,
+                            audioPlayback = audioForMessage,
                             themePreset = activeThemePreset,
                             groupedWithPrev = groupedWithPrev,
                             groupedWithNext = groupedWithNext,
@@ -1747,10 +1758,11 @@ fun ChatDetailScreen(
                             }
                         }
                     } else if (currentPreview != null) {
-                        val isPreviewActive = audioPlayback.activeMessageId == -999L
-                        val isPreviewPlaying = isPreviewActive && audioPlayback.isPlaying
-                        val progress = if (isPreviewActive && audioPlayback.durationMs > 0) {
-                            (audioPlayback.positionMs.toFloat() / audioPlayback.durationMs.toFloat()).coerceIn(0f, 1f)
+                        val previewPlayback = audioPlayback.value
+                        val isPreviewActive = previewPlayback.activeMessageId == -999L
+                        val isPreviewPlaying = isPreviewActive && previewPlayback.isPlaying
+                        val progress = if (isPreviewActive && previewPlayback.durationMs > 0) {
+                            (previewPlayback.positionMs.toFloat() / previewPlayback.durationMs.toFloat()).coerceIn(0f, 1f)
                         } else 0f
                         Row(
                             modifier = Modifier
@@ -1801,7 +1813,7 @@ fun ChatDetailScreen(
                                         .height(24.dp)
                                 )
                                 val durStr = if (isPreviewActive) {
-                                    "${TdMessageFormatter.formatDuration(audioPlayback.positionMs / 1000)} / ${TdMessageFormatter.formatDuration(currentPreview.durationSec)}"
+                                    "${TdMessageFormatter.formatDuration(previewPlayback.positionMs / 1000)} / ${TdMessageFormatter.formatDuration(currentPreview.durationSec)}"
                                 } else {
                                     TdMessageFormatter.formatDuration(currentPreview.durationSec)
                                 }

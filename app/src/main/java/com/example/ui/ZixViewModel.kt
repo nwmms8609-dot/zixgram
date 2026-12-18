@@ -97,6 +97,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -200,18 +201,23 @@ data class ZixUiState(
                 is ChatListFilter.Archive -> archivedChats
                 is ChatListFilter.Folder -> chats.filter { it.folderIds.contains(f.folderId) }
             }
+            // No search: hand back the published list itself instead of a
+            // copy, so the chat list keeps a stable identity.
+            if (chatsSearchQuery.isBlank()) return base
             return base.filter { chat ->
-                chatsSearchQuery.isBlank() ||
-                    chat.title.contains(chatsSearchQuery, ignoreCase = true) ||
+                chat.title.contains(chatsSearchQuery, ignoreCase = true) ||
                     chat.lastMessagePreview.contains(chatsSearchQuery, ignoreCase = true)
             }
         }
 
     val filteredContacts: List<ContactUi>
-        get() = contacts.filter { contact ->
-            contactsSearchQuery.isBlank() ||
+        get() = if (contactsSearchQuery.isBlank()) {
+            contacts
+        } else {
+            contacts.filter { contact ->
                 contact.fullName.contains(contactsSearchQuery, ignoreCase = true) ||
-                contact.username.contains(contactsSearchQuery, ignoreCase = true)
+                    contact.username.contains(contactsSearchQuery, ignoreCase = true)
+            }
         }
 
     val filteredFeatures: List<Pair<ZixFeatureItem, Boolean>>
@@ -246,8 +252,13 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     )
     val translationStates: StateFlow<Map<Long, MessageTranslationUiState>> = translationManager.states
 
+    // Firebase Auth/Firestore first touch does disk IO; the ViewModel is
+    // built on the main thread during the first composition, so keep that
+    // work (and listener registration) on IO. The flows emit the current
+    // value as soon as they're ready.
     val firebaseUser: StateFlow<FirebaseUser?> = firebaseRepo.authStateFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, firebaseRepo.currentFirebaseUser())
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val firebaseConnectionStatus: StateFlow<FirebaseConnectionStatus> = firebaseRepo.connectionStatus
 
@@ -262,6 +273,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             Log.w("ZixFirebase", "Error observing announcements", fsErr ?: err)
             emit(emptyList())
         }
+        .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val contactLinks: StateFlow<List<ContactLinkItem>> = firebaseRepo.observeContactLinks()
@@ -275,6 +287,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             Log.w("ZixFirebase", "Error observing contact links", fsErr ?: err)
             emit(emptyList())
         }
+        .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val appUpdates: StateFlow<List<AppUpdateDoc>> = firebaseRepo.observeUpdates()
@@ -288,6 +301,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             Log.w("ZixFirebase", "Error observing updates", fsErr ?: err)
             emit(emptyList())
         }
+        .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     @kotlin.OptIn(ExperimentalCoroutinesApi::class)
@@ -306,6 +320,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
                     }
             }
         }
+        .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _consentActionBusy = MutableStateFlow(false)
@@ -354,6 +369,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
                     }
             }
         }
+        .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _isForeground = MutableStateFlow(true)
@@ -620,17 +636,33 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             prefsRepo.migrateLegacyPlaintextPinIfNeeded()
         }
         viewModelScope.launch {
+            // The tick fires once per finished sticker/GIF download, and
+            // opening the panel downloads dozens. Reloading every sticker
+            // set from TDLib for each one was a storm of requests and list
+            // replacements; wait for a short quiet moment instead.
+            var pending: Job? = null
             tdRepo.fileDownloadTick.collect {
-                if (_stickerSets.value.isNotEmpty() || _savedGifs.value.isNotEmpty()) {
-                    loadStickersAndGifs()
+                pending?.cancel()
+                pending = launch {
+                    delay(500L)
+                    if (_stickerSets.value.isNotEmpty() || _savedGifs.value.isNotEmpty()) {
+                        loadStickersAndGifs()
+                    }
                 }
             }
         }
         viewModelScope.launch {
+            // Group updates arrive in bursts (title, photo, permissions,
+            // members...); one chat-info reload per burst is enough.
+            var pending: Job? = null
             tdRepo.groupUpdateTick.collect {
-                val cur = currentScreen.value
-                if (cur is ZixScreen.ChatInfo) {
-                    groupAdminRepo.loadChatInfo(cur.chatId)
+                pending?.cancel()
+                pending = launch {
+                    delay(350L)
+                    val cur = currentScreen.value
+                    if (cur is ZixScreen.ChatInfo) {
+                        groupAdminRepo.loadChatInfo(cur.chatId)
+                    }
                 }
             }
         }

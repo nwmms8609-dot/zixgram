@@ -73,6 +73,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -260,14 +261,22 @@ fun MessageBubbleRow(
                 .clip(RoundedCornerShape(14.dp))
                 .background(rowBg)
         ) {
-            val swipeProgress = (abs(swipeOffsetPx.value) / 90f).coerceIn(0f, 1f)
-            if (swipeProgress > 0.04f) {
+            // Reading the drag offset in composition recomposed the whole
+            // bubble on every pointer frame. Composition only needs to
+            // know whether the reply icon exists; its alpha/scale read the
+            // offset inside graphicsLayer, which is a draw-phase read.
+            val showSwipeReplyIcon by remember(message.id) {
+                derivedStateOf { abs(swipeOffsetPx.value) > 3.6f }
+            }
+            if (showSwipeReplyIcon) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .padding(end = 10.dp)
                         .size(32.dp)
                         .graphicsLayer {
+                            val swipeProgress =
+                                (abs(swipeOffsetPx.value) / 90f).coerceIn(0f, 1f)
                             alpha = swipeProgress
                             scaleX = 0.6f + 0.4f * swipeProgress
                             scaleY = 0.6f + 0.4f * swipeProgress

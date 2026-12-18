@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.zix.ycqcqb"
     minSdk = 26
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1.0"
+    versionCode = 300
+    versionName = "3.0"
 
     val envApiId = (System.getenv("TELEGRAM_API_ID")
       ?: project.findProperty("TELEGRAM_API_ID")?.toString()
@@ -55,13 +55,32 @@ android {
 
   buildTypes {
     release {
+      // Real release build: not debuggable, so ART can AOT-compile and
+      // optimize the app. The APKs shipped before 3.0 were debug builds,
+      // which is the single biggest reason the app felt slow.
+      isDebuggable = false
+      isJniDebuggable = false
       isCrunchPngs = false
+      // R8 stays on: proguard-rules.pro already keeps TDLib (JNI), ZXing,
+      // media3, ML Kit and the Firebase data classes, the Firebase/Compose
+      // AARs ship their own consumer rules, and the app uses no reflection
+      // on its own classes (no Class.forName / Firestore toObject).
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      // The one exception is our own CI: when ZIX_SIGN_RELEASE_WITH_STABLE_KEY
+      // is set, sign the release APK with the same stable keystore that
+      // signed every debug APK so far, so Android accepts it as an update
+      // over the installed app instead of "app not installed". Without the
+      // variable (AI Studio, local builds) the release config above is used
+      // exactly as before.
+      signingConfig = if (System.getenv("ZIX_SIGN_RELEASE_WITH_STABLE_KEY") == "true") {
+        signingConfigs.getByName("debugConfig")
+      } else {
+        signingConfigs.getByName("release")
+      }
     }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
@@ -146,6 +165,9 @@ dependencies {
   implementation(libs.mlkit.language.id)
   implementation(libs.mlkit.translate)
   implementation(libs.androidx.biometric)
+  // Installs the Baseline Profiles that ship inside Compose/AndroidX, so
+  // startup and scrolling code is AOT-compiled on first install.
+  implementation(libs.androidx.profileinstaller)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

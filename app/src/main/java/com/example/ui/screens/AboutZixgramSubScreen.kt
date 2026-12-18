@@ -82,6 +82,19 @@ object ZixAboutContent {
     const val WELCOME_TEXT =
         "ברוכים הבאים\nהאפליקציה הזו לא רשמית ונבנתה על ידי צוות Zix. אנחנו מפתחים כבר עשרות אפליקציות, וזו האפליקציה שתמיד, אבל תמיד, נעדכן אותה!"
 
+    val WHATS_NEW_INTRO =
+        "זו לא עוד עדכון קטן — גרסה ${BuildConfig.VERSION_NAME} היא גרסה שונה לגמרי. שכתבנו מחדש חלקים גדולים באפליקציה כדי שהיא תיראה ותרגיש קרובה הרבה יותר לטלגרם המקורי, בלי לוותר על התוספות של Zix."
+
+    val WHATS_NEW_POINTS = listOf(
+        "• עיצוב בסגנון טלגרם המקורי: הממשק שוכתב מחדש — מראה כהה ונקי, סדר מוכר ופחות קישוטים מיותרים.",
+        "• מהיר יותר: האפליקציה בנויה כעת כבניית release אמיתית, והסרנו גורמים שגרמו לגלילה להיתקע. הכול אמור להרגיש מהיר וחלק יותר.",
+        "• בינה מלאכותית: Zix AI מחובר עכשיו למודל AI חינמי, עם מנוע מקומי לגיבוי אם החיבור לא זמין.",
+        "• תיקוני באגים: עברנו על תקלות שעלו בגרסאות הקודמות ותיקנו את מה שמצאנו. אם משהו עדיין לא עובד כמו שצריך, נשמח לשמוע."
+    )
+
+    const val WHATS_NEW_NEXT =
+        "ומה הלאה? בגרסאות הבאות נעבוד על האנימציות ונעדכן אותן במדויק לפי טלגרם המקורי — צעד אחר צעד, בלי להבטיח הכול בבת אחת."
+
     val TERMS_CLAUSES = listOf(
         "1. אופי האפליקציה: 2ixgram היא לקוח טלגרם לא רשמי שנבנה על ידי צוות Zix ומתחבר ישירות לשרתי Telegram באמצעות ספריית TDLib הרשמית. האפליקציה אינה קשורה ל-Telegram Messenger Inc. ואינה מופעלת מטעמה.",
         "2. שימוש מותר ואחריות המשתמש: השימוש באפליקציה כפוף לתנאי השימוש של Telegram ולחוק החל. המשתמש נושא באחריות בלעדית לכל תוכן, מדיה או קובץ שהוא שולח או משתף דרכה.",
@@ -295,10 +308,11 @@ fun AboutZixgramSubScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "גרסה ${BuildConfig.VERSION_NAME} (בנייה ${BuildConfig.VERSION_CODE})",
+                            text = "גרסה ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                             color = c.ac,
                             fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.testTag("about_version_text")
                         )
                         Text(
                             text = "לקוח טלגרם לא רשמי מבית צוות Zix",
@@ -324,7 +338,35 @@ fun AboutZixgramSubScreen(
             }
         }
 
-        // 3. Policies & Legal Expandable Sections
+        // 3. What's New in This Version
+        item {
+            SettingsGroupCard(title = "מה חדש בגרסה ${BuildConfig.VERSION_NAME}") {
+                Text(
+                    text = ZixAboutContent.WHATS_NEW_INTRO,
+                    color = c.ink,
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.testTag("about_whats_new")
+                )
+                ZixAboutContent.WHATS_NEW_POINTS.forEach { point ->
+                    Text(
+                        text = point,
+                        color = c.mut,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                }
+                Text(
+                    text = ZixAboutContent.WHATS_NEW_NEXT,
+                    color = c.ink,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            }
+        }
+
+        // 4. Policies & Legal Expandable Sections
         item {
             SettingsGroupCard(title = "מידע משפטי ומדיניות") {
                 ExpandablePolicyRow(
@@ -432,7 +474,7 @@ fun AboutZixgramSubScreen(
             }
         }
 
-        // 4. Dynamic Contact Links (hidden completely if empty) & Share App
+        // 5. Dynamic Contact Links (hidden completely if empty) & Share App
         item {
             SettingsGroupCard(title = if (enabledContactLinks.isNotEmpty()) "יצירת קשר ושיתוף" else "שיתוף") {
                 if (enabledContactLinks.isNotEmpty()) {

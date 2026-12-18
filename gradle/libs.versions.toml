@@ -46,6 +46,7 @@ media3 = "1.5.1"
 mlkitLanguageId = "17.0.6"
 mlkitTranslate = "17.0.3"
 biometric = "1.1.0"
+profileinstaller = "1.4.1"
 
 
 [libraries]
@@ -110,6 +111,7 @@ androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.re
 mlkit-language-id = { group = "com.google.mlkit", name = "language-id", version.ref = "mlkitLanguageId" }
 mlkit-translate = { group = "com.google.mlkit", name = "translate", version.ref = "mlkitTranslate" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 
 
 [plugins]

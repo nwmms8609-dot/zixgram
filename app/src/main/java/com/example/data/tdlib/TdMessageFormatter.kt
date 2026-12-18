@@ -13,20 +13,37 @@ object TdMessageFormatter {
     private val dateFormat = SimpleDateFormat("dd/MM", Locale.getDefault())
     private val fullDateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
 
+    // Today/yesterday day keys, refreshed at most once a minute. The chat
+    // and message mappers format every row on every publish, and
+    // Calendar.getInstance() is far from free, so building two or three of
+    // them per row added up. Labels already only change on a republish, so
+    // a minute of slack around midnight changes nothing visible.
+    @Volatile
+    private var cachedDayKeys: Triple<Long, Int, Int>? = null
+
+    private fun dayKeyOf(cal: Calendar): Int =
+        cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
+
+    private fun todayAndYesterdayKeys(): Pair<Int, Int> {
+        val nowMs = System.currentTimeMillis()
+        cachedDayKeys?.let { (atMs, today, yesterday) ->
+            if (nowMs - atMs in 0L until 60_000L) return today to yesterday
+        }
+        val cal = Calendar.getInstance()
+        val today = dayKeyOf(cal)
+        cal.add(Calendar.DAY_OF_YEAR, -1)
+        val yesterday = dayKeyOf(cal)
+        cachedDayKeys = Triple(nowMs, today, yesterday)
+        return today to yesterday
+    }
+
     fun formatChatTime(epochSeconds: Int): String {
         if (epochSeconds <= 0) return ""
         val msgDate = Date(epochSeconds.toLong() * 1000L)
-        val msgCal = Calendar.getInstance().apply { time = msgDate }
-        val nowCal = Calendar.getInstance()
-
-        val sameYear = msgCal.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR)
-        val sameDay = sameYear && msgCal.get(Calendar.DAY_OF_YEAR) == nowCal.get(Calendar.DAY_OF_YEAR)
-        if (sameDay) return timeFormat.format(msgDate)
-
-        val yesterdayCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-        val isYesterday = msgCal.get(Calendar.YEAR) == yesterdayCal.get(Calendar.YEAR) &&
-            msgCal.get(Calendar.DAY_OF_YEAR) == yesterdayCal.get(Calendar.DAY_OF_YEAR)
-        if (isYesterday) return "אתמול"
+        val dayKey = dayKeyOf(Calendar.getInstance().apply { time = msgDate })
+        val (today, yesterday) = todayAndYesterdayKeys()
+        if (dayKey == today) return timeFormat.format(msgDate)
+        if (dayKey == yesterday) return "אתמול"
 
         return dateFormat.format(msgDate)
     }
@@ -34,17 +51,10 @@ object TdMessageFormatter {
     fun formatDateSeparator(epochSeconds: Int): Pair<Int, String> {
         if (epochSeconds <= 0) return 0 to ""
         val msgDate = Date(epochSeconds.toLong() * 1000L)
-        val msgCal = Calendar.getInstance().apply { time = msgDate }
-        val dayKey = msgCal.get(Calendar.YEAR) * 1000 + msgCal.get(Calendar.DAY_OF_YEAR)
-        val nowCal = Calendar.getInstance()
-        val sameYear = msgCal.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR)
-        val sameDay = sameYear && msgCal.get(Calendar.DAY_OF_YEAR) == nowCal.get(Calendar.DAY_OF_YEAR)
-        if (sameDay) return dayKey to "היום"
-
-        val yesterdayCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-        val isYesterday = msgCal.get(Calendar.YEAR) == yesterdayCal.get(Calendar.YEAR) &&
-            msgCal.get(Calendar.DAY_OF_YEAR) == yesterdayCal.get(Calendar.DAY_OF_YEAR)
-        if (isYesterday) return dayKey to "אתמול"
+        val dayKey = dayKeyOf(Calendar.getInstance().apply { time = msgDate })
+        val (today, yesterday) = todayAndYesterdayKeys()
+        if (dayKey == today) return dayKey to "היום"
+        if (dayKey == yesterday) return dayKey to "אתמול"
 
         return dayKey to fullDateFormat.format(msgDate)
     }
