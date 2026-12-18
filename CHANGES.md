@@ -200,3 +200,5 @@
 - build-tgcalls.yml בונה עכשיו גם את ה-AAR של מודול `:tgcalls` של TGX ‏(מחלקות `org.webrtc`/`org.jni_zero`) ומקלף debug info מה-`.so`; build-apk.yml מוריד את ה-artifact האחרון המוצלח ואורז את הספריות ב-`jniLibs/arm64-v8a` ואת ה-AAR ב-`app/libs`. אם ה-artifact חסר, ה-APK עדיין נבנה והשיחות נשארות בלי קול, עם הודעה כנה במסך.
 - כללי R8 שומרים על `org.thunderdog.**`, ‏`org.webrtc.**`, ‏`org.jni_zero.**` בלי שינוי שמות, כי הקוד הנייטיב מחפש אותם בשם מדויק.
 - הקול עדיין לא אומת: צריך הרצת build-tgcalls חדשה (עם ה-AAR), בניית APK, ואז שיחה חיה מהטלפון של נועם בשני הכיוונים.
+
+- תיקון בנייה: חבילת הפלטפורמה ל-API 37 נקראת platforms;android-37.0 (עם גרסה מינורית), לא android-37; השם הישן הפיל את כל התקנת ה-SDK ב-CI.
