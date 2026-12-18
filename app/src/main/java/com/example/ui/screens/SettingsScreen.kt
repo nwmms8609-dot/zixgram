@@ -301,22 +301,20 @@ fun SettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 10.dp),
+                    .height(56.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "הגדרות",
                     color = c.ink,
                     fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 100.dp)
                 )
                 Row(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(c.card)
-                        .padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(0.dp)
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     GlassCircleButton(
                         icon = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
@@ -362,9 +360,9 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(c.card)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(21.dp))
+                        .background(if (c.isDark) Color(0xFF17212B) else c.card)
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -413,16 +411,16 @@ fun SettingsScreen(
                     initials = profile.initials,
                     avatarPath = profile.avatarPath,
                     colorIndex = 1,
-                    size = 44.dp,
-                    fontSizeSp = 17
+                    size = 54.dp,
+                    fontSizeSp = 20
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = profile.fullName.ifBlank { "החשבון שלי" },
                         color = c.ink,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -432,7 +430,7 @@ fun SettingsScreen(
                             profile.username.takeIf { it.isNotBlank() }?.let { "\u2066@$it\u2069" }
                         ).ifEmpty { listOf("מחובר") }.joinToString(" • "),
                         color = c.mut,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -464,7 +462,7 @@ fun SettingsScreen(
                                 .weight(1f)
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(if (selected) c.acs else Color.Transparent)
+                                .background(if (selected) (if (c.isDark) Color(0xFF2B5278) else c.acs) else Color.Transparent)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
@@ -510,7 +508,7 @@ fun SettingsScreen(
                                 indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)),
                                 onClick = item.onClick
                             )
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .padding(horizontal = 14.dp, vertical = 11.dp)
                             .testTag(item.testTag),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -534,7 +532,9 @@ fun SettingsScreen(
                                 text = item.title,
                                 color = c.ink,
                                 fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = item.subtitle,

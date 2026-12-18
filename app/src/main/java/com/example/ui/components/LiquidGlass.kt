@@ -2,12 +2,7 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -324,7 +319,8 @@ fun ZixLiquidBottomBar(
     val c = LocalZixColors.current
     val activeIndex = zixNavTabs.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
 
-    // Floating liquid-glass pill, exactly like the reference design.
+    // Telegram-style floating pill: dark #1C2733 (slightly translucent,
+    // the only place translucency is allowed), ~64dp tall, full capsule.
     // floatingEnabled is kept for settings compatibility; the pill is
     // always floating now, it just sits a little lower when disabled.
     val horizontalMargin = 14.dp
@@ -342,8 +338,8 @@ fun ZixLiquidBottomBar(
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .height(66.dp),
-            shape = RoundedCornerShape(28.dp),
+                .height(64.dp),
+            shape = RoundedCornerShape(32.dp),
             glassEnabled = glassEnabled,
             translucent = true
         ) {
@@ -355,25 +351,28 @@ fun ZixLiquidBottomBar(
                 val tabWidth = maxWidth / zixNavTabs.size
                 // In RTL the first tab sits at the right and the pill is
                 // anchored at the start (right) edge, so it slides left
-                // with a negative offset; mirror in LTR.
+                // with a negative offset; mirror in LTR. A short tween
+                // (not a spring) so the indicator glides straight to the
+                // target tab and can never overshoot past the bar's edge
+                // or bounce; the target is clamped inside the bar too.
                 val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                val maxPillTravel = tabWidth * (zixNavTabs.size - 1)
+                val pillTarget = (tabWidth * activeIndex)
+                    .coerceIn(0.dp, maxPillTravel)
                 val pillOffset by animateDpAsState(
-                    targetValue = if (isRtl) -(tabWidth * activeIndex)
-                    else tabWidth * activeIndex,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
+                    targetValue = if (isRtl) -pillTarget else pillTarget,
+                    animationSpec = tween(220, easing = ZixAnim.Decelerate),
                     label = "navSlidingPill"
                 )
 
-                // Sliding liquid pill
+                // Sliding selected pill: dark blue #2B5278 in dark theme
+                // (c.acs), concentric with the outer capsule.
                 Box(
                     modifier = Modifier
                         .offset(x = pillOffset)
                         .width(tabWidth)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(21.dp))
+                        .clip(RoundedCornerShape(26.dp))
                         .background(c.acs)
                 )
 
@@ -393,57 +392,61 @@ fun ZixLiquidBottomBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(21.dp))
+                                // Same capsule radius as the sliding pill
+                                // so the press ripple matches its shape.
+                                // No press-scale: Telegram tabs don't shrink,
+                                // and scaling made icon+label jump.
+                                .clip(RoundedCornerShape(26.dp))
                                 .testTag(spec.testTag)
-                                .zixPressScale(tabInteraction, pressedScale = 0.9f)
                                 .clickable(
                                     interactionSource = tabInteraction,
-                                    indication = null
+                                    indication = zixRipple(c.ink.copy(alpha = 0.08f))
                                 ) { onSelectTab(spec.tab) },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
+                            // Icon box hugs the icon so the unread badge
+                            // can sit right on its top corner, Telegram
+                            // style, instead of floating at the edge of a
+                            // wide box. The icon swaps instantly (filled
+                            // when selected) — no crossfade ghosting.
                             Box(
-                                modifier = Modifier
-                                    .width(60.dp)
-                                    .height(28.dp),
+                                modifier = Modifier.size(24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                AnimatedContent(
-                                    targetState = isSelected,
-                                    transitionSpec = {
-                                        (fadeIn(tween(150, easing = ZixAnim.Decelerate)) +
-                                            scaleIn(
-                                                tween(180, easing = ZixAnim.Decelerate),
-                                                initialScale = 0.8f
-                                            )) togetherWith
-                                            fadeOut(tween(100, easing = ZixAnim.Decelerate))
-                                    },
-                                    label = "navIconSwap"
-                                ) { selected ->
-                                    Icon(
-                                        imageVector = if (selected) spec.activeIcon else spec.inactiveIcon,
-                                        contentDescription = spec.label,
-                                        tint = itemColor,
-                                        modifier = Modifier.size(21.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = if (isSelected) spec.activeIcon else spec.inactiveIcon,
+                                    contentDescription = spec.label,
+                                    tint = itemColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
                                 if (spec.tab == ZixTab.CHATS && unreadCount > 0) {
                                     val badgeText = if (unreadCount > 99) "\u200E99+" else "\u200E$unreadCount"
+                                    // Small capsule badge: 16dp tall, at
+                                    // least 16dp wide (a circle for one
+                                    // digit), growing only as the number
+                                    // needs. Anchored to the icon's top-end
+                                    // corner and nudged half outside it;
+                                    // offset x is physical, so mirror in RTL.
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
-                                            .offset(x = (-1).dp, y = (-2).dp)
-                                            .clip(RoundedCornerShape(9.dp))
+                                            .offset(
+                                                x = if (isRtl) (-8).dp else 8.dp,
+                                                y = (-6).dp
+                                            )
+                                            .height(16.dp)
+                                            .widthIn(min = 16.dp)
+                                            .clip(RoundedCornerShape(8.dp))
                                             .background(if (c.isDark) ZixUnreadBadge else c.ac)
-                                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                            .padding(horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = badgeText,
                                             color = Color.White,
-                                            fontSize = 9.sp,
-                                            lineHeight = 11.sp,
+                                            fontSize = 10.sp,
+                                            lineHeight = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1
                                         )
@@ -454,9 +457,12 @@ fun ZixLiquidBottomBar(
                                 text = spec.label,
                                 color = itemColor,
                                 fontSize = 11.5.sp,
+                                lineHeight = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 2.dp)
                             )
                         }
                     }

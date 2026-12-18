@@ -26,7 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode2
@@ -37,7 +40,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +71,10 @@ import com.example.ui.components.ImageCropOverlay
 import com.example.ui.components.ZixAvatar
 import com.example.ui.components.zixRipple
 import com.example.ui.theme.LocalZixColors
+import com.example.ui.theme.ZixAccentBlue
 import com.example.ui.theme.ZixDangerRed
+import com.example.ui.theme.ZixSuccessGreen
+import com.example.ui.theme.ZixTeal
 
 @Composable
 fun ProfileScreen(
@@ -129,21 +133,20 @@ fun ProfileScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 10.dp),
+                    .height(56.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "פרופיל",
                     color = c.ink,
                     fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 100.dp)
                 )
                 Row(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(c.card)
-                        .padding(horizontal = 4.dp)
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     GlassCircleButton(
                         icon = Icons.Rounded.QrCode2,
@@ -219,7 +222,11 @@ fun ProfileScreen(
                     text = profile.fullName.ifBlank { "השם שלך" },
                     color = c.ink,
                     fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 val subtitle = buildList {
@@ -231,7 +238,10 @@ fun ProfileScreen(
                     text = subtitle,
                     color = c.mut,
                     fontSize = 15.sp,
-                    textAlign = TextAlign.Center
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 if (profile.bio.isNotBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -292,6 +302,82 @@ fun ProfileScreen(
                             modifier = Modifier.weight(1f)
                         )
                         Text("סגור", color = ZixDangerRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Info card (Telegram profile): dark rounded card with colored
+        // icon rows for phone / username / bio, when present.
+        if (profile.phone.isNotBlank() || profile.username.isNotBlank() || profile.bio.isNotBlank()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (c.isDark) Color(0xFF17212B) else c.card)
+                        .padding(vertical = 4.dp)
+                ) {
+                    val infoRows = buildList {
+                        if (profile.phone.isNotBlank()) {
+                            add(Triple(Icons.Rounded.Phone, profile.phone, "מספר טלפון" to ZixSuccessGreen))
+                        }
+                        if (profile.username.isNotBlank()) {
+                            add(Triple(Icons.Rounded.AlternateEmail, "\u2066@${profile.username}\u2069", "שם משתמש" to ZixAccentBlue))
+                        }
+                        if (profile.bio.isNotBlank()) {
+                            add(Triple(Icons.Rounded.Info, profile.bio, "אודות" to ZixTeal))
+                        }
+                    }
+                    infoRows.forEachIndexed { index, (icon, value, labelAndColor) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(labelAndColor.second),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = value,
+                                    color = c.ink,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = labelAndColor.first,
+                                    color = c.mut,
+                                    fontSize = 13.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (index < infoRows.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 60.dp)
+                                    .height(1.dp)
+                                    .background(c.bg)
+                            )
+                        }
                     }
                 }
             }
@@ -574,7 +660,8 @@ private fun TriActionCard(
             color = c.ink,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
     }
 }

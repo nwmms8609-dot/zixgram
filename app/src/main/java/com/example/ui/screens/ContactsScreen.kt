@@ -87,19 +87,21 @@ fun ContactsScreen(
         )
     ) {
         item(key = "contacts_header", contentType = "header") {
-            Row(
+            // Telegram-style centered title; bare search icon at the side.
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 12.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .height(56.dp)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "אנשי קשר",
                     color = c.ink,
-                    fontSize = 22.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 56.dp)
                 )
                 GlassCircleButton(
                     icon = Icons.Rounded.Search,
@@ -107,7 +109,9 @@ fun ContactsScreen(
                     onClick = onToggleSearch,
                     glassEnabled = glassEnabled,
                     showBackground = false,
-                    modifier = Modifier.testTag("contacts_search_toggle")
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .testTag("contacts_search_toggle")
                 )
             }
         }
@@ -133,9 +137,9 @@ fun ContactsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 12.dp)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(c.card)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(21.dp))
+                        .background(if (c.isDark) Color(0xFF17212B) else c.card)
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -212,7 +216,8 @@ fun ContactsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .height(72.dp)
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ZixAvatar(
@@ -220,26 +225,26 @@ fun ContactsScreen(
                             initials = contact.initials,
                             avatarPath = contact.avatarPath,
                             colorIndex = contact.avatarColorIndex,
-                            size = 52.dp,
+                            size = 54.dp,
                             fontSizeSp = 20
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
                                 text = contact.fullName,
                                 color = c.ink,
                                 fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = contact.statusText,
                                 color = if (contact.isOnline) c.ac else c.mut,
-                                fontSize = 14.sp,
+                                fontSize = 15.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

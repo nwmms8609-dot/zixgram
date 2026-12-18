@@ -26,9 +26,13 @@ import androidx.compose.ui.graphics.Color
  *
  *  - Forward navigation: the incoming screen slides in from the side
  *    (from the left in RTL) over ~280ms with a strong decelerate curve,
- *    while the outgoing screen drifts a quarter of its width the other
- *    way and dims slightly (parallax + scrim feel).
+ *    fully opaque, while the outgoing screen drifts a quarter of its
+ *    width the other way (parallax). Neither screen ever fades, so two
+ *    screens' text can never show through each other.
  *  - Back navigation is the exact mirror.
+ *  - Bottom-tab switches are instant, like Telegram: the new tab
+ *    replaces the old one in the same frame, no crossfade/scale of
+ *    full screens (that made both tabs visible, translucent, at once).
  *  - Bottom sheets / menus rise from the bottom with a soft spring and
  *    the backdrop dims gradually.
  *  - Small popups (reactions, long-press menus, scroll-to-bottom FAB)
@@ -67,31 +71,36 @@ object ZixAnim {
         if (!enabled) EnterTransition.None
         else slideInHorizontally(screenTween()) { -it }
 
-    /** Forward (push) exit: parallax drift right by 1/4 + slight dim. */
+    /**
+     * Forward (push) exit: parallax drift right by 1/4, stays fully
+     * opaque — the incoming opaque screen covering it is the only
+     * separation, no fade (a faded screen's text mixes with the new one).
+     */
     fun pushExit(enabled: Boolean): ExitTransition =
         if (!enabled) ExitTransition.None
-        else slideOutHorizontally(screenTween()) { it / 4 } +
-            fadeOut(tween(ScreenDurationMs, easing = Decelerate), targetAlpha = 0.65f)
+        else slideOutHorizontally(screenTween()) { it / 4 }
 
-    /** Back (pop) enter: previous screen returns from its parallax spot. */
+    /** Back (pop) enter: previous screen returns from its parallax spot, opaque. */
     fun popEnter(enabled: Boolean): EnterTransition =
         if (!enabled) EnterTransition.None
-        else slideInHorizontally(screenTween()) { it / 4 } +
-            fadeIn(tween(ScreenDurationMs, easing = Decelerate), initialAlpha = 0.65f)
+        else slideInHorizontally(screenTween()) { it / 4 }
 
     /** Back (pop) exit: current screen slides back out to the left. */
     fun popExit(enabled: Boolean): ExitTransition =
         if (!enabled) ExitTransition.None
         else slideOutHorizontally(screenTween()) { -it }
 
-    /** Bottom-tab switch: gentle fade + tiny scale, no full slide. */
-    fun tabEnter(enabled: Boolean): EnterTransition =
-        if (!enabled) EnterTransition.None
-        else fadeIn(tabTween()) + scaleIn(tabTween(), initialScale = 0.985f)
+    /**
+     * Bottom-tab switch: instant swap, exactly like Telegram. No fade,
+     * no scale — with any enter/exit animation AnimatedContent keeps
+     * both full screens composed together and their text overlaps
+     * translucently. [enabled] is accepted for call-site compatibility;
+     * tabs swap immediately either way. (TabDurationMs stays for the
+     * small in-screen animations that still use it.)
+     */
+    fun tabEnter(enabled: Boolean): EnterTransition = EnterTransition.None
 
-    fun tabExit(enabled: Boolean): ExitTransition =
-        if (!enabled) ExitTransition.None
-        else fadeOut(tween(TabDurationMs * 2 / 3, easing = Decelerate))
+    fun tabExit(enabled: Boolean): ExitTransition = ExitTransition.None
 
     /** Sheet / bottom panel rising from the bottom edge. */
     fun sheetEnter(enabled: Boolean): EnterTransition =

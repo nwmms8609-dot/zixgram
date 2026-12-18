@@ -384,11 +384,13 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         targetState = state.currentScreen,
                         transitionSpec = {
                             // Telegram-style navigation (from Noam's screen
-                            // recording): push slides the new screen in
-                            // from the left (RTL) over a parallax-drifting,
-                            // slightly dimmed previous screen; pop mirrors
-                            // it. Bottom-tab switches only fade/scale.
-                            // Transform+alpha only, so scrolling stays smooth.
+                            // recording): push slides the new, fully opaque
+                            // screen in from the left (RTL) over a
+                            // parallax-drifting previous screen; pop mirrors
+                            // it. Bottom-tab switches are an instant swap
+                            // (no crossfade/scale — that kept both tab
+                            // screens visible and translucent at once, with
+                            // their text mixed together).
                             val enabled = state.prefs.animationsEnabled
                             val from = initialState
                             val to = targetState
@@ -396,7 +398,10 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                 from is ZixScreen.MainTab && to is ZixScreen.MainTab ->
                                     ContentTransform(
                                         ZixAnim.tabEnter(enabled),
-                                        ZixAnim.tabExit(enabled)
+                                        ZixAnim.tabExit(enabled),
+                                        // New tab on top, opaque, from the
+                                        // first frame — never under the old.
+                                        targetContentZIndex = 1f
                                     )
                                 zixIsPush(from, to) -> ContentTransform(
                                     ZixAnim.pushEnter(enabled),
@@ -413,8 +418,10 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         modifier = Modifier.fillMaxSize(),
                         label = "zixScreenTransition"
                     ) { screen ->
-                        // Opaque background + edge shadow on pushed
-                        // screens, like Telegram's sliding page edge.
+                        // Every screen (tabs included) gets a fully
+                        // opaque background, so an incoming screen never
+                        // shows the previous one through it; pushed
+                        // screens also get Telegram's sliding edge shadow.
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()

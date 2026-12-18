@@ -1,8 +1,6 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -20,12 +18,12 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -61,7 +59,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,19 +67,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -98,7 +89,6 @@ import com.example.data.tdlib.PublicChatSearchResultUi
 import com.example.ui.ChatListFilter
 import com.example.ui.components.GlassCircleButton
 import com.example.ui.components.ZixAnim
-import com.example.ui.components.zixPressScale
 import com.example.ui.components.zixRipple
 import com.example.ui.components.ZixAvatar
 import com.example.ui.theme.LocalZixColors
@@ -152,21 +142,18 @@ fun ChatsScreen(
     var folderPickerChat by remember { mutableStateOf<ChatSummary?>(null) }
     var deleteConfirmChat by remember { mutableStateOf<ChatSummary?>(null) }
     var previewPublicChatId by remember { mutableStateOf<Long?>(null) }
-
-    // Gentle fade of the chat rows when the folder/filter changes (Telegram
-    // cross-fades the list). Alpha-only on the rows, so the LazyColumn scroll
-    // state and item keys are untouched.
-    val listAlpha = remember { Animatable(1f) }
-    var previousFilter by remember { mutableStateOf<ChatListFilter?>(null) }
-    LaunchedEffect(selectedFilter) {
-        if (previousFilter == null || previousFilter == selectedFilter || !animationsEnabled) {
-            listAlpha.snapTo(1f)
-        } else {
-            listAlpha.snapTo(0.35f)
-            listAlpha.animateTo(1f, tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate))
+    // Telegram-style: no permanent search bar; tapping the search icon in
+    // the header swaps the header for a search field + cancel.
+    var searchActive by remember { mutableStateOf(searchQuery.isNotBlank()) }
+    val searchFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(searchActive) {
+        if (searchActive) {
+            try { searchFocusRequester.requestFocus() } catch (_: IllegalStateException) { }
         }
-        previousFilter = selectedFilter
     }
+
+    // Folder/filter changes swap the list instantly, like Telegram: no
+    // cross-fade, so two lists never overlap in transparency.
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -181,67 +168,154 @@ fun ChatsScreen(
         )
     ) {
         item(key = "header", contentType = "header") {
-          CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 12.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (searchActive) {
+                // Search mode (Telegram): field + cancel replace the header.
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "2ixgram",
-                        color = c.ink,
-                        fontSize = 23.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.5).sp
-                    )
-                    val badgeLabel = when (connectionState) {
-                        "ConnectionStateWaitingForNetwork" -> "ממתין לרשת..."
-                        "ConnectionStateConnecting" -> "מתחבר..."
-                        "ConnectionStateConnectingToProxy" -> "מתחבר לפרוקסי..."
-                        "ConnectionStateUpdating" -> "מעדכן..."
-                        else -> null
-                    }
-                    if (badgeLabel != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(c.acs)
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = badgeLabel,
-                                color = if (connectionState == "ConnectionStateWaitingForNetwork") ZixDangerRed else c.ac,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(21.dp))
+                            .background(if (c.isDark) Color(0xFF17212B) else c.card)
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = c.mut,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "חיפוש",
+                                    color = c.mut,
+                                    fontSize = 16.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = onSearchChange,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink, fontSize = 16.sp),
+                                cursorBrush = SolidColor(c.ac),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(searchFocusRequester)
+                                    .testTag("chats_search_input")
                             )
                         }
+                        if (isSearching) {
+                            CircularProgressIndicator(
+                                color = c.ac,
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(36.dp)) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "נקה חיפוש",
+                                    tint = c.mut,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            onSearchChange("")
+                            searchActive = false
+                        },
+                        modifier = Modifier.testTag("chats_search_cancel")
+                    ) {
+                        Text(text = "ביטול", color = c.ac, fontSize = 16.sp, maxLines = 1)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassCircleButton(
-                        icon = Icons.Rounded.QrCode2,
-                        contentDescription = "קישור מכשיר",
-                        onClick = onQrClick,
-                        glassEnabled = glassEnabled,
-                        showBackground = false,
-                        modifier = Modifier.testTag("chats_qr_button")
-                    )
-                    Box {
+            } else {
+              CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 10.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "2ixgram",
+                            color = c.ink,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp,
+                            maxLines = 1
+                        )
+                        val badgeLabel = when (connectionState) {
+                            "ConnectionStateWaitingForNetwork" -> "ממתין לרשת..."
+                            "ConnectionStateConnecting" -> "מתחבר..."
+                            "ConnectionStateConnectingToProxy" -> "מתחבר לפרוקסי..."
+                            "ConnectionStateUpdating" -> "מעדכן..."
+                            else -> null
+                        }
+                        if (badgeLabel != null) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(c.acs)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = badgeLabel,
+                                    color = if (connectionState == "ConnectionStateWaitingForNetwork") ZixDangerRed else c.ac,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    // Bare icons, no circle backgrounds (Telegram header).
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         GlassCircleButton(
-                            icon = Icons.Rounded.MoreVert,
-                            contentDescription = "תפריט",
-                            onClick = { menuExpanded = true },
+                            icon = Icons.Rounded.Search,
+                            contentDescription = "חיפוש",
+                            onClick = { searchActive = true },
                             glassEnabled = glassEnabled,
                             showBackground = false,
-                            modifier = Modifier.testTag("chats_more_button")
+                            modifier = Modifier.testTag("chats_search_button")
                         )
+                        GlassCircleButton(
+                            icon = Icons.Rounded.QrCode2,
+                            contentDescription = "קישור מכשיר",
+                            onClick = onQrClick,
+                            glassEnabled = glassEnabled,
+                            showBackground = false,
+                            modifier = Modifier.testTag("chats_qr_button")
+                        )
+                        Box {
+                            GlassCircleButton(
+                                icon = Icons.Rounded.MoreVert,
+                                contentDescription = "תפריט",
+                                onClick = { menuExpanded = true },
+                                glassEnabled = glassEnabled,
+                                showBackground = false,
+                                modifier = Modifier.testTag("chats_more_button")
+                            )
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
@@ -278,74 +352,18 @@ fun ChatsScreen(
                                 }
                             )
                         }
+                        }
                     }
                 }
-            }
-          }
-        }
-
-        // Search input
-        item(key = "search_bar", contentType = "search") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 10.dp)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(c.card)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = c.mut,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = "חיפוש צ’אטים והודעות...",
-                            color = c.mut,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink),
-                        cursorBrush = SolidColor(c.ac),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("chats_search_input")
-                    )
-                }
-                if (isSearching) {
-                    CircularProgressIndicator(
-                        color = c.ac,
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "נקה חיפוש",
-                            tint = c.mut,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+              }
             }
         }
 
-        // Folders & Filter row: a pill indicator slides between tabs
-        // (Telegram-style) instead of each chip painting its own background.
+        // Folders & filter tabs: simple reliable pill. The selected tab
+        // paints its own dark-blue pill exactly around its content and
+        // only the colors animate — no measured bounds, no sliding
+        // indicator that can misalign or clip the text.
+        if (!searchActive) {
         item(key = "filters_row", contentType = "filters") {
             class FilterTab(
                 val key: String,
@@ -382,62 +400,14 @@ fun ChatsScreen(
                     )
                 }
             }
-            val selectedTabKey = tabs.firstOrNull { it.selected }?.key
-
-            // Measured chip bounds (relative to the pill container) so the
-            // indicator can slide to the selected chip at its real size.
-            var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-            val chipRects = remember { mutableStateMapOf<String, IntRect>() }
-            val targetRect = selectedTabKey?.let { chipRects[it] }
-            val pillOffset = remember { Animatable(IntOffset.Zero, IntOffset.VectorConverter) }
-            val pillSize = remember { Animatable(IntSize.Zero, IntSize.VectorConverter) }
-            var lastPillKey by remember { mutableStateOf<String?>(null) }
-            LaunchedEffect(selectedTabKey, targetRect) {
-                val rect = targetRect ?: return@LaunchedEffect
-                val animate = animationsEnabled && lastPillKey != null && lastPillKey != selectedTabKey
-                lastPillKey = selectedTabKey
-                if (animate) {
-                    // Slide + resize together; if the row scrolls mid-slide
-                    // this effect restarts and snaps to the chip instead.
-                    val spec = tween<IntOffset>(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)
-                    pillOffset.animateTo(rect.topLeft, spec)
-                    pillSize.snapTo(rect.size)
-                } else {
-                    pillOffset.snapTo(rect.topLeft)
-                    pillSize.snapTo(rect.size)
-                }
-            }
-            // Keep the pill width in sync while sliding (animateTo above only
-            // moves the offset; resize in parallel).
-            LaunchedEffect(selectedTabKey, targetRect) {
-                val rect = targetRect ?: return@LaunchedEffect
-                if (animationsEnabled && pillSize.value != IntSize.Zero && pillSize.value != rect.size) {
-                    pillSize.animateTo(
-                        rect.size,
-                        tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)
-                    )
-                }
-            }
-
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 8.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(c.card)
-                    .onGloballyPositioned { if (containerCoords?.isAttached != true) containerCoords = it }
+                    .background(if (c.isDark) Color(0xFF17212B) else c.card)
             ) {
-                if (targetRect != null && pillSize.value != IntSize.Zero) {
-                    val density = LocalDensity.current
-                    Box(
-                        modifier = Modifier
-                            .offset { pillOffset.value }
-                            .size(with(density) { DpSize(pillSize.value.width.toDp(), pillSize.value.height.toDp()) })
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(c.acs)
-                    )
-                }
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -450,25 +420,15 @@ fun ChatsScreen(
                             selected = tab.selected,
                             animationsEnabled = animationsEnabled,
                             onClick = tab.onClick,
-                            modifier = Modifier
-                                .testTag(tab.testTag)
-                                .onGloballyPositioned { coords ->
-                                    val container = containerCoords ?: return@onGloballyPositioned
-                                    if (!coords.isAttached || !container.isAttached) return@onGloballyPositioned
-                                    val box = container.localBoundingBoxOf(coords)
-                                    val rect = IntRect(
-                                        box.left.toInt(), box.top.toInt(),
-                                        box.right.toInt(), box.bottom.toInt()
-                                    )
-                                    if (chipRects[tab.key] != rect) chipRects[tab.key] = rect
-                                }
+                            modifier = Modifier.testTag(tab.testTag)
                         )
                     }
                 }
             }
         }
+        }
 
-        if (bannerAnnouncement != null && searchQuery.isBlank()) {
+        if (bannerAnnouncement != null && searchQuery.isBlank() && !searchActive) {
             item(key = "zix_announcement_banner", contentType = "banner") {
                 val actionUrl = bannerAnnouncement.buttonLink.ifBlank { bannerAnnouncement.link }
                 Row(
@@ -534,18 +494,18 @@ fun ChatsScreen(
             }
         }
 
-        if (searchQuery.isBlank() && selectedFilter is ChatListFilter.All) {
+        if (searchQuery.isBlank() && !searchActive && selectedFilter is ChatListFilter.All) {
             item(key = "zix_ai_pinned", contentType = "zix_ai") {
                 ZixAiPinnedRow(onClick = onOpenZixAi)
             }
         }
 
-        if (chats.isEmpty() && searchQuery.isBlank()) {
+        if (chats.isEmpty() && searchQuery.isBlank() && !searchActive) {
             item(key = "empty_chats", contentType = "empty") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .graphicsLayer { alpha = listAlpha.value }
+                        
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -577,7 +537,7 @@ fun ChatsScreen(
                     showDivider = index < chats.lastIndex,
                     onClick = { onChatClick(chat.id) },
                     onLongClick = { actionTargetChat = chat },
-                    modifier = Modifier.graphicsLayer { alpha = listAlpha.value }
+                    modifier = Modifier
                 )
             }
         }
@@ -1027,10 +987,13 @@ private fun ChatRowCard(
             )
             .testTag("chat_item_${chat.id}")
     ) {
+        // Telegram chat row: ~72dp tall, 54dp round avatar at the start
+        // (right in RTL), name + preview, time/unread column at the end.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .height(72.dp)
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ZixAvatar(
@@ -1038,13 +1001,13 @@ private fun ChatRowCard(
                 initials = chat.initials,
                 avatarPath = chat.avatarPath,
                 colorIndex = chat.avatarColorIndex,
-                size = 52.dp,
+                size = 54.dp,
                 fontSizeSp = 20
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1054,7 +1017,7 @@ private fun ChatRowCard(
                         text = chat.title,
                         color = c.ink,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -1064,56 +1027,62 @@ private fun ChatRowCard(
                             imageVector = Icons.AutoMirrored.Rounded.VolumeOff,
                             contentDescription = "מושתק",
                             tint = c.mut,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
                 Text(
                     text = chat.lastMessagePreview.ifBlank { "אין הודעות עדיין" },
                     color = c.mut,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
             Column(
+                modifier = Modifier.height(44.dp),
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (chat.isPinned) {
-                        Icon(
-                            imageVector = Icons.Rounded.PushPin,
-                            contentDescription = "נעוץ",
-                            tint = c.mut,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                    Text(
-                        text = chat.formattedTime,
-                        color = c.mut,
-                        fontSize = 12.sp
-                    )
-                }
+                Text(
+                    text = chat.formattedTime,
+                    color = c.mut,
+                    fontSize = 12.5.sp,
+                    maxLines = 1
+                )
                 if (chat.unreadCount > 0 || chat.isMarkedAsUnread) {
+                    // Small pill badge, sized to its content only.
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(if (chat.isMuted) (if (c.isDark) ZixMutedBadgeDark else c.mut) else (if (c.isDark) ZixUnreadBadge else c.ac))
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                            .height(20.dp)
+                            .widthIn(min = 20.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (chat.isMuted) {
+                                    if (c.isDark) ZixMutedBadgeDark else c.mut
+                                } else {
+                                    if (c.isDark) ZixUnreadBadge else c.ac
+                                }
+                            )
+                            .padding(horizontal = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = if (chat.unreadCount > 0) chat.unreadCount.toString() else "•",
                             color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
                         )
                     }
+                } else if (chat.isPinned) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = "נעוץ",
+                        tint = c.mut,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
@@ -1137,6 +1106,21 @@ private fun FilterChipTab(
 ) {
     val c = LocalZixColors.current
     val chipInteraction = remember(title) { MutableInteractionSource() }
+    // Color-only animation: the selected pill is this tab's own
+    // background, always exactly the size of its content.
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) {
+            if (c.isDark) Color(0xFF2B5278) else c.acs
+        } else {
+            Color.Transparent
+        },
+        animationSpec = if (animationsEnabled) {
+            tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)
+        } else {
+            tween(0)
+        },
+        label = "filterChipBgColor"
+    )
     val textColor by animateColorAsState(
         targetValue = if (selected) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut,
         animationSpec = if (animationsEnabled) {
@@ -1149,8 +1133,8 @@ private fun FilterChipTab(
     Box(
         modifier = modifier
             .height(36.dp)
-            .zixPressScale(chipInteraction, pressedScale = 0.96f)
             .clip(RoundedCornerShape(18.dp))
+            .background(bgColor)
             .clickable(
                 interactionSource = chipInteraction,
                 indication = zixRipple(
@@ -1158,28 +1142,29 @@ private fun FilterChipTab(
                 ),
                 onClick = onClick
             )
-            .padding(horizontal = 15.dp),
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = title,
             color = textColor,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            fontSize = 13.5.sp,
-            maxLines = 1
+            fontSize = 14.sp,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
 
 /**
- * Pinned Zix AI chat at the top of the chat list, flat like a pinned
- * Telegram chat row (no card, no gradient).
+ * Pinned Zix AI chat at the top of the chat list, in the same flat
+ * Telegram chat-row style as the regular rows (72dp, 54dp avatar).
  */
 @Composable
 private fun ZixAiPinnedRow(onClick: () -> Unit) {
     val c = LocalZixColors.current
     val rowInteraction = remember { MutableInteractionSource() }
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
@@ -1192,12 +1177,13 @@ private fun ZixAiPinnedRow(onClick: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .height(72.dp)
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(54.dp)
                     .clip(androidx.compose.foundation.shape.CircleShape)
                     .background(Color(0xFF2AABEE)),
                 contentAlignment = Alignment.Center
@@ -1206,13 +1192,13 @@ private fun ZixAiPinnedRow(onClick: () -> Unit) {
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = "Zix AI",
                     tint = Color.White,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(27.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1235,25 +1221,39 @@ private fun ZixAiPinnedRow(onClick: () -> Unit) {
                             text = "AI",
                             color = c.ac,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
                 }
                 Text(
                     text = "סיכום • תרגום • עזרה בכתיבה • שאלות",
                     color = c.mut,
-                    fontSize = 13.5.sp,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Icon(
-                imageVector = Icons.Rounded.PushPin,
-                contentDescription = "מוצמד",
-                tint = c.mut,
-                modifier = Modifier.size(14.dp)
-            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(
+                modifier = Modifier.height(44.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Spacer(modifier = Modifier.height(17.dp))
+                Icon(
+                    imageVector = Icons.Rounded.PushPin,
+                    contentDescription = "מוצמד",
+                    tint = c.mut,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
+        HorizontalDivider(
+            color = c.line,
+            thickness = 1.dp,
+            modifier = Modifier.padding(start = 76.dp)
+        )
     }
 }
 
@@ -1304,7 +1304,8 @@ private fun PublicChatResultRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .height(72.dp)
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ZixAvatar(
@@ -1312,11 +1313,11 @@ private fun PublicChatResultRow(
                 initials = item.initials,
                 avatarPath = item.avatarPath,
                 colorIndex = item.avatarColorIndex,
-                size = 48.dp,
-                fontSizeSp = 17
+                size = 54.dp,
+                fontSizeSp = 20
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1324,8 +1325,8 @@ private fun PublicChatResultRow(
                     Text(
                         text = item.title,
                         color = c.ink,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -1353,7 +1354,7 @@ private fun PublicChatResultRow(
                 Text(
                     text = subtitle,
                     color = c.mut,
-                    fontSize = 13.sp,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1363,7 +1364,7 @@ private fun PublicChatResultRow(
             HorizontalDivider(
                 color = c.line,
                 thickness = 1.dp,
-                modifier = Modifier.padding(start = 72.dp)
+                modifier = Modifier.padding(start = 76.dp)
             )
         }
     }
