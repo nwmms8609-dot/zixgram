@@ -12,11 +12,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +57,7 @@ import com.example.ui.ZixScreen
 import com.example.ui.ZixTab
 import com.example.ui.ZixViewModel
 import com.example.ui.components.SnowOverlay
+import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixBackgroundLayer
 import com.example.ui.components.ZixLiquidBottomBar
 import com.example.ui.screens.AboutZixgramSubScreen
@@ -384,17 +383,46 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                     AnimatedContent(
                         targetState = state.currentScreen,
                         transitionSpec = {
-                            // Short, simple fade+slide only — no scale/blur,
-                            // so screen switches never fight list scrolling.
-                            val duration = if (state.prefs.animationsEnabled) 200 else 0
-                            (fadeIn(tween(duration)) +
-                                slideInHorizontally(tween(duration)) { it / 16 }) togetherWith
-                                fadeOut(tween(duration * 3 / 4))
+                            // Telegram-style navigation (from Noam's screen
+                            // recording): push slides the new screen in
+                            // from the left (RTL) over a parallax-drifting,
+                            // slightly dimmed previous screen; pop mirrors
+                            // it. Bottom-tab switches only fade/scale.
+                            // Transform+alpha only, so scrolling stays smooth.
+                            val enabled = state.prefs.animationsEnabled
+                            val from = initialState
+                            val to = targetState
+                            when {
+                                from is ZixScreen.MainTab && to is ZixScreen.MainTab ->
+                                    ContentTransform(
+                                        ZixAnim.tabEnter(enabled),
+                                        ZixAnim.tabExit(enabled)
+                                    )
+                                zixIsPush(from, to) -> ContentTransform(
+                                    ZixAnim.pushEnter(enabled),
+                                    ZixAnim.pushExit(enabled),
+                                    targetContentZIndex = 1f
+                                )
+                                else -> ContentTransform(
+                                    ZixAnim.popEnter(enabled),
+                                    ZixAnim.popExit(enabled),
+                                    targetContentZIndex = 0f
+                                )
+                            }
                         },
                         modifier = Modifier.fillMaxSize(),
                         label = "zixScreenTransition"
                     ) { screen ->
-                        Box(modifier = Modifier.fillMaxSize()) {
+                        // Opaque background + edge shadow on pushed
+                        // screens, like Telegram's sliding page edge.
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .shadow(
+                                    elevation = if (screen is ZixScreen.MainTab) 0.dp else 18.dp
+                                )
+                                .background(c.bg)
+                        ) {
                             when (screen) {
                                 is ZixScreen.MainTab -> when (screen.tab) {
                                     ZixTab.CHATS -> ChatsScreen(
@@ -431,7 +459,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         hasSavedMessages = state.profile.userId > 0L,
                                         onOpenSavedMessages = viewModel::openSavedMessages,
                                         onGlobalMessageClick = { cid, mid -> viewModel.openChat(cid, mid) },
-                                        onOpenZixAi = viewModel::openZixAi
+                                        onOpenZixAi = viewModel::openZixAi,
+                                        animationsEnabled = state.prefs.animationsEnabled
                                     )
                                     ZixTab.CONTACTS -> ContactsScreen(
                                         contacts = filteredContacts,
@@ -441,7 +470,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onToggleSearch = viewModel::toggleContactsSearchExpanded,
                                         onSearchChange = viewModel::setContactsSearchQuery,
                                         onContactClick = viewModel::openContactChat,
-                                        onBackToChats = { viewModel.selectTab(ZixTab.CHATS) }
+                                        onBackToChats = { viewModel.selectTab(ZixTab.CHATS) },
+                                        animationsEnabled = state.prefs.animationsEnabled
                                     )
                                     ZixTab.SETTINGS -> SettingsScreen(
                                         profile = state.profile,
@@ -454,7 +484,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onBackToChats = { viewModel.selectTab(ZixTab.CHATS) },
                                         themeMode = state.prefs.themeMode,
                                         onSelectThemeMode = viewModel::setThemeMode,
-                                        onOpenSavedMessages = if (state.profile.userId > 0L) viewModel::openSavedMessages else null
+                                        onOpenSavedMessages = if (state.profile.userId > 0L) viewModel::openSavedMessages else null,
+                                        animationsEnabled = state.prefs.animationsEnabled
                                     )
                                     ZixTab.PROFILE -> ProfileScreen(
                                         profile = state.profile,
@@ -475,7 +506,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onShowError = viewModel::showDemoMessage,
                                         onToggleTheme = toggleThemeQuick,
                                         onLogOutClick = { showLogoutConfirm = true },
-                                        onBackToChats = { viewModel.selectTab(ZixTab.CHATS) }
+                                        onBackToChats = { viewModel.selectTab(ZixTab.CHATS) },
+                                        animationsEnabled = state.prefs.animationsEnabled
                                     )
                                 }
 
@@ -747,6 +779,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                     chatSearchResults = state.chatSearchResults,
                                     isLoadingMessages = state.isLoadingMessages,
                                     glassEnabled = glassEnabled,
+                                    animationsEnabled = state.prefs.animationsEnabled,
                                     roundedBubbles = roundedBubbles,
                                     wallpaperId = state.prefs.chatWallpaperId,
                                     customWallpaperPath = state.prefs.customWallpaperPath,
@@ -975,14 +1008,19 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                     }
 
                     // Show floating liquid-glass nav bar on main tabs & Features (hidden inside ChatDetail, ForumTopics, ChannelComments, ChatInfo, SettingsDetail)
-                    if (state.currentScreen is ZixScreen.MainTab || state.currentScreen is ZixScreen.Features) {
+                    AnimatedVisibility(
+                        visible = state.currentScreen is ZixScreen.MainTab ||
+                            state.currentScreen is ZixScreen.Features,
+                        enter = ZixAnim.sheetEnter(state.prefs.animationsEnabled),
+                        exit = ZixAnim.sheetExit(state.prefs.animationsEnabled),
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    ) {
                         ZixLiquidBottomBar(
                             activeTab = state.activeNavTab,
                             unreadCount = state.totalUnreadCount,
                             glassEnabled = glassEnabled,
                             floatingEnabled = floatingNav,
-                            onSelectTab = viewModel::selectTab,
-                            modifier = Modifier.align(Alignment.BottomCenter)
+                            onSelectTab = viewModel::selectTab
                         )
                     }
                 }
@@ -998,7 +1036,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                     profile = state.profile,
                     glassEnabled = glassEnabled,
                     onOpenScanner = viewModel::openQrScanner,
-                    onDismiss = viewModel::dismissQrSheet
+                    onDismiss = viewModel::dismissQrSheet,
+                    animationsEnabled = state.prefs.animationsEnabled
                 )
                 if (showQrScanner) {
                     QrDesktopScannerOverlay(
@@ -1029,7 +1068,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         isBusy = consentActionBusy,
                         errorMessage = consentActionError,
                         onApprove = { email -> viewModel.approveReportingConsent(activity, email) },
-                        onDecline = viewModel::declineReportingConsent
+                        onDecline = viewModel::declineReportingConsent,
+                        animationsEnabled = state.prefs.animationsEnabled
                     )
                 } else if (firstLaunchIntroAnnouncement != null) {
                     val actionUrl = firstLaunchIntroAnnouncement.buttonLink.ifBlank { firstLaunchIntroAnnouncement.link }
@@ -1132,3 +1172,24 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     }
 }
 
+
+/**
+ * Whether navigating [from] -> [to] is a forward push (new page slides
+ * in over the old one) rather than a back pop. Bottom-tab switches are
+ * handled separately before this is consulted.
+ */
+private fun zixIsPush(from: ZixScreen, to: ZixScreen): Boolean = when {
+    from is ZixScreen.MainTab -> true
+    to is ZixScreen.MainTab -> false
+    from is ZixScreen.ChatDetail &&
+        (to is ZixScreen.ChatInfo || to is ZixScreen.ChannelComments) -> true
+    (from is ZixScreen.ChatInfo || from is ZixScreen.ChannelComments) &&
+        to is ZixScreen.ChatDetail -> false
+    from is ZixScreen.ForumTopics && to is ZixScreen.ChatDetail -> true
+    from is ZixScreen.ChatDetail && to is ZixScreen.ForumTopics -> false
+    from is ZixScreen.ChatInfo && to is ZixScreen.ForumTopics -> false
+    from is ZixScreen.ForumTopics && to is ZixScreen.ChatInfo -> true
+    from is ZixScreen.SettingsDetail && to is ZixScreen.SettingsDetail ->
+        to.section == SettingsSection.ZIX_DESIGN
+    else -> true
+}

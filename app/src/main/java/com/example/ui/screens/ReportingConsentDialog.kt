@@ -48,7 +48,8 @@ fun ReportingConsentDialog(
     isBusy: Boolean,
     errorMessage: String?,
     onApprove: (email: String) -> Unit,
-    onDecline: () -> Unit
+    onDecline: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") animationsEnabled: Boolean = true
 ) {
     val c = LocalZixColors.current
     var email by remember(initialEmail) { mutableStateOf(initialEmail) }
@@ -56,6 +57,7 @@ fun ReportingConsentDialog(
     AlertDialog(
         onDismissRequest = { if (!isBusy) onDecline() },
         containerColor = c.card,
+        shape = RoundedCornerShape(28.dp),
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

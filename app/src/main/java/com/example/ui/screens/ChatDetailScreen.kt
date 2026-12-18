@@ -19,6 +19,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -40,6 +43,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -180,7 +184,9 @@ import com.example.media.RecordedVoiceResult
 import com.example.media.VoiceRecorderHelper
 import com.example.ui.components.GlassCircleButton
 import com.example.ui.components.ZixAvatar
+import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixBackgroundLayer
+import com.example.ui.components.zixRipple
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixChatThemePresets
 import com.example.ui.theme.ZixChatWallpaperPresets
@@ -224,6 +230,7 @@ fun ChatDetailScreen(
     stickerQuickSwitchEnabled: Boolean = true,
     perChatBackgroundEnabled: Boolean = true,
     compactBubbleDensity: Boolean = false,
+    animationsEnabled: Boolean = true,
     chatThemeColorIndex: Int? = null,
     activeChatPresence: ActiveChatPresenceUi = ActiveChatPresenceUi(),
     fontSizeScale: Float = 1.0f,
@@ -291,6 +298,42 @@ fun ChatDetailScreen(
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+
+    // New-message enter animation: remember the newest message id that
+    // was already there when the chat opened. Only messages newer than
+    // that baseline animate in (fade + small slide from below); history
+    // loading and scrolling never replay it (entered ids are remembered).
+    val chatAnimKey = chatSummary?.id ?: fallbackTitle
+    var initialMaxMessageId by remember(chatAnimKey) { mutableStateOf<Long?>(null) }
+    var enteredMessageIds by remember(chatAnimKey) { mutableStateOf<Set<Long>>(emptySet()) }
+    var lastNewestMessageId by remember(chatAnimKey) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(chatAnimKey, messages.isEmpty(), isLoadingMessages) {
+        if (initialMaxMessageId == null) {
+            initialMaxMessageId = when {
+                messages.isNotEmpty() -> messages.maxOf { it.id }
+                !isLoadingMessages -> Long.MIN_VALUE
+                else -> null
+            }
+        }
+    }
+    val newestMessage = messages.firstOrNull()
+    LaunchedEffect(chatAnimKey, newestMessage?.id) {
+        val newest = newestMessage ?: return@LaunchedEffect
+        val prevNewestId = lastNewestMessageId
+        lastNewestMessageId = newest.id
+        // Smooth-scroll to the bottom for a genuinely new message, but
+        // only when the user sent it or is already near the bottom --
+        // never yank them away while reading history.
+        if (prevNewestId != null && newest.id > prevNewestId &&
+            (newest.isOutgoing || listState.firstVisibleItemIndex <= 2)
+        ) {
+            if (animationsEnabled) {
+                listState.animateScrollToItem(0)
+            } else {
+                listState.scrollToItem(0)
+            }
+        }
+    }
 
     var draftText by rememberSaveable { mutableStateOf("") }
     var selectedMessageIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -743,6 +786,9 @@ fun ChatDetailScreen(
                                 ?: AudioPlaybackUiState()
                         }
                     }
+                    val isFreshMessage = initialMaxMessageId != null &&
+                        msg.id > (initialMaxMessageId ?: Long.MAX_VALUE)
+                    val bubbleContent: @Composable () -> Unit = {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         if (showDateHeader) {
                             DateSeparatorPill(label = msg.dateGroupLabel)
@@ -839,8 +885,24 @@ fun ChatDetailScreen(
                                 }
                             },
                             animatedBubbleThemes = animatedBubbleThemes,
-                            compactDensity = compactBubbleDensity
+                            compactDensity = compactBubbleDensity,
+                            animationsEnabled = animationsEnabled
                         )
+                    }
+                    }
+                    if (isFreshMessage) {
+                        AnimatedVisibility(
+                            visible = enteredMessageIds.contains(msg.id),
+                            enter = ZixAnim.messageEnter(animationsEnabled),
+                            exit = ExitTransition.None
+                        ) { bubbleContent() }
+                        LaunchedEffect(msg.id) {
+                            if (!enteredMessageIds.contains(msg.id)) {
+                                enteredMessageIds = enteredMessageIds + msg.id
+                            }
+                        }
+                    } else {
+                        bubbleContent()
                     }
                 }
                 item(key = "load_older_button", contentType = "load_more") {
@@ -858,7 +920,7 @@ fun ChatDetailScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(c.acs)
-                                .clickable(onClick = onLoadOlder)
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f)), onClick = onLoadOlder)
                                 .padding(horizontal = 14.dp, vertical = 6.dp)
                         )
                     }
@@ -961,7 +1023,7 @@ fun ChatDetailScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(16.dp))
-                            .clickable(onClick = onOpenChatInfo)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f)), onClick = onOpenChatInfo)
                             .padding(vertical = 2.dp, horizontal = 2.dp)
                             .testTag("chat_header_info_button"),
                         verticalAlignment = Alignment.CenterVertically
@@ -1247,7 +1309,7 @@ fun ChatDetailScreen(
                             .clip(RoundedCornerShape(18.dp))
                             .background(c.card)
                             .border(1.dp, c.line, RoundedCornerShape(18.dp))
-                            .clickable { jumpToMessage(pinnedMessage.id) }
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { jumpToMessage(pinnedMessage.id) }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                             .testTag("pinned_message_banner"),
                         verticalAlignment = Alignment.CenterVertically
@@ -1284,8 +1346,8 @@ fun ChatDetailScreen(
         }
         AnimatedVisibility(
             visible = showScrollToBottom,
-            enter = fadeIn() + scaleIn(initialScale = 0.8f),
-            exit = fadeOut() + scaleOut(targetScale = 0.8f),
+            enter = ZixAnim.popupEnter(animationsEnabled),
+            exit = ZixAnim.popupExit(animationsEnabled),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
@@ -1296,8 +1358,14 @@ fun ChatDetailScreen(
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(c.card)
-                    .clickable {
-                        coroutineScope.launch { listState.animateScrollToItem(0) }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) {
+                        coroutineScope.launch {
+                            if (animationsEnabled) {
+                                listState.animateScrollToItem(0)
+                            } else {
+                                listState.scrollToItem(0)
+                            }
+                        }
                     }
                     .testTag("chat_scroll_to_bottom"),
                 contentAlignment = Alignment.Center
@@ -1425,7 +1493,7 @@ fun ChatDetailScreen(
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(16.dp))
                             .background(c.ac)
-                            .clickable(onClick = onJoinChat)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(Color.White.copy(alpha = 0.16f)), onClick = onJoinChat)
                             .padding(horizontal = 18.dp, vertical = 14.dp)
                             .testTag("chat_join_button"),
                         contentAlignment = Alignment.Center
@@ -1455,7 +1523,7 @@ fun ChatDetailScreen(
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(20.dp))
-                                .clickable { onToggleMute(!chatAccess.isMuted) }
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onToggleMute(!chatAccess.isMuted) }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("channel_mute_toggle"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1482,7 +1550,7 @@ fun ChatDetailScreen(
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(c.acs)
-                                    .clickable { onOpenLinkedChat(chatAccess.linkedChatId) }
+                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onOpenLinkedChat(chatAccess.linkedChatId) }
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
                                     .testTag("channel_discussion_button"),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1977,8 +2045,14 @@ fun ChatDetailScreen(
                             AnimatedContent(
                                 targetState = showSendMode,
                                 transitionSpec = {
-                                    (fadeIn(tween(130)) + scaleIn(tween(130), initialScale = 0.78f)) togetherWith
-                                        (fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.78f))
+                                    if (animationsEnabled) {
+                                        (fadeIn(tween(160, easing = ZixAnim.Decelerate)) +
+                                            scaleIn(tween(160, easing = ZixAnim.Decelerate), initialScale = 0.7f)) togetherWith
+                                            (fadeOut(tween(120, easing = ZixAnim.Decelerate)) +
+                                                scaleOut(tween(120, easing = ZixAnim.Decelerate), targetScale = 0.7f))
+                                    } else {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    }
                                 },
                                 label = "composerSendMicMorph"
                             ) { isSendMode ->
@@ -1989,13 +2063,29 @@ fun ChatDetailScreen(
                                     var sendPopped by remember(sendActive) { mutableStateOf(false) }
                                     LaunchedEffect(sendActive) { if (sendActive) sendPopped = true }
                                     val pulseScale by animateFloatAsState(
-                                        targetValue = if (sendPopped) 1f else 0.82f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMedium
-                                        ),
+                                        targetValue = if (!animationsEnabled || sendPopped) 1f else 0.82f,
+                                        animationSpec = if (animationsEnabled) {
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMedium
+                                            )
+                                        } else {
+                                            tween(0)
+                                        },
                                         label = "sendButtonPop"
                                     )
+                                    // Small rotate-in as mic morphs to send.
+                                    val sendIconRotation = remember {
+                                        Animatable(if (animationsEnabled) -30f else 0f)
+                                    }
+                                    LaunchedEffect(Unit) {
+                                        if (animationsEnabled) {
+                                            sendIconRotation.animateTo(
+                                                0f,
+                                                tween(160, easing = ZixAnim.Decelerate)
+                                            )
+                                        }
+                                    }
                                     val sendIcon = when {
                                         activeEdit != null -> Icons.Rounded.Check
                                         sendButtonStyle == ZixSendButtonStyle.ROCKET -> Icons.Rounded.RocketLaunch
@@ -2014,6 +2104,7 @@ fun ChatDetailScreen(
                                             .clip(CircleShape)
                                             .background(if (sendActive) activeThemePreset.accent else c.acs)
                                             .combinedClickable(
+                                                interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(Color.White.copy(alpha = 0.16f)),
                                                 enabled = draftText.isNotBlank(),
                                                 onClick = {
                                                     if (activeEdit == null && slowModeBlocked) {
@@ -2054,11 +2145,26 @@ fun ChatDetailScreen(
                                                 imageVector = sendIcon,
                                                 contentDescription = if (activeEdit != null) "שמור עריכה" else "שלח",
                                                 tint = if (draftText.isNotBlank()) Color.White else activeThemePreset.accent,
-                                                modifier = Modifier.size(21.dp)
+                                                modifier = Modifier
+                                                    .size(21.dp)
+                                                    .graphicsLayer {
+                                                        rotationZ = sendIconRotation.value
+                                                    }
                                             )
                                         }
                                     }
                                 } else if (canSendVoice) {
+                                    val micIconRotation = remember {
+                                        Animatable(if (animationsEnabled) 30f else 0f)
+                                    }
+                                    LaunchedEffect(Unit) {
+                                        if (animationsEnabled) {
+                                            micIconRotation.animateTo(
+                                                0f,
+                                                tween(160, easing = ZixAnim.Decelerate)
+                                            )
+                                        }
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
@@ -2146,7 +2252,11 @@ fun ChatDetailScreen(
                                             imageVector = Icons.Rounded.Mic,
                                             contentDescription = "הקלט הודעה קולית",
                                             tint = Color.White,
-                                            modifier = Modifier.size(21.dp)
+                                            modifier = Modifier
+                                                .size(21.dp)
+                                                .graphicsLayer {
+                                                    rotationZ = micIconRotation.value
+                                                }
                                         )
                                     }
                                 }
@@ -2166,7 +2276,7 @@ fun ChatDetailScreen(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(c.card)
-                                        .clickable {
+                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) {
                                             emojiPanelInitialTab = 1
                                             emojiPanelInitialSetIdx = idx
                                             showEmojiPanel = true
@@ -2185,7 +2295,11 @@ fun ChatDetailScreen(
                         }
                     }
 
-                    AnimatedVisibility(visible = showEmojiPanel && canOpenEmojiPanel) {
+                    AnimatedVisibility(
+                        visible = showEmojiPanel && canOpenEmojiPanel,
+                        enter = ZixAnim.sheetEnter(animationsEnabled),
+                        exit = ZixAnim.sheetExit(animationsEnabled)
+                    ) {
                         EmojiStickerGifPanel(
                             stickerSets = stickerSets,
                             savedGifs = savedGifs,
@@ -2364,6 +2478,7 @@ fun ChatDetailScreen(
             hasProtectedContent = chatAccess.hasProtectedContent,
             canReact = canReactInChat,
             translationState = translationStates[menuMsg.id],
+            animationsEnabled = animationsEnabled,
             onDismiss = {
                 actionMenuMessage = null
                 actionMenuCaps = null

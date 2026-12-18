@@ -10,9 +10,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.GlassCircleButton
 import com.example.ui.components.LiquidGlassSurface
+import com.example.ui.components.ZixAnim
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixAccentBlueBright
 import com.example.ui.theme.ZixAccentBlueDeep
@@ -593,14 +591,7 @@ private fun ZixAiBubble(message: ZixAiMessage, animateIn: Boolean) {
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = tween(220)) +
-            slideInVertically(
-                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
-            ) { fullHeight -> fullHeight / 3 } +
-            scaleIn(
-                initialScale = 0.96f,
-                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
-            )
+        enter = ZixAnim.messageEnter(true)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -1,8 +1,17 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,7 +83,9 @@ import com.example.data.firebase.ZixFirebaseRulesHelper
 import com.example.data.tdlib.ProfileUi
 import com.example.ui.SettingsSection
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixAvatar
+import com.example.ui.components.zixRipple
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixSelectedTextDark
 import com.example.ui.theme.ThemeMode
@@ -107,7 +118,8 @@ fun SettingsScreen(
     onBackToChats: () -> Unit,
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onSelectThemeMode: ((ThemeMode) -> Unit)? = null,
-    onOpenSavedMessages: (() -> Unit)? = null
+    onOpenSavedMessages: (() -> Unit)? = null,
+    animationsEnabled: Boolean = true
 ) {
     BackHandler { onBackToChats() }
 
@@ -330,8 +342,22 @@ fun SettingsScreen(
           }
         }
 
-        if (searchExpanded) {
-            item {
+        item {
+            AnimatedVisibility(
+                visible = searchExpanded,
+                enter = if (animationsEnabled) {
+                    expandVertically(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)) +
+                        fadeIn(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate))
+                } else {
+                    EnterTransition.None
+                },
+                exit = if (animationsEnabled) {
+                    shrinkVertically(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)) +
+                        fadeOut(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate))
+                } else {
+                    ExitTransition.None
+                }
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -374,7 +400,10 @@ fun SettingsScreen(
                     .padding(bottom = 12.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(c.card)
-                    .clickable { onOpenSection(SettingsSection.ACCOUNT) }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
+                    ) { onOpenSection(SettingsSection.ACCOUNT) }
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("settings_account_card"),
                 verticalAlignment = Alignment.CenterVertically
@@ -436,7 +465,10 @@ fun SettingsScreen(
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(if (selected) c.acs else Color.Transparent)
-                                .clickable { onSelectThemeMode(mode) }
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
+                                ) { onSelectThemeMode(mode) }
                                 .testTag(iconAndTag.second),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
@@ -473,7 +505,11 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(onClick = item.onClick)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)),
+                                onClick = item.onClick
+                            )
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                             .testTag(item.testTag),
                         verticalAlignment = Alignment.CenterVertically
@@ -527,7 +563,11 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
                     .background(c.card)
-                    .clickable(onClick = onLogOutClick)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)),
+                        onClick = onLogOutClick
+                    )
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("settings_logout_button"),
                 verticalAlignment = Alignment.CenterVertically

@@ -2,7 +2,12 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -65,6 +70,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -160,7 +167,7 @@ fun GlassCircleButton(
                 .clip(CircleShape)
                 .clickable(
                     interactionSource = interactionSource,
-                    indication = null,
+                    indication = zixRipple(),
                     onClick = onClick
                 ),
             contentAlignment = Alignment.Center
@@ -346,9 +353,17 @@ fun ZixLiquidBottomBar(
                     .padding(6.dp)
             ) {
                 val tabWidth = maxWidth / zixNavTabs.size
+                // In RTL the first tab sits at the right and the pill is
+                // anchored at the start (right) edge, so it slides left
+                // with a negative offset; mirror in LTR.
+                val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 val pillOffset by animateDpAsState(
-                    targetValue = tabWidth * activeIndex,
-                    animationSpec = tween(200),
+                    targetValue = if (isRtl) -(tabWidth * activeIndex)
+                    else tabWidth * activeIndex,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
                     label = "navSlidingPill"
                 )
 
@@ -394,12 +409,25 @@ fun ZixLiquidBottomBar(
                                     .height(28.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = if (isSelected) spec.activeIcon else spec.inactiveIcon,
-                                    contentDescription = spec.label,
-                                    tint = itemColor,
-                                    modifier = Modifier.size(21.dp)
-                                )
+                                AnimatedContent(
+                                    targetState = isSelected,
+                                    transitionSpec = {
+                                        (fadeIn(tween(150, easing = ZixAnim.Decelerate)) +
+                                            scaleIn(
+                                                tween(180, easing = ZixAnim.Decelerate),
+                                                initialScale = 0.8f
+                                            )) togetherWith
+                                            fadeOut(tween(100, easing = ZixAnim.Decelerate))
+                                    },
+                                    label = "navIconSwap"
+                                ) { selected ->
+                                    Icon(
+                                        imageVector = if (selected) spec.activeIcon else spec.inactiveIcon,
+                                        contentDescription = spec.label,
+                                        tint = itemColor,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
                                 if (spec.tab == ZixTab.CHATS && unreadCount > 0) {
                                     val badgeText = if (unreadCount > 99) "\u200E99+" else "\u200E$unreadCount"
                                     Box(

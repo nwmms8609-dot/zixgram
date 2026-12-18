@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,7 @@ import com.example.data.tdlib.ProfileUi
 import com.example.ui.components.GlassCircleButton
 import com.example.ui.components.ImageCropOverlay
 import com.example.ui.components.ZixAvatar
+import com.example.ui.components.zixRipple
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
 
@@ -90,7 +92,8 @@ fun ProfileScreen(
     onShowError: (String) -> Unit,
     onToggleTheme: () -> Unit,
     onLogOutClick: () -> Unit,
-    onBackToChats: () -> Unit
+    onBackToChats: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") animationsEnabled: Boolean = true
 ) {
     BackHandler { onBackToChats() }
 
@@ -159,7 +162,8 @@ fun ProfileScreen(
                         )
                         DropdownMenu(
                             expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false }
+                            onDismissRequest = { menuExpanded = false },
+                            shape = RoundedCornerShape(16.dp)
                         ) {
                             if (!profile.avatarPath.isNullOrBlank()) {
                                 DropdownMenuItem(
@@ -273,7 +277,10 @@ fun ProfileScreen(
                             .clip(RoundedCornerShape(14.dp))
                             .background(ZixDangerRed.copy(alpha = 0.12f))
                             .border(1.dp, ZixDangerRed.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                            .clickable { onClearErrors() }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
+                            ) { onClearErrors() }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -464,6 +471,7 @@ fun ProfileScreen(
         AlertDialog(
             onDismissRequest = { showEditDialog = false },
             containerColor = c.card,
+            shape = RoundedCornerShape(28.dp),
             title = { Text("עריכת פרופיל", color = c.ink, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -546,7 +554,11 @@ private fun TriActionCard(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
             .background(c.card)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)),
+                onClick = onClick
+            )
             .padding(vertical = 14.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)

@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -9,6 +11,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -95,6 +100,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.ZixImageRequests
 import com.example.data.tdlib.ChatMessageUi
@@ -108,13 +114,16 @@ import com.example.data.tdlib.TdMessageFormatter
 import com.example.data.translate.MessageTranslationUiState
 import com.example.data.translate.ZixTranslationManager
 import com.example.media.AudioPlaybackUiState
+import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixAvatar
+import com.example.ui.components.zixRipple
 import com.example.ui.theme.ChatThemePreset
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixChatThemePresets
 import com.example.ui.theme.ZixDangerRed
 import com.example.ui.theme.ZixDarkGlassBubble
 import com.example.ui.theme.ZixAvatarPalette
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -178,7 +187,8 @@ fun MessageBubbleRow(
     onToggleTranslation: () -> Unit = {},
     onVotePoll: (Int) -> Unit = {},
     animatedBubbleThemes: Boolean = false,
-    compactDensity: Boolean = false
+    compactDensity: Boolean = false,
+    animationsEnabled: Boolean = true
 ) {
     val c = LocalZixColors.current
     val scope = rememberCoroutineScope()
@@ -226,10 +236,15 @@ fun MessageBubbleRow(
     val incomingColor = if (c.isDark) ZixDarkGlassBubble else Color.White
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (showQuickReactionsBar && canReact) {
+        // Telegram-style anchored popup: fast scale + fade in/out.
+        AnimatedVisibility(
+            visible = showQuickReactionsBar && canReact,
+            enter = ZixAnim.popupEnter(animationsEnabled),
+            exit = ZixAnim.popupExit(animationsEnabled),
+            modifier = Modifier.align(if (message.isOutgoing) Alignment.Start else Alignment.End)
+        ) {
             Row(
                 modifier = Modifier
-                    .align(if (message.isOutgoing) Alignment.Start else Alignment.End)
                     .padding(bottom = 4.dp, start = 6.dp, end = 6.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(c.card)
@@ -243,7 +258,7 @@ fun MessageBubbleRow(
                             .size(32.dp)
                             .clip(CircleShape)
                             .background(if (alreadyChosen) themePreset.accent.copy(alpha = 0.22f) else Color.Transparent)
-                            .clickable {
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) {
                                 onReactionClick(emoji, alreadyChosen)
                                 showQuickReactionsBar = false
                             },
@@ -275,11 +290,13 @@ fun MessageBubbleRow(
                         .padding(end = 10.dp)
                         .size(32.dp)
                         .graphicsLayer {
+                            // Full size/opacity exactly at the reply
+                            // threshold, with a slight overshoot feel.
                             val swipeProgress =
-                                (abs(swipeOffsetPx.value) / 90f).coerceIn(0f, 1f)
+                                (abs(swipeOffsetPx.value) / 74f).coerceIn(0f, 1f)
                             alpha = swipeProgress
-                            scaleX = 0.6f + 0.4f * swipeProgress
-                            scaleY = 0.6f + 0.4f * swipeProgress
+                            scaleX = 0.5f + 0.6f * swipeProgress
+                            scaleY = 0.5f + 0.6f * swipeProgress
                         }
                         .clip(CircleShape)
                         .background(themePreset.accent.copy(alpha = 0.22f)),
@@ -302,30 +319,61 @@ fun MessageBubbleRow(
                     }
                     .then(
                         if (!isSelectionMode) {
-                            Modifier.pointerInput(message.id) {
+                            Modifier.pointerInput(message.id, animationsEnabled) {
                                 var triggered = false
+                                var rawOffset = 0f
+                                // Follows the finger 1:1 up to the reply
+                                // threshold, then rubber-band resistance;
+                                // release springs back like Telegram.
+                                fun settleSwipe() {
+                                    rawOffset = 0f
+                                    scope.launch {
+                                        if (animationsEnabled) {
+                                            swipeOffsetPx.animateTo(
+                                                0f,
+                                                spring(
+                                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                )
+                                            )
+                                        } else {
+                                            swipeOffsetPx.snapTo(0f)
+                                        }
+                                    }
+                                }
                                 detectHorizontalDragGestures(
-                                    onDragStart = { triggered = false },
+                                    onDragStart = {
+                                        triggered = false
+                                        rawOffset = swipeOffsetPx.value
+                                        scope.launch { swipeOffsetPx.stop() }
+                                    },
                                     onHorizontalDrag = { change, dragAmount ->
                                         change.consume()
-                                        val next = (swipeOffsetPx.value + dragAmount).coerceIn(-120f, 120f)
-                                        scope.launch { swipeOffsetPx.snapTo(next) }
-                                        if (!triggered && abs(next) >= 74f) {
+                                        rawOffset += dragAmount
+                                        val absRaw = abs(rawOffset)
+                                        val effective = if (absRaw <= 74f) {
+                                            rawOffset
+                                        } else {
+                                            val sign = if (rawOffset >= 0f) 1f else -1f
+                                            sign * (74f + (absRaw - 74f) * 0.35f)
+                                                .coerceAtMost(110f)
+                                        }
+                                        scope.launch { swipeOffsetPx.snapTo(effective) }
+                                        if (!triggered && absRaw >= 74f) {
                                             triggered = true
                                         }
                                     },
                                     onDragEnd = {
                                         if (triggered) onSwipeReply()
-                                        scope.launch { swipeOffsetPx.animateTo(0f, tween(150)) }
+                                        settleSwipe()
                                     },
-                                    onDragCancel = {
-                                        scope.launch { swipeOffsetPx.animateTo(0f, tween(150)) }
-                                    }
+                                    onDragCancel = { settleSwipe() }
                                 )
                             }
                         } else Modifier
                     )
                     .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f)),
                         onClick = {
                             if (showQuickReactionsBar) {
                                 showQuickReactionsBar = false
@@ -416,7 +464,7 @@ fun MessageBubbleRow(
                         .padding(bottom = 5.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(replyBg)
-                        .clickable { onReplyClick(message.replyToMessageId) }
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onReplyClick(message.replyToMessageId) }
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -597,6 +645,7 @@ fun MessageBubbleRow(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     message.reactions.forEach { reaction ->
+                        val chipInteraction = remember(reaction.emoji) { MutableInteractionSource() }
                         val pillBg = when {
                             reaction.isChosen && message.isOutgoing -> Color.White.copy(alpha = 0.28f)
                             reaction.isChosen -> c.ac.copy(alpha = 0.22f)
@@ -609,7 +658,7 @@ fun MessageBubbleRow(
                                 .background(pillBg)
                                 .then(
                                     if (canReact) {
-                                        Modifier.clickable { onReactionClick(reaction.emoji, reaction.isChosen) }
+                                        Modifier.clickable(interactionSource = chipInteraction, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onReactionClick(reaction.emoji, reaction.isChosen) }
                                     } else {
                                         Modifier
                                     }
@@ -708,7 +757,7 @@ fun MessageBubbleRow(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (message.isOutgoing) Color.White.copy(alpha = 0.22f) else c.ac.copy(alpha = 0.15f))
-                                .clickable(onClick = onRetrySend)
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f)), onClick = onRetrySend)
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                                 .testTag("failed_retry_button_${message.id}"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -731,7 +780,7 @@ fun MessageBubbleRow(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(ZixDangerRed.copy(alpha = 0.28f))
-                                .clickable(onClick = onDeleteFailed)
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f)), onClick = onDeleteFailed)
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                                 .testTag("failed_delete_button_${message.id}"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -768,7 +817,7 @@ fun MessageBubbleRow(
                         .background(
                             if (message.isOutgoing && !isSticker) Color.White.copy(alpha = 0.14f) else c.acs.copy(alpha = 0.7f)
                         )
-                        .clickable(onClick = onOpenComments)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f)), onClick = onOpenComments)
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("message_comments_button_${message.id}"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1436,7 +1485,7 @@ private fun PollBubbleContent(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(optBg)
-                    .clickable(enabled = !poll.isClosed) { onVoteOption(idx) }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f)), enabled = !poll.isClosed) { onVoteOption(idx) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1642,6 +1691,7 @@ fun MessageActionDialog(
     hasProtectedContent: Boolean = false,
     canReact: Boolean = true,
     translationState: MessageTranslationUiState? = null,
+    animationsEnabled: Boolean = true,
     onDismiss: () -> Unit,
     onReact: (String) -> Unit,
     onReply: () -> Unit,
@@ -1658,91 +1708,129 @@ fun MessageActionDialog(
     onReport: () -> Unit
 ) {
     val c = LocalZixColors.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = c.card,
-        title = if (canReact) {
-            {
+    val scope = rememberCoroutineScope()
+    // Long-press menu + reactions pop in/out with a fast scale + fade,
+    // like Telegram. A plain Dialog (not AlertDialog) lets the whole
+    // card animate; actions run after the exit animation so a follow-up
+    // dialog never overlaps the closing menu.
+    var visible by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    fun close(action: () -> Unit = {}) {
+        if (closing) return
+        closing = true
+        if (!animationsEnabled) {
+            action()
+            onDismiss()
+            return
+        }
+        visible = false
+        scope.launch {
+            delay(ZixAnim.PopupDurationMs.toLong())
+            action()
+            onDismiss()
+        }
+    }
+    Dialog(onDismissRequest = { close() }) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = ZixAnim.popupEnter(animationsEnabled),
+            exit = ZixAnim.popupExit(animationsEnabled)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(c.card)
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
+            ) {
+                if (canReact) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        quickReactionEmojis.forEach { emoji ->
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(c.acs)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = zixRipple(c.ink.copy(alpha = 0.10f))
+                                    ) { close { onReact(emoji) } },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(text = emoji, fontSize = 18.sp)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 430.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (capabilities.canReply) {
+                        MsgActionItem(Icons.AutoMirrored.Rounded.Reply, "השב") { close { onReply() } }
+                    }
+                    if (ZixTranslationManager.hasTranslatableContent(message)) {
+                        val isTranslatedShown = (translationState as? MessageTranslationUiState.Translated)?.showTranslation == true
+                        if (isTranslatedShown) {
+                            MsgActionItem(Icons.Rounded.VisibilityOff, "הסתר תרגום") {
+                                close { onToggleHideTranslation() }
+                            }
+                        } else {
+                            MsgActionItem(Icons.Rounded.Translate, "תרגם") {
+                                close { onTranslate() }
+                            }
+                        }
+                    }
+                    if (capabilities.canCopy && !hasProtectedContent && message.text.isNotBlank()) {
+                        MsgActionItem(Icons.Rounded.ContentCopy, "העתק טקסט") { close { onCopy() } }
+                    }
+                    if (capabilities.canForward && !hasProtectedContent) {
+                        MsgActionItem(Icons.AutoMirrored.Rounded.Forward, "העבר") { close { onForward() } }
+                    }
+                    if (capabilities.canEdit) {
+                        MsgActionItem(Icons.Rounded.Edit, "ערוך") { close { onEdit() } }
+                    }
+                    if (capabilities.canPin) {
+                        MsgActionItem(
+                            Icons.Rounded.PushPin,
+                            if (message.isPinned) "בטל נעיצה" else "נעץ הודעה"
+                        ) { close { onPinToggle() } }
+                    }
+                    MsgActionItem(Icons.Rounded.SelectAll, "בחר מרובים") { close { onSelectMultiple() } }
+                    if (!hasProtectedContent) {
+                        MsgActionItem(Icons.Rounded.Share, "שתף") { close { onShare() } }
+                    }
+                    if (capabilities.canSaveMedia && !hasProtectedContent) {
+                        MsgActionItem(Icons.Rounded.SaveAlt, "שמור מדיה למכשיר") { close { onSaveMedia() } }
+                    }
+                    if (capabilities.canReport) {
+                        MsgActionItem(Icons.Rounded.Flag, "דווח") { close { onReport() } }
+                    }
+                    if (capabilities.canDeleteForSelf) {
+                        MsgActionItem(Icons.Rounded.DeleteOutline, "מחק", tint = ZixDangerRed) {
+                            close { onDelete() }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    quickReactionEmojis.forEach { emoji ->
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(c.acs)
-                                .clickable {
-                                    onReact(emoji)
-                                    onDismiss()
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(text = emoji, fontSize = 18.sp)
-                        }
+                    TextButton(onClick = { close() }) {
+                        Text("ביטול", color = c.ac)
                     }
                 }
-            }
-        } else null,
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (capabilities.canReply) {
-                    MsgActionItem(Icons.AutoMirrored.Rounded.Reply, "השב") { onReply(); onDismiss() }
-                }
-                if (ZixTranslationManager.hasTranslatableContent(message)) {
-                    val isTranslatedShown = (translationState as? MessageTranslationUiState.Translated)?.showTranslation == true
-                    if (isTranslatedShown) {
-                        MsgActionItem(Icons.Rounded.VisibilityOff, "הסתר תרגום") {
-                            onToggleHideTranslation()
-                            onDismiss()
-                        }
-                    } else {
-                        MsgActionItem(Icons.Rounded.Translate, "תרגם") {
-                            onTranslate()
-                            onDismiss()
-                        }
-                    }
-                }
-                if (capabilities.canCopy && !hasProtectedContent && message.text.isNotBlank()) {
-                    MsgActionItem(Icons.Rounded.ContentCopy, "העתק טקסט") { onCopy(); onDismiss() }
-                }
-                if (capabilities.canForward && !hasProtectedContent) {
-                    MsgActionItem(Icons.AutoMirrored.Rounded.Forward, "העבר") { onForward(); onDismiss() }
-                }
-                if (capabilities.canEdit) {
-                    MsgActionItem(Icons.Rounded.Edit, "ערוך") { onEdit(); onDismiss() }
-                }
-                if (capabilities.canPin) {
-                    MsgActionItem(
-                        Icons.Rounded.PushPin,
-                        if (message.isPinned) "בטל נעיצה" else "נעץ הודעה"
-                    ) { onPinToggle(); onDismiss() }
-                }
-                MsgActionItem(Icons.Rounded.SelectAll, "בחר מרובים") { onSelectMultiple(); onDismiss() }
-                if (!hasProtectedContent) {
-                    MsgActionItem(Icons.Rounded.Share, "שתף") { onShare(); onDismiss() }
-                }
-                if (capabilities.canSaveMedia && !hasProtectedContent) {
-                    MsgActionItem(Icons.Rounded.SaveAlt, "שמור מדיה למכשיר") { onSaveMedia(); onDismiss() }
-                }
-                if (capabilities.canReport) {
-                    MsgActionItem(Icons.Rounded.Flag, "דווח") { onReport(); onDismiss() }
-                }
-                if (capabilities.canDeleteForSelf) {
-                    MsgActionItem(Icons.Rounded.DeleteOutline, "מחק", tint = ZixDangerRed) {
-                        onDelete()
-                        onDismiss()
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("ביטול", color = c.ac)
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -1752,12 +1840,13 @@ private fun MsgActionItem(
     tint: Color = LocalZixColors.current.ink,
     onClick: () -> Unit
 ) {
+    val c = LocalZixColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f)), onClick = onClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1804,7 +1893,7 @@ fun ForwardChatPickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { onSelectChat(chat, sendWithoutQuote) }
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onSelectChat(chat, sendWithoutQuote) }
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1908,7 +1997,7 @@ fun ReportMessagesDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(c.acs)
-                            .clickable { onSubmitOption(opt.id, extraNote) }
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onSubmitOption(opt.id, extraNote) }
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Text(text = opt.text, color = c.ink, fontSize = 14.sp)

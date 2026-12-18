@@ -5,6 +5,7 @@ import android.app.TimePickerDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -83,6 +85,7 @@ import com.example.data.tdlib.StickerSetUi
 import com.example.data.tdlib.StickerUi
 import com.example.data.tdlib.TdMessageFormatter
 import com.example.ui.components.ZixAvatar
+import com.example.ui.components.zixRipple
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixSelectedTextDark
 import com.example.ui.theme.ZixAccentBlue
@@ -124,7 +127,10 @@ fun AttachMenuBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = c.card
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = c.card,
+        scrimColor = Color.Black.copy(alpha = 0.45f)
     ) {
         Column(
             modifier = Modifier
@@ -204,7 +210,7 @@ private fun AttachOptionTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f)), onClick = onClick)
             .padding(10.dp)
             .testTag(tag)
     ) {
@@ -610,7 +616,7 @@ fun ContactPickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { onSelectContact(contact) }
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onSelectContact(contact) }
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -698,7 +704,7 @@ fun EmojiStickerGifPanel(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { onPickEmoji(emoji) },
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onPickEmoji(emoji) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(text = emoji, fontSize = 24.sp)
@@ -723,7 +729,7 @@ fun EmojiStickerGifPanel(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (sel) c.acs else Color.Transparent)
-                                    .clickable { selectedSetIdx = idx }
+                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { selectedSetIdx = idx }
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
@@ -756,7 +762,7 @@ fun EmojiStickerGifPanel(
                                     .aspectRatio(1f)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(c.bg)
-                                    .clickable { onPickSticker(st) },
+                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onPickSticker(st) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (stickerReq != null) {
@@ -796,7 +802,7 @@ fun EmojiStickerGifPanel(
                                     .aspectRatio(1.2f)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(c.bg)
-                                    .clickable { onPickGif(gif) },
+                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onPickGif(gif) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (thumbReq != null) {
@@ -830,7 +836,7 @@ private fun PanelTabPill(
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) c.acs else Color.Transparent)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f)), onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)

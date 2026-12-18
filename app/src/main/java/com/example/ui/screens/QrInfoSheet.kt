@@ -2,10 +2,9 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.tdlib.ProfileUi
 import com.example.ui.components.QrCodeCard
+import com.example.ui.components.ZixAnim
 import com.example.ui.theme.LocalZixColors
 
 @Composable
@@ -45,7 +46,8 @@ fun QrInfoSheet(
     profile: ProfileUi,
     glassEnabled: Boolean,
     onOpenScanner: () -> Unit = {},
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    animationsEnabled: Boolean = true
 ) {
     BackHandler(enabled = visible) { onDismiss() }
 
@@ -61,8 +63,8 @@ fun QrInfoSheet(
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(),
-            exit = fadeOut()
+            enter = fadeIn(tween(ZixAnim.SheetDurationMs, easing = ZixAnim.Decelerate)),
+            exit = fadeOut(tween(ZixAnim.SheetDurationMs * 3 / 4, easing = ZixAnim.Decelerate))
         ) {
             Box(
                 modifier = Modifier
@@ -78,8 +80,8 @@ fun QrInfoSheet(
 
         AnimatedVisibility(
             visible = visible,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
+            enter = ZixAnim.sheetEnter(animationsEnabled),
+            exit = ZixAnim.sheetExit(animationsEnabled),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             val sheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
@@ -99,6 +101,14 @@ fun QrInfoSheet(
                     .padding(horizontal = 22.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Box(
+                    modifier = Modifier
+                        .width(40.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(c.line)
+                )
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = "כרטיס 2ixgram וחיבור",
                     color = c.ink,

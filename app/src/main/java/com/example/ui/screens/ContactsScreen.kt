@@ -2,8 +2,16 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,9 +41,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -44,7 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.tdlib.ContactUi
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixAvatar
+import com.example.ui.components.zixRipple
 import com.example.ui.theme.LocalZixColors
 
 @Composable
@@ -56,7 +68,8 @@ fun ContactsScreen(
     onToggleSearch: () -> Unit,
     onSearchChange: (String) -> Unit,
     onContactClick: (Long) -> Unit,
-    onBackToChats: () -> Unit
+    onBackToChats: () -> Unit,
+    animationsEnabled: Boolean = true
 ) {
     BackHandler { onBackToChats() }
 
@@ -100,7 +113,21 @@ fun ContactsScreen(
         }
 
         item(key = "contacts_search", contentType = "search") {
-            AnimatedVisibility(visible = searchExpanded) {
+            AnimatedVisibility(
+                visible = searchExpanded,
+                enter = if (animationsEnabled) {
+                    expandVertically(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)) +
+                        fadeIn(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate))
+                } else {
+                    EnterTransition.None
+                },
+                exit = if (animationsEnabled) {
+                    shrinkVertically(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)) +
+                        fadeOut(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate))
+                } else {
+                    ExitTransition.None
+                }
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -176,7 +203,10 @@ fun ContactsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onContactClick(contact.userId) }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
+                        ) { onContactClick(contact.userId) }
                         .testTag("contact_item_${contact.userId}")
                 ) {
                     Row(

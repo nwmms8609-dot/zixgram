@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.Animatable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,6 +60,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +70,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.toSize
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toDpSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -82,7 +98,9 @@ import com.example.data.tdlib.GlobalSearchMessageUi
 import com.example.data.tdlib.PublicChatSearchResultUi
 import com.example.ui.ChatListFilter
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixAnim
 import com.example.ui.components.zixPressScale
+import com.example.ui.components.zixRipple
 import com.example.ui.components.ZixAvatar
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
@@ -126,7 +144,8 @@ fun ChatsScreen(
     hasSavedMessages: Boolean = false,
     onOpenSavedMessages: () -> Unit = {},
     onGlobalMessageClick: (Long, Long) -> Unit = { chatId, _ -> onChatClick(chatId) },
-    onOpenZixAi: () -> Unit = {}
+    onOpenZixAi: () -> Unit = {},
+    animationsEnabled: Boolean = true
 ) {
     val c = LocalZixColors.current
     var menuExpanded by remember { mutableStateOf(false) }
@@ -134,6 +153,21 @@ fun ChatsScreen(
     var folderPickerChat by remember { mutableStateOf<ChatSummary?>(null) }
     var deleteConfirmChat by remember { mutableStateOf<ChatSummary?>(null) }
     var previewPublicChatId by remember { mutableStateOf<Long?>(null) }
+
+    // Gentle fade of the chat rows when the folder/filter changes (Telegram
+    // cross-fades the list). Alpha-only on the rows, so the LazyColumn scroll
+    // state and item keys are untouched.
+    val listAlpha = remember { Animatable(1f) }
+    var previousFilter by remember { mutableStateOf<ChatListFilter?>(null) }
+    LaunchedEffect(selectedFilter) {
+        if (previousFilter == null || previousFilter == selectedFilter || !animationsEnabled) {
+            listAlpha.snapTo(1f)
+        } else {
+            listAlpha.snapTo(0.35f)
+            listAlpha.animateTo(1f, tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate))
+        }
+        previousFilter = selectedFilter
+    }
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -211,7 +245,8 @@ fun ChatsScreen(
                         )
                         DropdownMenu(
                             expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false }
+                            onDismissRequest = { menuExpanded = false },
+                            shape = RoundedCornerShape(16.dp)
                         ) {
                             if (hasSavedMessages) {
                                 DropdownMenuItem(
@@ -310,57 +345,128 @@ fun ChatsScreen(
             }
         }
 
-        // Folders & Filter row
+        // Folders & Filter row: a pill indicator slides between tabs
+        // (Telegram-style) instead of each chip painting its own background.
         item(key = "filters_row", contentType = "filters") {
-          Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 8.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(c.card)
-                .padding(4.dp)
-          ) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                item(key = "f_all", contentType = "filter_chip") {
-                    FilterChipTab(
-                        title = "כל הצ’אטים",
-                        selected = selectedFilter is ChatListFilter.All,
-                        onClick = { onSelectFilter(ChatListFilter.All) },
-                        modifier = Modifier.testTag("filter_all_chats")
-                    )
-                }
-                item(key = "f_unread", contentType = "filter_chip") {
-                    FilterChipTab(
-                        title = "לא נקראו",
-                        selected = selectedFilter is ChatListFilter.Unread,
-                        onClick = { onSelectFilter(ChatListFilter.Unread) },
-                        modifier = Modifier.testTag("filter_unread_chats")
-                    )
-                }
+            class FilterTab(
+                val key: String,
+                val title: String,
+                val selected: Boolean,
+                val testTag: String,
+                val onClick: () -> Unit
+            )
+            val tabs = buildList {
+                add(FilterTab("f_all", "כל הצ’אטים", selectedFilter is ChatListFilter.All, "filter_all_chats") {
+                    onSelectFilter(ChatListFilter.All)
+                })
+                add(FilterTab("f_unread", "לא נקראו", selectedFilter is ChatListFilter.Unread, "filter_unread_chats") {
+                    onSelectFilter(ChatListFilter.Unread)
+                })
                 if (archivedCount > 0 || selectedFilter is ChatListFilter.Archive) {
-                    item(key = "f_archive", contentType = "filter_chip") {
-                        FilterChipTab(
-                            title = if (archivedCount > 0) "ארכיון ($archivedCount)" else "ארכיון",
-                            selected = selectedFilter is ChatListFilter.Archive,
-                            onClick = { onSelectFilter(ChatListFilter.Archive) },
-                            modifier = Modifier.testTag("filter_archive_chats")
-                        )
-                    }
+                    add(
+                        FilterTab(
+                            "f_archive",
+                            if (archivedCount > 0) "ארכיון ($archivedCount)" else "ארכיון",
+                            selectedFilter is ChatListFilter.Archive,
+                            "filter_archive_chats"
+                        ) { onSelectFilter(ChatListFilter.Archive) }
+                    )
                 }
-                items(chatFolders, key = { it.id }, contentType = { "filter_chip" }) { folder ->
-                    FilterChipTab(
-                        title = folder.title,
-                        selected = (selectedFilter as? ChatListFilter.Folder)?.folderId == folder.id,
-                        onClick = { onSelectFilter(ChatListFilter.Folder(folder.id, folder.title)) },
-                        modifier = Modifier.testTag("filter_folder_${folder.id}")
+                chatFolders.forEach { folder ->
+                    add(
+                        FilterTab(
+                            "f_folder_${folder.id}",
+                            folder.title,
+                            (selectedFilter as? ChatListFilter.Folder)?.folderId == folder.id,
+                            "filter_folder_${folder.id}"
+                        ) { onSelectFilter(ChatListFilter.Folder(folder.id, folder.title)) }
                     )
                 }
             }
-          }
+            val selectedTabKey = tabs.firstOrNull { it.selected }?.key
+
+            // Measured chip bounds (relative to the pill container) so the
+            // indicator can slide to the selected chip at its real size.
+            var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            val chipRects = remember { mutableStateMapOf<String, IntRect>() }
+            val targetRect = selectedTabKey?.let { chipRects[it] }
+            val pillOffset = remember { Animatable(IntOffset.Zero, IntOffset.VectorConverter) }
+            val pillSize = remember { Animatable(IntSize.Zero, IntSize.VectorConverter) }
+            var lastPillKey by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(selectedTabKey, targetRect) {
+                val rect = targetRect ?: return@LaunchedEffect
+                val animate = animationsEnabled && lastPillKey != null && lastPillKey != selectedTabKey
+                lastPillKey = selectedTabKey
+                if (animate) {
+                    // Slide + resize together; if the row scrolls mid-slide
+                    // this effect restarts and snaps to the chip instead.
+                    val spec = tween<IntOffset>(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)
+                    pillOffset.animateTo(rect.topLeft, spec)
+                    pillSize.snapTo(rect.size)
+                } else {
+                    pillOffset.snapTo(rect.topLeft)
+                    pillSize.snapTo(rect.size)
+                }
+            }
+            // Keep the pill width in sync while sliding (animateTo above only
+            // moves the offset; resize in parallel).
+            LaunchedEffect(selectedTabKey, targetRect) {
+                val rect = targetRect ?: return@LaunchedEffect
+                if (animationsEnabled && pillSize.value != IntSize.Zero && pillSize.value != rect.size) {
+                    pillSize.animateTo(
+                        rect.size,
+                        tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 8.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(c.card)
+                    .onGloballyPositioned { if (containerCoords?.isAttached != true) containerCoords = it }
+            ) {
+                if (targetRect != null && pillSize.value != IntSize.Zero) {
+                    val density = LocalDensity.current
+                    Box(
+                        modifier = Modifier
+                            .offset { pillOffset.value }
+                            .size(with(density) { pillSize.value.toSize().toDpSize() })
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(c.acs)
+                    )
+                }
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(tabs, key = { it.key }, contentType = { "filter_chip" }) { tab ->
+                        FilterChipTab(
+                            title = tab.title,
+                            selected = tab.selected,
+                            animationsEnabled = animationsEnabled,
+                            onClick = tab.onClick,
+                            modifier = Modifier
+                                .testTag(tab.testTag)
+                                .onGloballyPositioned { coords ->
+                                    val container = containerCoords ?: return@onGloballyPositioned
+                                    if (!coords.isAttached || !container.isAttached) return@onGloballyPositioned
+                                    val box = container.localBoundingBoxOf(coords)
+                                    val rect = IntRect(
+                                        box.left.toInt(), box.top.toInt(),
+                                        box.right.toInt(), box.bottom.toInt()
+                                    )
+                                    if (chipRects[tab.key] != rect) chipRects[tab.key] = rect
+                                }
+                        )
+                    }
+                }
+            }
         }
 
         if (bannerAnnouncement != null && searchQuery.isBlank()) {
@@ -373,7 +479,11 @@ fun ChatsScreen(
                         .padding(bottom = 10.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(c.card)
-                        .clickable(enabled = actionUrl.isNotBlank()) { onOpenAnnouncementLink(actionUrl) }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)),
+                            enabled = actionUrl.isNotBlank()
+                        ) { onOpenAnnouncementLink(actionUrl) }
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("chats_zix_banner"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -436,6 +546,7 @@ fun ChatsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { alpha = listAlpha.value }
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -466,7 +577,8 @@ fun ChatsScreen(
                     chat = chat,
                     showDivider = index < chats.lastIndex,
                     onClick = { onChatClick(chat.id) },
-                    onLongClick = { actionTargetChat = chat }
+                    onLongClick = { actionTargetChat = chat },
+                    modifier = Modifier.graphicsLayer { alpha = listAlpha.value }
                 )
             }
         }
@@ -516,7 +628,10 @@ fun ChatsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onGlobalMessageClick(msg.chatId, msg.messageId) }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
+                            ) { onGlobalMessageClick(msg.chatId, msg.messageId) }
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         Row(
@@ -619,6 +734,7 @@ fun ChatsScreen(
         AlertDialog(
             onDismissRequest = { previewPublicChatId = null },
             containerColor = c.card,
+            shape = RoundedCornerShape(28.dp),
             title = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -719,6 +835,7 @@ fun ChatsScreen(
         AlertDialog(
             onDismissRequest = { actionTargetChat = null },
             containerColor = c.card,
+            shape = RoundedCornerShape(28.dp),
             title = {
                 Text(
                     text = target.title,
@@ -794,6 +911,7 @@ fun ChatsScreen(
         AlertDialog(
             onDismissRequest = { folderPickerChat = null },
             containerColor = c.card,
+            shape = RoundedCornerShape(28.dp),
             title = { Text("הוסף לתיקייה", color = c.ink, fontWeight = FontWeight.Bold) },
             text = {
                 if (chatFolders.isEmpty()) {
@@ -809,7 +927,10 @@ fun ChatsScreen(
                                     .fillMaxWidth()
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .clickable {
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
+                                    ) {
                                         onAddChatToFolder(target.id, folder)
                                         folderPickerChat = null
                                     }
@@ -836,6 +957,7 @@ fun ChatsScreen(
         AlertDialog(
             onDismissRequest = { deleteConfirmChat = null },
             containerColor = c.card,
+            shape = RoundedCornerShape(28.dp),
             title = { Text("מחיקת צ’אט", color = c.ink, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -848,7 +970,10 @@ fun ChatsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { deleteForAll = !deleteForAll }
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
+                                ) { deleteForAll = !deleteForAll }
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -897,7 +1022,7 @@ private fun ChatRowCard(
             .fillMaxWidth()
             .combinedClickable(
                 interactionSource = rowInteraction,
-                indication = null,
+                indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)),
                 onClick = onClick,
                 onLongClick = onLongClick
             )
@@ -1008,19 +1133,30 @@ private fun FilterChipTab(
     title: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    animationsEnabled: Boolean = true
 ) {
     val c = LocalZixColors.current
     val chipInteraction = remember(title) { MutableInteractionSource() }
+    val textColor by animateColorAsState(
+        targetValue = if (selected) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut,
+        animationSpec = if (animationsEnabled) {
+            tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)
+        } else {
+            tween(0)
+        },
+        label = "filterChipTextColor"
+    )
     Box(
         modifier = modifier
             .height(36.dp)
             .zixPressScale(chipInteraction, pressedScale = 0.96f)
             .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) c.acs else Color.Transparent)
             .clickable(
                 interactionSource = chipInteraction,
-                indication = null,
+                indication = zixRipple(
+                    if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+                ),
                 onClick = onClick
             )
             .padding(horizontal = 15.dp),
@@ -1028,7 +1164,7 @@ private fun FilterChipTab(
     ) {
         Text(
             text = title,
-            color = if (selected) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut,
+            color = textColor,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             fontSize = 13.5.sp,
             maxLines = 1
@@ -1049,7 +1185,7 @@ private fun ZixAiPinnedRow(onClick: () -> Unit) {
             .fillMaxWidth()
             .clickable(
                 interactionSource = rowInteraction,
-                indication = null,
+                indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)),
                 onClick = onClick
             )
             .testTag("zix_ai_pinned_row")
@@ -1129,12 +1265,17 @@ private fun ChatContextActionRow(
     tint: Color = LocalZixColors.current.ink,
     onClick: () -> Unit
 ) {
+    val c = LocalZixColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)),
+                onClick = onClick
+            )
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1154,7 +1295,11 @@ private fun PublicChatResultRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = zixRipple(if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)),
+                onClick = onClick
+            )
             .testTag("public_chat_row_${item.chatId}")
     ) {
         Row(
