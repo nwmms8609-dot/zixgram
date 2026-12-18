@@ -77,7 +77,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.toDpSize
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -433,7 +433,7 @@ fun ChatsScreen(
                     Box(
                         modifier = Modifier
                             .offset { pillOffset.value }
-                            .size(with(density) { androidx.compose.ui.geometry.Size(pillSize.value.width.toFloat(), pillSize.value.height.toFloat()).toDpSize() })
+                            .size(with(density) { DpSize(pillSize.value.width.toDp(), pillSize.value.height.toDp()) })
                             .clip(RoundedCornerShape(18.dp))
                             .background(c.acs)
                     )
