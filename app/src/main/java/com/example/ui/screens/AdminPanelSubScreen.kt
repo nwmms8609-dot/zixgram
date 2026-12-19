@@ -8,13 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CloudDone
@@ -25,14 +22,9 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,6 +45,10 @@ import com.example.data.firebase.ContactLinkItem
 import com.example.data.firebase.FirebaseConnectionStatus
 import com.example.data.firebase.UserReportDoc
 import com.example.data.firebase.ZixFirebaseRulesHelper
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassChip
+import com.example.ui.components.ZixGlassIconButton
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
 import com.example.ui.theme.ZixSuccessGreen
@@ -155,9 +150,12 @@ fun AdminPanelSubScreen(
                             )
                         }
                     }
-                    IconButton(onClick = onCheckFirebaseConnection) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "רענן בדיקת חיבור", tint = c.ac)
-                    }
+                    ZixGlassIconButton(
+                        icon = Icons.Rounded.Refresh,
+                        contentDescription = "רענן בדיקת חיבור",
+                        onClick = onCheckFirebaseConnection,
+                        tint = c.ac
+                    )
                 }
                 Text(
                     text = "פרויקט: ${firebaseConnectionStatus.projectId} • מסד נתונים: ${firebaseConnectionStatus.databaseId.ifBlank { "default" }}",
@@ -219,26 +217,20 @@ fun AdminPanelSubScreen(
                             Text("מאמת הרשאות מול השרת...", color = c.ac, fontSize = 13.sp)
                         }
                     } else {
-                        Button(
+                        ZixGlassButton(
+                            text = if (firebaseUid.isNullOrBlank()) "התחבר עם Google כמנהל" else "החלף חשבון Google",
                             onClick = onSignInGoogleAdmin,
-                            colors = ButtonDefaults.buttonColors(containerColor = c.ac),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("admin_google_signin_button")
-                        ) {
-                            Text(
-                                text = if (firebaseUid.isNullOrBlank()) "התחבר עם Google כמנהל" else "החלף חשבון Google",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                                .testTag("admin_google_signin_button"),
+                            style = ZixGlassButtonStyle.Accent
+                        )
                         if (!firebaseUid.isNullOrBlank()) {
-                            OutlinedButton(
+                            ZixGlassButton(
+                                text = "בדוק שוב הרשאות מנהל בשרת",
                                 onClick = onVerifyAdminAccess,
                                 modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("בדוק שוב הרשאות מנהל בשרת")
-                            }
+                            )
                         }
                     }
                 }
@@ -257,12 +249,12 @@ fun AdminPanelSubScreen(
                         Triple(4, "עדכונים (${updates.size})", Icons.Rounded.SystemUpdateAlt)
                     )
                     tabs.forEach { (idx, label, icon) ->
-                        FilterChip(
+                        ZixGlassChip(
+                            text = label,
                             selected = selectedTab == idx,
                             onClick = { selectedTab = idx },
-                            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text(label, fontSize = 12.sp) },
-                            modifier = Modifier.testTag("admin_tab_$idx")
+                            modifier = Modifier.testTag("admin_tab_$idx"),
+                            icon = icon
                         )
                     }
                 }

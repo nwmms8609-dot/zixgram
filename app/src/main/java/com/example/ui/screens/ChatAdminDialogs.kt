@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,15 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +41,10 @@ import com.example.data.tdlib.ChatPermissionsUi
 import com.example.data.tdlib.ContactUi
 import com.example.data.tdlib.MemberRole
 import com.example.ui.components.ZixAvatar
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassChip
+import com.example.ui.components.ZixGlassSwitch
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
 
@@ -85,83 +82,113 @@ fun MemberActionDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = {
-                    onDismiss()
-                    onOpenPrivateChat()
-                }) {
-                    Text("פתח צ'אט פרטי", color = c.ac, modifier = Modifier.fillMaxWidth())
-                }
+                ZixGlassButton(
+                    text = "פתח צ'אט פרטי",
+                    onClick = {
+                        onDismiss()
+                        onOpenPrivateChat()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
 
                 if (canManageThis && chatInfo.canPromoteMembers) {
-                    TextButton(onClick = {
-                        onDismiss()
-                        onEditAdmin()
-                    }) {
-                        Text(
-                            text = if (member.role == MemberRole.ADMIN) "ערוך הרשאות מנהל" else "מנה למנהל",
-                            color = c.ink,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (member.role == MemberRole.ADMIN) {
-                        TextButton(onClick = {
+                    ZixGlassButton(
+                        text = if (member.role == MemberRole.ADMIN) "ערוך הרשאות מנהל" else "מנה למנהל",
+                        onClick = {
                             onDismiss()
-                            onDemoteAdmin()
-                        }) {
-                            Text("הסר ניהול", color = ZixDangerRed, modifier = Modifier.fillMaxWidth())
-                        }
+                            onEditAdmin()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        useBackdrop = false
+                    )
+                    if (member.role == MemberRole.ADMIN) {
+                        ZixGlassButton(
+                            text = "הסר ניהול",
+                            onClick = {
+                                onDismiss()
+                                onDemoteAdmin()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            style = ZixGlassButtonStyle.Destructive,
+                            useBackdrop = false
+                        )
                     }
                 }
 
                 if (canManageThis && (chatInfo.isAdminOrCreator)) {
-                    TextButton(onClick = {
-                        onDismiss()
-                        onEditTagOnly()
-                    }) {
-                        Text("ערוך תג / תפקיד", color = c.ink, modifier = Modifier.fillMaxWidth())
-                    }
+                    ZixGlassButton(
+                        text = "ערוך תג / תפקיד",
+                        onClick = {
+                            onDismiss()
+                            onEditTagOnly()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        useBackdrop = false
+                    )
                 }
 
                 if (canManageThis && chatInfo.canRestrictMembers && member.role != MemberRole.ADMIN) {
                     if (chatInfo.kind != ChatKind.CHANNEL && member.role != MemberRole.BANNED) {
-                        TextButton(onClick = {
-                            onDismiss()
-                            onRestrictMember()
-                        }) {
-                            Text("הגבל הרשאות חבר", color = c.ink, modifier = Modifier.fillMaxWidth())
-                        }
+                        ZixGlassButton(
+                            text = "הגבל הרשאות חבר",
+                            onClick = {
+                                onDismiss()
+                                onRestrictMember()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            useBackdrop = false
+                        )
                     }
                     if (member.role == MemberRole.BANNED || member.role == MemberRole.RESTRICTED) {
-                        TextButton(onClick = {
-                            onDismiss()
-                            onUnbanOrUnrestrict()
-                        }) {
-                            Text("הסר חסימה / הגבלה", color = c.ac, modifier = Modifier.fillMaxWidth())
-                        }
+                        ZixGlassButton(
+                            text = "הסר חסימה / הגבלה",
+                            onClick = {
+                                onDismiss()
+                                onUnbanOrUnrestrict()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            style = ZixGlassButtonStyle.Accent,
+                            useBackdrop = false
+                        )
                     }
                     if (member.role != MemberRole.BANNED) {
-                        TextButton(onClick = {
-                            onDismiss()
-                            onBanMember()
-                        }) {
-                            Text("הסר וחסום מהקבוצה", color = ZixDangerRed, modifier = Modifier.fillMaxWidth())
-                        }
+                        ZixGlassButton(
+                            text = "הסר וחסום מהקבוצה",
+                            onClick = {
+                                onDismiss()
+                                onBanMember()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            style = ZixGlassButtonStyle.Destructive,
+                            useBackdrop = false
+                        )
                     }
                 }
 
                 if (chatInfo.isCreator && !member.isSelf && member.role != MemberRole.BANNED) {
                     HorizontalDivider(color = c.line)
-                    TextButton(onClick = {
-                        onDismiss()
-                        onTransferOwnership()
-                    }) {
-                        Text("העבר בעלות למשתמש זה", color = ZixDangerRed, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
-                    }
+                    ZixGlassButton(
+                        text = "העבר בעלות למשתמש זה",
+                        onClick = {
+                            onDismiss()
+                            onTransferOwnership()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        style = ZixGlassButtonStyle.Destructive,
+                        useBackdrop = false
+                    )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("סגור", color = c.ac) }
+            ZixGlassButton(
+                text = "סגור",
+                onClick = onDismiss,
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
         }
     )
 }
@@ -222,12 +249,19 @@ fun EditAdminRightsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(rights, tag) }) {
-                Text("שמור", color = c.ac, fontWeight = FontWeight.Bold)
-            }
+            ZixGlassButton(
+                text = "שמור",
+                onClick = { onSave(rights, tag) },
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("ביטול", color = c.mut) }
+            ZixGlassButton(
+                text = "ביטול",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
         }
     )
 }
@@ -254,15 +288,23 @@ fun EditMemberTagDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSave(tag) }) { Text("שמור", color = c.ac, fontWeight = FontWeight.Bold) }
+            ZixGlassButton(
+                text = "שמור",
+                onClick = { onSave(tag) },
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("ביטול", color = c.mut) }
+            ZixGlassButton(
+                text = "ביטול",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
         }
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RestrictMemberDialog(
     member: ChatMemberUi,
@@ -289,29 +331,40 @@ fun RestrictMemberDialog(
                 Text("משך ההגבלה:", color = c.mut, fontSize = 12.5.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     durations.forEach { (hrs, lbl) ->
-                        FilterChip(
+                        ZixGlassChip(
+                            text = lbl,
                             selected = durationHours == hrs,
                             onClick = { durationHours = hrs },
-                            label = { Text(lbl, fontSize = 11.5.sp) }
+                            useBackdrop = false
                         )
                     }
                 }
-                OutlinedButton(onClick = { perms = ChatPermissionsUi.allMuted() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("השתק הכל")
-                }
+                ZixGlassButton(
+                    text = "השתק הכל",
+                    onClick = { perms = ChatPermissionsUi.allMuted() },
+                    modifier = Modifier.fillMaxWidth(),
+                    useBackdrop = false
+                )
                 PermissionsSwitchList(perms = perms, includeAdminLikePerms = false) { perms = it }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val until = if (durationHours <= 0) 0 else ((System.currentTimeMillis() / 1000L) + durationHours * 3600L).toInt()
-                onSave(perms, until)
-            }) {
-                Text("החל הגבלות", color = c.ac, fontWeight = FontWeight.Bold)
-            }
+            ZixGlassButton(
+                text = "החל הגבלות",
+                onClick = {
+                    val until = if (durationHours <= 0) 0 else ((System.currentTimeMillis() / 1000L) + durationHours * 3600L).toInt()
+                    onSave(perms, until)
+                },
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("ביטול", color = c.mut) }
+            ZixGlassButton(
+                text = "ביטול",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
         }
     )
 }
@@ -347,15 +400,20 @@ fun TransferOwnershipDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            ZixGlassButton(
+                text = "העבר בעלות",
+                onClick = { onTransfer(password) },
                 enabled = password.isNotBlank(),
-                onClick = { onTransfer(password) }
-            ) {
-                Text("העבר בעלות", color = ZixDangerRed, fontWeight = FontWeight.Bold)
-            }
+                style = ZixGlassButtonStyle.Destructive,
+                useBackdrop = false
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("ביטול", color = c.mut) }
+            ZixGlassButton(
+                text = "ביטול",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
         }
     )
 }
@@ -428,17 +486,22 @@ fun AddGroupMemberDialog(
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(
+                    ZixGlassButton(
+                        text = "הוסף",
+                        onClick = { manualId.toLongOrNull()?.let(onAddUserId) },
                         enabled = manualId.toLongOrNull() != null,
-                        onClick = { manualId.toLongOrNull()?.let(onAddUserId) }
-                    ) {
-                        Text("הוסף", color = c.ac, fontWeight = FontWeight.Bold)
-                    }
+                        style = ZixGlassButtonStyle.Accent,
+                        useBackdrop = false
+                    )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("סגור", color = c.mut) }
+            ZixGlassButton(
+                text = "סגור",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
         }
     )
 }
@@ -456,7 +519,7 @@ fun AdminSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, color = c.ink, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        ZixGlassSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

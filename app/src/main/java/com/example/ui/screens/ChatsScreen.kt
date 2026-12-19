@@ -54,17 +54,11 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -96,10 +90,15 @@ import com.example.data.tdlib.GlobalSearchMessageUi
 import com.example.data.tdlib.PublicChatSearchResultUi
 import com.example.ui.ChatListFilter
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassCheckbox
+import com.example.ui.components.ZixGlassIconButton
 import com.example.ui.components.ZixGlassMenuItem
 import com.example.ui.components.ZixMorphAnchor
 import com.example.ui.components.ZixMorphMenu
 import com.example.ui.components.zixGlass
+import com.example.ui.components.zixGlassContainerColor
 import com.example.ui.components.zixPressScale
 import com.example.ui.components.ZixAnim
 import com.example.ui.components.zixRipple
@@ -215,8 +214,7 @@ fun ChatsScreen(
                             .height(44.dp)
                             .zixGlass(
                                 shape = RoundedCornerShape(22.dp),
-                                tint = if (c.isDark) Color.White.copy(alpha = 0.12f)
-                                else Color.White.copy(alpha = 0.55f),
+                                tint = zixGlassContainerColor(c.isDark),
                                 sheenAlpha = if (c.isDark) 0.14f else 0.35f,
                                 rimAlpha = if (c.isDark) 0.34f else 0.65f
                             )
@@ -260,25 +258,24 @@ fun ChatsScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                         }
                         if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(36.dp)) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "נקה חיפוש",
-                                    tint = c.mut,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            ZixGlassIconButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = "נקה חיפוש",
+                                tint = c.mut,
+                                useBackdrop = true,
+                                onClick = { onSearchChange("") }
+                            )
                         }
                     }
-                    TextButton(
+                    ZixGlassButton(
+                        text = "ביטול",
                         onClick = {
                             onSearchChange("")
                             searchActive = false
                         },
-                        modifier = Modifier.testTag("chats_search_cancel")
-                    ) {
-                        Text(text = "ביטול", color = c.ac, fontSize = 16.sp, maxLines = 1)
-                    }
+                        modifier = Modifier.testTag("chats_search_cancel"),
+                        useBackdrop = true
+                    )
                 }
             } else {
               CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -438,8 +435,7 @@ fun ChatsScreen(
                     .padding(bottom = 8.dp)
                     .zixGlass(
                         shape = RoundedCornerShape(24.dp),
-                        tint = if (c.isDark) Color.White.copy(alpha = 0.12f)
-                        else Color.White.copy(alpha = 0.55f),
+                        tint = zixGlassContainerColor(c.isDark),
                         sheenAlpha = if (c.isDark) 0.12f else 0.32f,
                         rimAlpha = if (c.isDark) 0.30f else 0.60f
                     )
@@ -521,11 +517,13 @@ fun ChatsScreen(
                             )
                         }
                     }
-                    IconButton(
+                    ZixGlassIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "סגור הודעה",
+                        tint = c.mut,
+                        useBackdrop = false,
                         onClick = { onDismissBanner(bannerAnnouncement.id) }
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "סגור הודעה", tint = c.mut, modifier = Modifier.size(18.dp))
-                    }
+                    )
                 }
             }
         }
@@ -779,46 +777,50 @@ fun ChatsScreen(
             },
             confirmButton = {
                 if (!previewPub.isMember) {
-                    TextButton(
+                    ZixGlassButton(
+                        text = "הצטרף",
                         onClick = {
                             val cid = previewPub.chatId
                             onJoinPublicChat(cid)
                             previewPublicChatId = null
                             onChatClick(cid)
                         },
-                        modifier = Modifier.testTag("public_preview_join_button")
-                    ) {
-                        Text("הצטרף", color = c.ac, fontWeight = FontWeight.Bold)
-                    }
+                        modifier = Modifier.testTag("public_preview_join_button"),
+                        style = ZixGlassButtonStyle.Accent,
+                        useBackdrop = false
+                    )
                 } else {
-                    TextButton(
+                    ZixGlassButton(
+                        text = "פתח צ’אט",
                         onClick = {
                             val cid = previewPub.chatId
                             previewPublicChatId = null
                             onChatClick(cid)
                         },
-                        modifier = Modifier.testTag("public_preview_open_button")
-                    ) {
-                        Text("פתח צ’אט", color = c.ac, fontWeight = FontWeight.Bold)
-                    }
+                        modifier = Modifier.testTag("public_preview_open_button"),
+                        style = ZixGlassButtonStyle.Accent,
+                        useBackdrop = false
+                    )
                 }
             },
             dismissButton = {
                 Row {
                     if (!previewPub.isMember) {
-                        TextButton(
+                        ZixGlassButton(
+                            text = "תצוגה מקדימה",
                             onClick = {
                                 val cid = previewPub.chatId
                                 previewPublicChatId = null
                                 onChatClick(cid)
-                            }
-                        ) {
-                            Text("תצוגה מקדימה", color = c.mut)
-                        }
+                            },
+                            useBackdrop = false
+                        )
                     }
-                    TextButton(onClick = { previewPublicChatId = null }) {
-                        Text("סגור", color = c.mut)
-                    }
+                    ZixGlassButton(
+                        text = "סגור",
+                        onClick = { previewPublicChatId = null },
+                        useBackdrop = false
+                    )
                 }
             }
         )
@@ -894,9 +896,11 @@ fun ChatsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { actionTargetChat = null }) {
-                    Text("סגור", color = c.ac)
-                }
+                ZixGlassButton(
+                    text = "סגור",
+                    onClick = { actionTargetChat = null },
+                    useBackdrop = false
+                )
             }
         )
     }
@@ -939,9 +943,11 @@ fun ChatsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { folderPickerChat = null }) {
-                    Text("סגור", color = c.ac)
-                }
+                ZixGlassButton(
+                    text = "סגור",
+                    onClick = { folderPickerChat = null },
+                    useBackdrop = false
+                )
             }
         )
     }
@@ -972,10 +978,9 @@ fun ChatsScreen(
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Checkbox(
+                            ZixGlassCheckbox(
                                 checked = deleteForAll,
-                                onCheckedChange = { deleteForAll = it },
-                                colors = CheckboxDefaults.colors(checkedColor = ZixDangerRed)
+                                onCheckedChange = { deleteForAll = it }
                             )
                             Text("מחק גם עבור הצד השני", color = c.ink, fontSize = 14.sp)
                         }
@@ -983,19 +988,22 @@ fun ChatsScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                ZixGlassButton(
+                    text = "מחק",
                     onClick = {
                         onDeleteChat(target.id, deleteForAll)
                         deleteConfirmChat = null
-                    }
-                ) {
-                    Text("מחק", color = ZixDangerRed, fontWeight = FontWeight.Bold)
-                }
+                    },
+                    style = ZixGlassButtonStyle.Destructive,
+                    useBackdrop = false
+                )
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirmChat = null }) {
-                    Text("ביטול", color = c.ac)
-                }
+                ZixGlassButton(
+                    text = "ביטול",
+                    onClick = { deleteConfirmChat = null },
+                    useBackdrop = false
+                )
             }
         )
     }

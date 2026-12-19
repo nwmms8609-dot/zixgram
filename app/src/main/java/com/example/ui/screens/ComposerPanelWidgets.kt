@@ -42,18 +42,11 @@ import androidx.compose.material.icons.rounded.LooksOne
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ScheduleSend
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,10 +78,15 @@ import com.example.data.tdlib.StickerSetUi
 import com.example.data.tdlib.StickerUi
 import com.example.data.tdlib.TdMessageFormatter
 import com.example.ui.components.ZixAvatar
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassCheckbox
+import com.example.ui.components.ZixGlassChip
 import com.example.ui.components.zixRipple
 import com.example.ui.components.ZixBackdropState
 import com.example.ui.components.ZixMorphSheet
 import com.example.ui.components.zixGlass
+import com.example.ui.components.zixGlassContainerColor
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixSelectedTextDark
 import com.example.ui.theme.ZixAccentBlue
@@ -336,10 +334,9 @@ fun AttachmentSendDialog(
                             .clickable { sendAsFile = !sendAsFile },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Checkbox(
+                        ZixGlassCheckbox(
                             checked = sendAsFile,
-                            onCheckedChange = { sendAsFile = it },
-                            colors = CheckboxDefaults.colors(checkedColor = c.ac)
+                            onCheckedChange = { sendAsFile = it }
                         )
                         Text("שלח כקובץ (ללא דחיסה)", color = c.ink, fontSize = 14.sp)
                     }
@@ -358,13 +355,12 @@ fun AttachmentSendDialog(
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Checkbox(
+                        ZixGlassCheckbox(
                             checked = isViewOnce,
                             onCheckedChange = {
                                 isViewOnce = it
                                 if (it) sendAsFile = false
                             },
-                            colors = CheckboxDefaults.colors(checkedColor = c.ac),
                             modifier = Modifier.testTag("media_view_once_checkbox")
                         )
                         Icon(
@@ -380,10 +376,11 @@ fun AttachmentSendDialog(
                         val timerOptions = listOf(0 to "מיידי (1x)", 3 to "3 שנ׳", 10 to "10 שנ׳", 30 to "30 שנ׳", 60 to "1 דק׳")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             timerOptions.forEach { (sec, label) ->
-                                FilterChip(
+                                ZixGlassChip(
+                                    text = label,
                                     selected = timerSec == sec,
                                     onClick = { timerSec = sec },
-                                    label = { Text(label, fontSize = 11.5.sp) }
+                                    useBackdrop = false
                                 )
                             }
                         }
@@ -396,10 +393,9 @@ fun AttachmentSendDialog(
                         .clickable { silent = !silent },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Checkbox(
+                    ZixGlassCheckbox(
                         checked = silent,
-                        onCheckedChange = { silent = it },
-                        colors = CheckboxDefaults.colors(checkedColor = c.ac)
+                        onCheckedChange = { silent = it }
                     )
                     Text("שלח בשקט (ללא צליל התראה)", color = c.ink, fontSize = 14.sp)
                 }
@@ -418,20 +414,23 @@ fun AttachmentSendDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            ZixGlassButton(
+                text = "שלח",
                 onClick = {
                     val scheduleSec = if (schedulePresetIdx == 4) customEpochSec else computeScheduleEpoch(schedulePresetIdx)
                     val voSec = if (supportsViewOnce && isViewOnce) timerSec else null
                     onConfirmSend(caption, sendAsFile, silent, scheduleSec, voSec)
-                }
-            ) {
-                Text("שלח", color = c.ac, fontWeight = FontWeight.Bold)
-            }
+                },
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("ביטול", color = c.mut)
-            }
+            ZixGlassButton(
+                text = "ביטול",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
         }
     )
 }
@@ -459,10 +458,9 @@ fun TextSendOptionsDialog(
                         .clickable { silent = !silent },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Checkbox(
+                    ZixGlassCheckbox(
                         checked = silent,
-                        onCheckedChange = { silent = it },
-                        colors = CheckboxDefaults.colors(checkedColor = c.ac)
+                        onCheckedChange = { silent = it }
                     )
                     Text("שלח בשקט (ללא צליל התראה)", color = c.ink, fontSize = 14.sp)
                 }
@@ -480,19 +478,19 @@ fun TextSendOptionsDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            ZixGlassButton(
+                text = "שלח",
                 onClick = {
                     val sec = if (scheduleIdx == 4) customEpochSec else computeScheduleEpoch(scheduleIdx)
                     onSendWithOptions(silent, sec)
-                }
-            ) {
-                Icon(Icons.Rounded.ScheduleSend, contentDescription = null, tint = c.ac, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("שלח", color = c.ac, fontWeight = FontWeight.Bold)
-            }
+                },
+                style = ZixGlassButtonStyle.Accent,
+                icon = Icons.Rounded.ScheduleSend,
+                useBackdrop = false
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("ביטול", color = c.mut) }
+            ZixGlassButton(text = "ביטול", onClick = onDismiss, useBackdrop = false)
         }
     )
 }
@@ -509,10 +507,11 @@ private fun ScheduleSelectorBlock(
     Text("תזמון שליחה", color = c.mut, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("מיידי", "בעוד 10 דק׳", "בעוד שעה", "מחר 09:00").forEachIndexed { idx, label ->
-            FilterChip(
+            ZixGlassChip(
+                text = label,
                 selected = selectedIdx == idx,
                 onClick = { onSelectPreset(idx) },
-                label = { Text(label, fontSize = 12.sp) }
+                useBackdrop = false
             )
         }
         val customLabel = if (selectedIdx == 4 && customEpochSec > 0) {
@@ -520,10 +519,11 @@ private fun ScheduleSelectorBlock(
         } else {
             "בחר תאריך ושעה..."
         }
-        FilterChip(
+        ZixGlassChip(
+            text = customLabel,
             selected = selectedIdx == 4,
             onClick = onPickCustom,
-            label = { Text(customLabel, fontSize = 12.sp) }
+            useBackdrop = false
         )
     }
 }
@@ -638,7 +638,7 @@ fun ContactPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("סגור", color = c.ac) }
+            ZixGlassButton(text = "סגור", onClick = onDismiss, useBackdrop = false)
         }
     )
 }
@@ -672,8 +672,7 @@ fun EmojiStickerGifPanel(
             .height(250.dp)
             .zixGlass(
                 shape = RoundedCornerShape(24.dp),
-                tint = if (c.isDark) Color.White.copy(alpha = 0.12f)
-                else Color.White.copy(alpha = 0.52f),
+                tint = zixGlassContainerColor(c.isDark),
                 useBackdrop = true,
                 backdrop = backdrop,
                 sheenAlpha = if (c.isDark) 0.14f else 0.35f,

@@ -34,18 +34,13 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +73,10 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import com.example.R
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassChip
+import com.example.ui.components.ZixGlassIconButton
 import com.example.data.tdlib.AuthUiState
 import com.example.data.tdlib.LoginDiagnostics
 import com.example.ui.components.QrCodeCard
@@ -422,18 +421,15 @@ fun LoginScreen(
                                 }
 
                                 Spacer(modifier = Modifier.height(14.dp))
-                                Button(
+                                ZixGlassButton(
                                     onClick = { onRequestQr() },
-                                    enabled = !isLoadingQr,
-                                    shape = RoundedCornerShape(22.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = c.acs,
-                                        contentColor = c.ac
-                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
-                                        .testTag("refresh_qr_button")
+                                        .testTag("refresh_qr_button"),
+                                    enabled = !isLoadingQr,
+                                    style = ZixGlassButtonStyle.Regular,
+                                    useBackdrop = false
                                 ) {
                                     if (isLoadingQr) {
                                         CircularProgressIndicator(
@@ -442,15 +438,16 @@ fun LoginScreen(
                                             strokeWidth = 2.dp
                                         )
                                         Spacer(modifier = Modifier.size(8.dp))
-                                        Text("מבקש קוד...", fontWeight = FontWeight.Bold)
+                                        Text("מבקש קוד...", color = c.ac, fontWeight = FontWeight.Bold)
                                     } else {
                                         Icon(
                                             imageVector = Icons.Rounded.Refresh,
                                             contentDescription = null,
+                                            tint = c.ac,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.size(6.dp))
-                                        Text("רענן קוד QR", fontWeight = FontWeight.Bold)
+                                        Text("רענן קוד QR", color = c.ac, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
@@ -556,18 +553,15 @@ fun LoginScreen(
                                 }
 
                                 Spacer(modifier = Modifier.height(16.dp))
-                                Button(
+                                ZixGlassButton(
                                     onClick = { onSubmitPhone(phoneInput) },
-                                    enabled = !isLoading,
-                                    shape = RoundedCornerShape(22.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = c.ac,
-                                        contentColor = Color.White
-                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
-                                        .testTag("submit_phone_button")
+                                        .testTag("submit_phone_button"),
+                                    enabled = !isLoading,
+                                    style = ZixGlassButtonStyle.Accent,
+                                    useBackdrop = false
                                 ) {
                                     if (isLoading) {
                                         Row(
@@ -581,12 +575,13 @@ fun LoginScreen(
                                             )
                                             Text(
                                                 text = statusText ?: "מכין חיבור...",
+                                                color = Color.White,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1
                                             )
                                         }
                                     } else {
-                                        Text("שלח קוד אימות", fontWeight = FontWeight.Bold)
+                                        Text("שלח קוד אימות", color = Color.White, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
@@ -684,18 +679,15 @@ fun LoginScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(16.dp))
-                            Button(
+                            ZixGlassButton(
                                 onClick = { onSubmitCode(codeInput) },
-                                enabled = !authState.isLoading && codeInput.isNotBlank(),
-                                shape = RoundedCornerShape(22.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = c.ac,
-                                    contentColor = Color.White
-                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
-                                    .testTag("submit_code_button")
+                                    .testTag("submit_code_button"),
+                                enabled = !authState.isLoading && codeInput.isNotBlank(),
+                                style = ZixGlassButtonStyle.Accent,
+                                useBackdrop = false
                             ) {
                                 if (authState.isLoading) {
                                     CircularProgressIndicator(
@@ -704,7 +696,7 @@ fun LoginScreen(
                                         strokeWidth = 2.dp
                                     )
                                 } else {
-                                    Text("אמת קוד", fontWeight = FontWeight.Bold)
+                                    Text("אמת קוד", color = Color.White, fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -723,23 +715,26 @@ fun LoginScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                TextButton(
+                                ZixGlassButton(
+                                    text = "שנה מספר",
                                     onClick = {
                                         codeInput = ""
                                         selectedModeIsQr = false
                                         onClearAuthError()
                                         onSwitchToPhone()
                                     },
-                                    modifier = Modifier.testTag("change_phone_button")
-                                ) {
-                                    Text("שנה מספר", color = c.ac)
-                                }
+                                    modifier = Modifier.testTag("change_phone_button"),
+                                    style = ZixGlassButtonStyle.Regular,
+                                    useBackdrop = false
+                                )
                                 if (authState.hasNextType || resendLeftSec > 0) {
                                     val resendTitle = authState.nextTypeLabel.ifBlank { "שלח קוד שוב" }
-                                    TextButton(
+                                    ZixGlassButton(
                                         onClick = onResendCode,
+                                        modifier = Modifier.testTag("resend_code_button"),
                                         enabled = !authState.isLoading && resendLeftSec == 0,
-                                        modifier = Modifier.testTag("resend_code_button")
+                                        style = ZixGlassButtonStyle.Regular,
+                                        useBackdrop = false
                                     ) {
                                         Text(
                                             text = if (resendLeftSec > 0) "$resendTitle ($resendLeftSec שנ׳)" else resendTitle,
@@ -817,18 +812,15 @@ fun LoginScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(16.dp))
-                            Button(
+                            ZixGlassButton(
                                 onClick = { onSubmitEmail(emailInput) },
-                                enabled = !authState.isLoading && !isGoogleSignInBusy && emailInput.isNotBlank(),
-                                shape = RoundedCornerShape(22.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = c.ac,
-                                    contentColor = Color.White
-                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
-                                    .testTag("submit_email_button")
+                                    .testTag("submit_email_button"),
+                                enabled = !authState.isLoading && !isGoogleSignInBusy && emailInput.isNotBlank(),
+                                style = ZixGlassButtonStyle.Accent,
+                                useBackdrop = false
                             ) {
                                 if (authState.isLoading && !isGoogleSignInBusy) {
                                     CircularProgressIndicator(
@@ -837,20 +829,21 @@ fun LoginScreen(
                                         strokeWidth = 2.dp
                                     )
                                 } else {
-                                    Text("שלח קוד לאימייל", fontWeight = FontWeight.Bold)
+                                    Text("שלח קוד לאימייל", color = Color.White, fontWeight = FontWeight.Bold)
                                 }
                             }
 
                             if (authState.allowGoogleId) {
                                 Spacer(modifier = Modifier.height(10.dp))
-                                OutlinedButton(
+                                ZixGlassButton(
                                     onClick = startGoogleEmailSignIn,
-                                    enabled = !authState.isLoading && !isGoogleSignInBusy,
-                                    shape = RoundedCornerShape(22.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
-                                        .testTag("auth_google_email_button")
+                                        .testTag("auth_google_email_button"),
+                                    enabled = !authState.isLoading && !isGoogleSignInBusy,
+                                    style = ZixGlassButtonStyle.Regular,
+                                    useBackdrop = false
                                 ) {
                                     if (isGoogleSignInBusy) {
                                         CircularProgressIndicator(
@@ -876,17 +869,18 @@ fun LoginScreen(
                             }
 
                             Spacer(modifier = Modifier.height(4.dp))
-                            TextButton(
+                            ZixGlassButton(
+                                text = "החלף שיטת כניסה",
                                 onClick = {
                                     emailInput = ""
                                     selectedModeIsQr = false
                                     onClearAuthError()
                                     onSwitchToPhone()
                                 },
-                                modifier = Modifier.testTag("email_back_to_phone")
-                            ) {
-                                Text("החלף שיטת כניסה", color = c.ac)
-                            }
+                                modifier = Modifier.testTag("email_back_to_phone"),
+                                style = ZixGlassButtonStyle.Regular,
+                                useBackdrop = false
+                            )
                         }
                     }
                 }
@@ -955,18 +949,15 @@ fun LoginScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(16.dp))
-                            Button(
+                            ZixGlassButton(
                                 onClick = { onSubmitEmailCode(emailCodeInput) },
-                                enabled = !authState.isLoading && !isGoogleSignInBusy && emailCodeInput.isNotBlank(),
-                                shape = RoundedCornerShape(22.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = c.ac,
-                                    contentColor = Color.White
-                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
-                                    .testTag("submit_email_code_button")
+                                    .testTag("submit_email_code_button"),
+                                enabled = !authState.isLoading && !isGoogleSignInBusy && emailCodeInput.isNotBlank(),
+                                style = ZixGlassButtonStyle.Accent,
+                                useBackdrop = false
                             ) {
                                 if (authState.isLoading && !isGoogleSignInBusy) {
                                     CircularProgressIndicator(
@@ -975,20 +966,21 @@ fun LoginScreen(
                                         strokeWidth = 2.dp
                                     )
                                 } else {
-                                    Text("אמת קוד אימייל", fontWeight = FontWeight.Bold)
+                                    Text("אמת קוד אימייל", color = Color.White, fontWeight = FontWeight.Bold)
                                 }
                             }
 
                             if (authState.allowGoogleId) {
                                 Spacer(modifier = Modifier.height(10.dp))
-                                OutlinedButton(
+                                ZixGlassButton(
                                     onClick = startGoogleEmailSignIn,
-                                    enabled = !authState.isLoading && !isGoogleSignInBusy,
-                                    shape = RoundedCornerShape(22.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
-                                        .testTag("auth_google_email_button")
+                                        .testTag("auth_google_email_button"),
+                                    enabled = !authState.isLoading && !isGoogleSignInBusy,
+                                    style = ZixGlassButtonStyle.Regular,
+                                    useBackdrop = false
                                 ) {
                                     Text("המשך עם Google", color = c.ink, fontWeight = FontWeight.Bold)
                                 }
@@ -1008,27 +1000,29 @@ fun LoginScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                TextButton(
+                                ZixGlassButton(
+                                    text = "החלף שיטת כניסה",
                                     onClick = {
                                         emailCodeInput = ""
                                         selectedModeIsQr = false
                                         onClearAuthError()
                                         onSwitchToPhone()
                                     },
-                                    modifier = Modifier.testTag("email_code_back_to_phone")
-                                ) {
-                                    Text("החלף שיטת כניסה", color = c.ac)
-                                }
-                                TextButton(
+                                    modifier = Modifier.testTag("email_code_back_to_phone"),
+                                    style = ZixGlassButtonStyle.Regular,
+                                    useBackdrop = false
+                                )
+                                ZixGlassButton(
+                                    text = "אפס אימייל",
                                     onClick = {
                                         emailCodeInput = ""
                                         onResetEmail()
                                     },
+                                    modifier = Modifier.testTag("reset_email_button"),
                                     enabled = !authState.isLoading,
-                                    modifier = Modifier.testTag("reset_email_button")
-                                ) {
-                                    Text("אפס אימייל", color = c.ac)
-                                }
+                                    style = ZixGlassButtonStyle.Regular,
+                                    useBackdrop = false
+                                )
                             }
                         }
                     }
@@ -1086,13 +1080,13 @@ fun LoginScreen(
                                 label = { Text("סיסמת ענן") },
                                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
-                                    IconButton(onClick = { showPassword = !showPassword }) {
-                                        Icon(
-                                            imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                            contentDescription = "הצג או הסתר סיסמה",
-                                            tint = c.mut
-                                        )
-                                    }
+                                    ZixGlassIconButton(
+                                        icon = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = "הצג או הסתר סיסמה",
+                                        onClick = { showPassword = !showPassword },
+                                        tint = c.mut,
+                                        useBackdrop = false
+                                    )
                                 },
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Password,
@@ -1115,18 +1109,15 @@ fun LoginScreen(
                                     .testTag("password_input")
                             )
                             Spacer(modifier = Modifier.height(16.dp))
-                            Button(
+                            ZixGlassButton(
                                 onClick = { onSubmitPassword(passwordInput) },
-                                enabled = !authState.isLoading && passwordInput.isNotBlank(),
-                                shape = RoundedCornerShape(22.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = c.ac,
-                                    contentColor = Color.White
-                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
-                                    .testTag("submit_password_button")
+                                    .testTag("submit_password_button"),
+                                enabled = !authState.isLoading && passwordInput.isNotBlank(),
+                                style = ZixGlassButtonStyle.Accent,
+                                useBackdrop = false
                             ) {
                                 if (authState.isLoading) {
                                     CircularProgressIndicator(
@@ -1135,7 +1126,7 @@ fun LoginScreen(
                                         strokeWidth = 2.dp
                                     )
                                 } else {
-                                    Text("כניסה לחשבון", fontWeight = FontWeight.Bold)
+                                    Text("כניסה לחשבון", color = Color.White, fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -1148,7 +1139,8 @@ fun LoginScreen(
                                 )
                             }
 
-                            TextButton(
+                            ZixGlassButton(
+                                text = "החלף שיטת כניסה",
                                 onClick = {
                                     passwordInput = ""
                                     codeInput = ""
@@ -1156,10 +1148,10 @@ fun LoginScreen(
                                     onClearAuthError()
                                     onSwitchToPhone()
                                 },
-                                modifier = Modifier.testTag("password_back_to_phone")
-                            ) {
-                                Text("החלף שיטת כניסה", color = c.ac)
-                            }
+                                modifier = Modifier.testTag("password_back_to_phone"),
+                                style = ZixGlassButtonStyle.Regular,
+                                useBackdrop = false
+                            )
                         }
                     }
                 }
@@ -1248,18 +1240,15 @@ fun LoginScreen(
                                     .testTag("reg_last_name_input")
                             )
                             Spacer(modifier = Modifier.height(16.dp))
-                            Button(
+                            ZixGlassButton(
                                 onClick = { onRegisterUser(firstNameInput, lastNameInput) },
-                                enabled = !authState.isLoading && firstNameInput.isNotBlank(),
-                                shape = RoundedCornerShape(22.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = c.ac,
-                                    contentColor = Color.White
-                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
-                                    .testTag("submit_registration_button")
+                                    .testTag("submit_registration_button"),
+                                enabled = !authState.isLoading && firstNameInput.isNotBlank(),
+                                style = ZixGlassButtonStyle.Accent,
+                                useBackdrop = false
                             ) {
                                 if (authState.isLoading) {
                                     CircularProgressIndicator(
@@ -1268,7 +1257,7 @@ fun LoginScreen(
                                         strokeWidth = 2.dp
                                     )
                                 } else {
-                                    Text("הרשמה והמשך", fontWeight = FontWeight.Bold)
+                                    Text("הרשמה והמשך", color = Color.White, fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -1281,16 +1270,17 @@ fun LoginScreen(
                                 )
                             }
 
-                            TextButton(
+                            ZixGlassButton(
+                                text = "החלף שיטת כניסה",
                                 onClick = {
                                     selectedModeIsQr = false
                                     onClearAuthError()
                                     onSwitchToPhone()
                                 },
-                                modifier = Modifier.testTag("registration_back_to_phone")
-                            ) {
-                                Text("החלף שיטת כניסה", color = c.ac)
-                            }
+                                modifier = Modifier.testTag("registration_back_to_phone"),
+                                style = ZixGlassButtonStyle.Regular,
+                                useBackdrop = false
+                            )
                         }
                     }
                 }
@@ -1313,9 +1303,12 @@ fun LoginScreen(
                         LoginDiagnosticsCard(diagnostics = diagnostics)
                     },
                     confirmButton = {
-                        TextButton(onClick = { showDiagnosticsDialog = false }) {
-                            Text("סגור", color = c.ac, fontWeight = FontWeight.Bold)
-                        }
+                        ZixGlassButton(
+                            text = "סגור",
+                            onClick = { showDiagnosticsDialog = false },
+                            style = ZixGlassButtonStyle.Regular,
+                            useBackdrop = false
+                        )
                     },
                     modifier = Modifier.testTag("login_diagnostics_dialog")
                 )
@@ -1472,20 +1465,10 @@ private fun AuthMethodChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val c = LocalZixColors.current
-    Box(
+    ZixGlassChip(
+        text = label,
+        selected = selected,
+        onClick = onClick,
         modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) c.acs else Color.Transparent)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = if (selected) c.ac else c.mut,
-            fontWeight = FontWeight.Medium,
-            fontSize = 14.sp
-        )
-    }
+    )
 }

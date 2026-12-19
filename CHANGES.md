@@ -1,5 +1,16 @@
 # שינויים ב-Zixgram
 
+## גרסה 4.1 (410) — זכוכית Kyant אמיתית, מערכת רכיבים, Glass Lab (2026-12-19)
+
+נועם דחה שוב את הזכוכית מההקלטה שלו: אפורה/אטומה, גלולת ניווט חופפת טקסט ומבלגנת אותו, טאבי תיקיות אפורים. אבחון מהפריימים: שכבות שטיפת לבן (tint לבן + sheen) נערמו לאפור חלבי, ועותק "פנים חד" של הרקע הפך טקסט מאחורי הבר לקריא־אבל־מבולגן; עדשת הניווט דגמה רק את הדף, אז תוויות רגילות נראו דרך עדשה חלבית מתחת לעותק accent — הדפסה כפולה.
+
+- תלות `io.github.kyant0:backdrop` לא מתאימה: 2.0.2 תלוי ב-JetBrains Compose 1.13 וגם 1.0.0 דורש AndroidX Compose 1.9.4, בעוד הפרויקט על BOM 2024.09 (Compose 1.7). לכן הליבה הותאמה מהמקור של Kyant0/AndroidLiquidGlass (Apache-2.0, קרדיט בראש `LiquidGlassCore.kt`): אותו צינור (הקלטת backdrop ברזולוציה מלאה → vibrancy → blur → עדשת SDF ב-AGSL שדוגמת החוצה עם slice מרופד → גוון משטח שטוח אחד → rim כיווני), אותם מתכונים וצבעי מיכל (#121212 ב-40% כהה / #FAFAFA ב-40% בהיר). בלי שטיפות sheen, בלי עותק פנים חד.
+- טאב-בר במבנה Kyant LiquidBottomTabs: בר 64dp, שורת accent מוקלטת בלתי־נראית מעל זכוכית הבר שלה, והעדשה שוברת דף+accent משולבים (combined backdrop) — התוויות מתחת לעדשה הן עותק ה-accent בדיוק מעל השורה העמומה. עדשה בגודל טאב, מתנפחת ל-78/56 בלחיצה, lens 10p/14p עם כרומטיות, משטח לבן 10% במנוחה → שחור 3% בלחיצה, highlight/צל רק בלחיצה. טאבי תיקיות/חיפוש/כותרת/קומפוזר עברו לצבע המיכל הכהה במקום tint לבן.
+- מערכת עיצוב אחת `ZixGlassComponents.kt`: Button/IconButton/Capsule/Bar/TabBar/Sheet/Dialog/Menu/Switch/Slider/Chip/Segmented/Fab/Key — לחיצה מתנפחת 1.04–1.10 בקפיץ, הבהרה מהאצבע, מטרת מגע 44dp. מקשי PIN וצ'יפי שיטת התחברות הומרו אליה. מתג: ידית עדשה צלולה נמתחת אופקית בלחיצה (Kyant LiquidToggle).
+- הגדרות זכוכית נשמרות: עוצמה/שבירה/טשטוש/rim, Clear/Regular, Performance (מכבה דגימת backdrop), מחוברות לליבה דרך `LocalZixGlassSettings`. Glass Lab חבוי ב-7 הקשות על הגרסה ב-About: כל הרכיבים מעל רקע צבעוני/כהה, סליידרים חיים, API ו-lens supported, עמוד Coverage.
+- אכיפה: משימת Gradle `verifyGlassCoverage` רצה ב-preBuild ונכשלת על שימוש חדש בפקדי Material3 מחוץ ל-ui/components מעל ה-baseline (`app/glass-coverage-baseline.txt`, 253 אתרי־קריאה קיימים). ביקורת מלאה ב-`GLASS_COVERAGE.md` — בכנות: הפרימיטיבים קיימים, האימוץ במסכים חלקי (רוב החוב TextButton בדיאלוגי אדמין/הגדרות).
+- תאימות: עדשה API 33+, ב-31–32 blur+rim, מתחת 31 גוון+rim. לא קומפל מקומית (אין Java) ולא נדחף; ביצועי 60fps ו-jank יאומתו בבנייה ובטלפון של נועם.
+
 ## זכוכית נוזלית אמיתית בסגנון iOS בכל האפליקציה (בקשת נועם, 2026-12-19)
 
 נועם עצר את עבודת השיחות ("נתקן בהמשך") וביקש זכוכית נוזלית אמיתית, לא מזויפת, בכל מקום. בלי תלות חדשה: Haze העדכני דורש Compose חדש בהרבה מהפרויקט, אז הטשטוש נבנה בבית באותה טכניקה.
@@ -253,3 +264,15 @@
 - **שיטים/דיאלוגים:** שיט צירוף צף עם שוליים 8dp, רדיוס 38dp, ידית 34.67×5, קפיץ spring(0.85,195) וסגירה spring(1.0,247), גרירה למטה לסגירה. קפיצי iOS מרוכזים ב-`ZixAnim` (menuOpen/menuClose/sheet/sheetDismiss/searchMorph/tabDrag/tabScaleX/tabScaleY/pressDown/pressUp), לא קפיץ ברירת המחדל של Compose.
 - **חיפוש:** אי החיפוש מתנפח לשדה מלא בקפיץ spring(0.85,247) בצ'אטים, אנשי קשר מתרחב אופקית מאותו צד, ושורת חיפוש בתוך שיחה היא אי זכוכית עם טשטוש רקע אמיתי.
 - מגבלות כנות: תפריטים/שיטים/דיאלוגים חיים בחלון Popup/Dialog נפרד, שם קואורדינטות הרקע המוקלט לא מתיישרות, אז שם החומר הוא גוון עבה יותר בלי דגימת רקע חיה. לא קומפל מקומית (אין Java); איזון סוגריים נבדק, הקומפילציה והשיידר יאומתו בבנייה ובטלפון של נועם (POCO X8 Pro, API 33+).
+
+## Liquid Glass בכל האפליקציה — כיסוי מלא (2026-12-19, גרסה 4.1/410)
+
+- **לימוד רפרנסים:** Apple WWDC25 Meet Liquid Glass + HIG Materials + Adopting Liquid Glass, וספריית Kyant0/AndroidLiquidGlass (Backdrop). ה-API האמיתי של Kyant: `io.github.kyant0:backdrop` (2.0.2), בלי רכיבים מוכנים; `rememberLayerBackdrop` + `Modifier.layerBackdrop` למקור, `drawBackdrop` למשטח, אפקטים בסדר colorFilter/vibrancy → blur → lens(refractionHeight, refractionAmount, depthEffect, chromaticAberration), API 31+ לאפקטים ו-33+ לעדשה. התלות לא נוספה: גרסה 2.x דורשת Compose Multiplatform 1.12/Kotlin חדש, והפרויקט על Compose BOM 2024.09 (1.7) — שדרוג כזה היה מסכן את כל האפליקציה. במקומה אותו אפקט ממומש ב-AGSL RuntimeShader מקומי (`LiquidGlassCore.kt`: SDF rounded-rect, displacement בשפה, vibrancy→blur→lens, rim כיווני), עם נפילה ל-blur ב-31–32 ולגוון+rim מתחת.
+- **מערכת אחת** (`ZixGlassComponents.kt`): ZixGlassButton/IconButton/Capsule/Bar/TabBar/Sheet/Dialog/Menu/Switch/Slider/Chip/Segmented/Fab/Key, ונוספו ZixGlassCheckbox ו-ZixGlassRadioButton. לחיצה מנפחת 1.04–1.10 בקפיץ, זוהר מנקודת האצבע, כרומטיות בלחיצה. backdrop משותף אחד למסך (`zixBackdropSource`/`LocalZixBackdrop`).
+- **ביקורת והמרה מלאה:** 253 אתרי־קריאה של פקדי Material3 מחוץ ל-`ui/components` (Button×37, IconButton×40, TextButton×113, OutlinedButton×24, Switch×4, Checkbox×9, RadioButton×11, Slider×1, FilterChip×14) ב-26 קבצים — כולם הומרו לזכוכית, כולל התחברות, צ'אטים/שיחה/קומפוזר, הגדרות וכל מסכי הפרטים, אדמין ודיאלוגי אדמין קבוצה, פרופיל, אודות, מדיה, QR, נעילה (PIN ב-ZixGlassKey), עדכון חובה ו-Snackbar action. פירוט ב-`GLASS_COVERAGE.md`.
+- **מה נשאר לא־זכוכית ולמה:** 40 מעטפות `AlertDialog` מורכבות (שדות/רשימות/תמונה בפנים — כל הכפתורים בתוכן זכוכית; דיאלוגי אישור פשוטים הומרו ל-ZixGlassDialog), שדות `OutlinedTextField` בטפסים (אין פרימיטיב שדה־זכוכית לטפסים; חיפוש/קומפוזר הם BasicTextField בתוך זכוכית), גוף Snackbar, ותוכן (בועות, שורות, כרטיסים, אווטארים) שנשאר שטוח כמו ב-iOS. בתוך רשימות/דיאלוגים הזכוכית בלי דגימת backdrop (`useBackdrop=false`: גוון+rim+לחיצה) כדי לא להרוג גלילה; משטחים צפים מקבלים עדשה מלאה.
+- **הגדרות מראה:** הגדרות → מראה צ'אט → כרטיס "זכוכית נוזלית" עם תצוגה מקדימה חיה על רקע צבעוני, סליידרי עוצמה/שבירת אור/טשטוש/הברקת שוליים, Clear/Regular, ו-Performance mode; מחובר ל-`ZixPrefsState.glass*` וחל מיד בכל האפליקציה.
+- **Glass Lab:** 7 הקשות על מספר הגרסה באודות; כל הרכיבים על רקע צבעוני וכהה, מתגי אפקטים, רמת API ו"lens נתמך כן/לא", ועמוד Coverage עם טבלת נמצאו/הומרו/לא־הומרו לכל מסך (253/253/0).
+- **אכיפה:** `:app:verifyGlassCoverage` רצה ב-preBuild ומכשילה build על כל פקד Material3 גולמי חדש מחוץ ל-`ui/components`; ה-baseline (`app/glass-coverage-baseline.txt`) עכשיו אפס, בלי חריגים.
+- **גרסה:** 4.1 (410), מוצגת באודות מ-BuildConfig.
+- לא נדחף ולא נבנה מקומית (אין Java בסביבה); סריקת פקדים, איזון סוגריים ו-imports נבדקו. הקומפילציה, ה-60fps והמראה מול iOS יאומתו בבניית release ובטלפון של נועם.

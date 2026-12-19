@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,13 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.RotateRight
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -127,24 +121,29 @@ fun ImageCropOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = onCancel, modifier = Modifier.testTag("crop_cancel_button")) {
-                    Icon(Icons.Rounded.Close, contentDescription = "ביטול", tint = Color.White)
-                }
+                ZixGlassIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "ביטול",
+                    onClick = onCancel,
+                    modifier = Modifier.testTag("crop_cancel_button"),
+                    useBackdrop = false
+                )
                 Text(
                     text = title,
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
-                IconButton(
+                ZixGlassIconButton(
+                    icon = Icons.Rounded.RotateRight,
+                    contentDescription = "סובב",
                     onClick = {
                         rotationDeg = (rotationDeg + 90) % 360
                         offset = Offset.Zero
                     },
-                    modifier = Modifier.testTag("crop_rotate_button")
-                ) {
-                    Icon(Icons.Rounded.RotateRight, contentDescription = "סובב", tint = Color.White)
-                }
+                    modifier = Modifier.testTag("crop_rotate_button"),
+                    useBackdrop = false
+                )
             }
 
             Box(
@@ -228,19 +227,19 @@ fun ImageCropOverlay(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text("זום", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
-                    Slider(
+                    ZixGlassSlider(
                         value = scale,
                         onValueChange = { scale = it },
+                        modifier = Modifier.weight(1f),
                         valueRange = 1f..4f,
-                        colors = SliderDefaults.colors(thumbColor = ZixAccentBlue, activeTrackColor = ZixAccentBlue),
-                        modifier = Modifier.weight(1f)
+                        accent = ZixAccentBlue,
+                        useBackdrop = false
                     )
                 }
 
-                Button(
-                    enabled = !isSaving && displayBitmap != null && viewportSize.width > 0,
+                ZixGlassButton(
                     onClick = {
-                        val bmp = displayBitmap ?: return@Button
+                        val bmp = displayBitmap ?: return@ZixGlassButton
                         isSaving = true
                         scope.launch {
                             val outPath = withContext(Dispatchers.IO) {
@@ -260,18 +259,18 @@ fun ImageCropOverlay(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ZixAccentBlue),
-                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
-                        .testTag("crop_confirm_button")
+                        .testTag("crop_confirm_button"),
+                    enabled = !isSaving && displayBitmap != null && viewportSize.width > 0,
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
                 ) {
                     if (isSaving) {
                         CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
                     } else {
                         Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White)
-                        Spacer(modifier = Modifier.padding(4.dp))
                         Text("שמור והעלה תמונה", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }

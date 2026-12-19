@@ -33,15 +33,11 @@ import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -73,6 +69,8 @@ import com.example.data.firebase.ContactLinkItem
 import com.example.data.firebase.ZixFirebaseRulesHelper
 import com.example.data.tdlib.LoginDiagnostics
 import com.example.data.tdlib.TdMessageFormatter
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
 import com.example.ui.theme.ZixSuccessGreen
@@ -174,7 +172,8 @@ fun AboutZixgramSubScreen(
     onRetryPendingInstall: (String) -> Unit = {},
     onOpenUnknownSourcesSettings: () -> Unit = {},
     onBack: () -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    onOpenGlassLab: () -> Unit = {}
 ) {
     val c = LocalZixColors.current
     val context = LocalContext.current
@@ -259,10 +258,11 @@ fun AboutZixgramSubScreen(
                     }
                     val actionUrl = ann.buttonLink.ifBlank { ann.link }
                     if (actionUrl.isNotBlank()) {
-                        Button(
+                        ZixGlassButton(
                             onClick = { openUrl(actionUrl) },
-                            colors = ButtonDefaults.buttonColors(containerColor = c.ac),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            style = ZixGlassButtonStyle.Accent,
+                            useBackdrop = false
                         ) {
                             Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -308,12 +308,22 @@ fun AboutZixgramSubScreen(
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        var versionTaps by remember { mutableIntStateOf(0) }
                         Text(
                             text = "גרסה ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                             color = c.ac,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.testTag("about_version_text")
+                            modifier = Modifier
+                                .testTag("about_version_text")
+                                .clickable {
+                                    // Hidden Glass Lab: 7 taps on version.
+                                    versionTaps++
+                                    if (versionTaps >= 7) {
+                                        versionTaps = 0
+                                        onOpenGlassLab()
+                                    }
+                                }
                         )
                         Text(
                             text = "לקוח טלגרם לא רשמי מבית צוות Zix",
@@ -563,7 +573,11 @@ fun AboutZixgramSubScreen(
                                     color = c.ac,
                                     fontSize = 12.5.sp
                                 )
-                                TextButton(onClick = onCancelUpdateDownload) {
+                                ZixGlassButton(
+                                    onClick = onCancelUpdateDownload,
+                                    style = ZixGlassButtonStyle.Regular,
+                                    useBackdrop = false
+                                ) {
                                     Text("השהה / בטל הורדה", color = ZixDangerRed)
                                 }
                             }
@@ -574,13 +588,19 @@ fun AboutZixgramSubScreen(
                                     fontSize = 12.5.sp
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = onOpenUnknownSourcesSettings, modifier = Modifier.weight(1f)) {
-                                        Text("פתח הגדרות", fontSize = 12.sp)
+                                    ZixGlassButton(
+                                        onClick = onOpenUnknownSourcesSettings,
+                                        modifier = Modifier.weight(1f),
+                                        style = ZixGlassButtonStyle.Regular,
+                                        useBackdrop = false
+                                    ) {
+                                        Text("פתח הגדרות", color = c.ink, fontSize = 12.sp)
                                     }
-                                    Button(
+                                    ZixGlassButton(
                                         onClick = { onRetryPendingInstall(updateDownloadState.apkFilePath) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = c.ac),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f),
+                                        style = ZixGlassButtonStyle.Accent,
+                                        useBackdrop = false
                                     ) {
                                         Text("המשך התקנה", color = Color.White, fontSize = 12.sp)
                                     }
@@ -598,9 +618,12 @@ fun AboutZixgramSubScreen(
                             is UpdateDownloadState.Error -> {
                                 Text(updateDownloadState.message, color = ZixDangerRed, fontSize = 12.5.sp)
                                 if (latestUpdate.apkUrl.isNotBlank()) {
-                                    TextButton(onClick = { openUrl(latestUpdate.apkUrl) }) {
-                                        Text("פתח הורדה בדפדפן", color = c.ac)
-                                    }
+                                    ZixGlassButton(
+                                        text = "פתח הורדה בדפדפן",
+                                        onClick = { openUrl(latestUpdate.apkUrl) },
+                                        style = ZixGlassButtonStyle.Regular,
+                                        useBackdrop = false
+                                    )
                                 }
                             }
                             UpdateDownloadState.Idle -> Unit
@@ -619,21 +642,31 @@ fun AboutZixgramSubScreen(
             },
             confirmButton = {
                 if (hasNewerUpdate && latestUpdate != null && updateDownloadState !is UpdateDownloadState.Downloading && updateDownloadState !is UpdateDownloadState.Installing) {
-                    Button(
+                    ZixGlassButton(
+                        text = "הורד והתקן",
                         onClick = { onStartUpdateDownload(latestUpdate) },
-                        colors = ButtonDefaults.buttonColors(containerColor = c.ac),
-                        modifier = Modifier.testTag("about_download_install_button")
-                    ) {
-                        Text("הורד והתקן", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
+                        modifier = Modifier.testTag("about_download_install_button"),
+                        style = ZixGlassButtonStyle.Accent,
+                        useBackdrop = false
+                    )
                 } else {
-                    TextButton(onClick = { showUpdateDialog = false }) {
-                        Text("סגור", color = c.ac, fontWeight = FontWeight.Bold)
-                    }
+                    ZixGlassButton(
+                        text = "סגור",
+                        onClick = { showUpdateDialog = false },
+                        style = ZixGlassButtonStyle.Regular,
+                        useBackdrop = false
+                    )
                 }
             },
             dismissButton = if (hasNewerUpdate && latestUpdate != null) {
-                { TextButton(onClick = { showUpdateDialog = false }) { Text("אחר כך", color = c.mut) } }
+                {
+                    ZixGlassButton(
+                        text = "אחר כך",
+                        onClick = { showUpdateDialog = false },
+                        style = ZixGlassButtonStyle.Regular,
+                        useBackdrop = false
+                    )
+                }
             } else null
         )
     }
@@ -705,9 +738,12 @@ fun AboutZixgramSubScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showDiagnosticsDialog = false }) {
-                    Text("סגור", color = c.ac, fontWeight = FontWeight.Bold)
-                }
+                ZixGlassButton(
+                    text = "סגור",
+                    onClick = { showDiagnosticsDialog = false },
+                    style = ZixGlassButtonStyle.Regular,
+                    useBackdrop = false
+                )
             }
         )
     }

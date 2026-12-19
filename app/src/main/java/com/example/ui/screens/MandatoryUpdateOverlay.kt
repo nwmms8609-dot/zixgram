@@ -17,14 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.firebase.AppUpdateDoc
 import com.example.data.tdlib.TdMessageFormatter
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
 import com.example.ui.theme.ZixSuccessGreen
@@ -127,7 +125,11 @@ fun MandatoryUpdateOverlay(
                         color = c.ac,
                         fontSize = 13.sp
                     )
-                    TextButton(onClick = onCancelDownload) {
+                    ZixGlassButton(
+                        onClick = onCancelDownload,
+                        style = ZixGlassButtonStyle.Regular,
+                        useBackdrop = false
+                    ) {
                         Text("בטל הורדה", color = ZixDangerRed)
                     }
                 }
@@ -142,16 +144,19 @@ fun MandatoryUpdateOverlay(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        ZixGlassButton(
                             onClick = onOpenUnknownSourcesSettings,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            style = ZixGlassButtonStyle.Regular,
+                            useBackdrop = false
                         ) {
-                            Text("פתח הגדרות", fontSize = 12.5.sp)
+                            Text("פתח הגדרות", color = c.ink, fontSize = 12.5.sp)
                         }
-                        Button(
+                        ZixGlassButton(
                             onClick = { onRetryPendingInstall(downloadState.apkFilePath) },
-                            colors = ButtonDefaults.buttonColors(containerColor = c.ac),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            style = ZixGlassButtonStyle.Accent,
+                            useBackdrop = false
                         ) {
                             Text("התקן עכשיו", color = Color.White, fontSize = 12.5.sp)
                         }
@@ -184,34 +189,40 @@ fun MandatoryUpdateOverlay(
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     )
-                    Button(
+                    ZixGlassButton(
+                        text = "נסה שוב",
                         onClick = onStartDownload,
-                        colors = ButtonDefaults.buttonColors(containerColor = c.ac),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Text("נסה שוב", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        style = ZixGlassButtonStyle.Accent,
+                        useBackdrop = false
+                    )
                     if (update.apkUrl.isNotBlank()) {
-                        TextButton(onClick = { onOpenExternalLink(update.apkUrl) }) {
-                            Text("פתח קישור ישיר בדפדפן", color = c.ac)
-                        }
+                        ZixGlassButton(
+                            text = "פתח קישור ישיר בדפדפן",
+                            onClick = { onOpenExternalLink(update.apkUrl) },
+                            style = ZixGlassButtonStyle.Regular,
+                            useBackdrop = false
+                        )
                     }
                 }
                 UpdateDownloadState.Idle -> {
-                    Button(
+                    ZixGlassButton(
+                        text = "הורד והתקן עכשיו",
                         onClick = onStartDownload,
-                        colors = ButtonDefaults.buttonColors(containerColor = c.ac),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
-                            .testTag("mandatory_update_download_button")
-                    ) {
-                        Text("הורד והתקן עכשיו", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
+                            .testTag("mandatory_update_download_button"),
+                        style = ZixGlassButtonStyle.Accent,
+                        useBackdrop = false
+                    )
                     if (update.apkUrl.isNotBlank()) {
-                        TextButton(onClick = { onOpenExternalLink(update.apkUrl) }) {
-                            Text("פתח קישור הורדה בדפדפן", color = c.mut, fontSize = 12.5.sp)
-                        }
+                        ZixGlassButton(
+                            text = "פתח קישור הורדה בדפדפן",
+                            onClick = { onOpenExternalLink(update.apkUrl) },
+                            style = ZixGlassButtonStyle.Regular,
+                            useBackdrop = false
+                        )
                     }
                 }
             }

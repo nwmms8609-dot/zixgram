@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -37,30 +37,22 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +64,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -99,12 +93,24 @@ import com.example.data.tdlib.TwoStepStateUi
 import com.example.security.AppLockManager
 import com.example.security.BiometricAvailability
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.LocalZixBackdrop
+import com.example.ui.components.LocalZixGlassSettings
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassCapsule
+import com.example.ui.components.ZixGlassDialog
+import com.example.ui.components.ZixGlassIconButton
+import com.example.ui.components.ZixGlassRadioButton
+import com.example.ui.components.ZixGlassSegmented
+import com.example.ui.components.ZixGlassSettings
+import com.example.ui.components.ZixGlassSlider
+import com.example.ui.components.ZixGlassSwitch
+import com.example.ui.components.rememberZixBackdropState
+import com.example.ui.components.zixBackdropSource
 import com.example.ui.components.ImageCropOverlay
 import com.example.ui.components.ZixAvatar
 import com.example.ui.theme.LocalZixColors
-import com.example.ui.theme.ZixBlueButton
 import com.example.ui.theme.ThemeMode
-import com.example.ui.theme.ZixAccentBlue
 import com.example.ui.theme.ZixDangerRed
 
 @Composable
@@ -214,10 +220,9 @@ fun SettingsToggleRow(
                 Text(text = subtitle, color = c.mut, fontSize = 12.5.sp)
             }
         }
-        Switch(
+        ZixGlassSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = c.ac)
+            onCheckedChange = onCheckedChange
         )
     }
 }
@@ -311,19 +316,19 @@ fun AccountSettingsSubScreen(
                             Text(profile.phone.ifBlank { "ללא מספר" }, color = c.mut, fontSize = 13.5.sp)
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.End) {
-                            OutlinedButton(
+                            ZixGlassButton(
+                                text = "תמונה",
+                                icon = Icons.Rounded.CameraAlt,
                                 onClick = {
                                     photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 }
-                            ) {
-                                Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("תמונה", fontSize = 13.sp)
-                            }
+                            )
                             if (!profile.avatarPath.isNullOrBlank()) {
-                                TextButton(onClick = onDeletePhoto) {
-                                    Text("הסר תמונה", color = ZixDangerRed, fontSize = 12.sp)
-                                }
+                                ZixGlassButton(
+                                    text = "הסר תמונה",
+                                    onClick = onDeletePhoto,
+                                    style = ZixGlassButtonStyle.Destructive
+                                )
                             }
                         }
                     }
@@ -387,14 +392,12 @@ fun AccountSettingsSubScreen(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Button(
+                ZixGlassButton(
+                    text = "שמור שם וביו",
                     onClick = { onUpdateProfile(firstName, lastName, bio) },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("שמור שם וביו", color = Color.White)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    style = ZixGlassButtonStyle.Accent
+                )
             }
         }
 
@@ -408,14 +411,12 @@ fun AccountSettingsSubScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Button(
+                ZixGlassButton(
+                    text = "עדכן שם משתמש",
                     onClick = { onUpdateUsername(username) },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("עדכן שם משתמש", color = Color.White)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    style = ZixGlassButtonStyle.Accent
+                )
             }
         }
 
@@ -448,24 +449,21 @@ fun AccountSettingsSubScreen(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                    ZixGlassButton(
+                        text = "שמור תאריך לידה",
                         onClick = {
                             onUpdateBirthdate(bDay.toIntOrNull() ?: 0, bMonth.toIntOrNull() ?: 0, bYear.toIntOrNull() ?: 0)
                         },
-                        shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("שמור תאריך לידה", color = Color.White)
-                    }
-                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        style = ZixGlassButtonStyle.Accent
+                    )
+                    ZixGlassButton(
+                        text = "הסר",
                         onClick = {
                             bDay = ""; bMonth = ""; bYear = ""
                             onUpdateBirthdate(0, 0, 0)
                         }
-                    ) {
-                        Text("הסר")
-                    }
+                    )
                 }
             }
         }
@@ -477,12 +475,11 @@ fun AccountSettingsSubScreen(
                     color = c.ink,
                     fontSize = 14.5.sp
                 )
-                OutlinedButton(
+                ZixGlassButton(
+                    text = "החלף מספר טלפון",
                     onClick = { showPhoneChangeDialog = true },
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("החלף מספר טלפון")
-                }
+                )
             }
         }
     }
@@ -494,12 +491,10 @@ fun AccountSettingsSubScreen(
         var errorMsg by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
 
-        AlertDialog(
-            onDismissRequest = { showPhoneChangeDialog = false },
-            containerColor = c.card,
-            title = { Text("החלפת מספר טלפון", color = c.ink, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ZixGlassDialog(onDismiss = { showPhoneChangeDialog = false }) {
+            Text("החלפת מספר טלפון", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!stepCode) {
                         Text("הזן מספר חדש בפורמט בינלאומי (למשל +972501234567):", color = c.mut, fontSize = 13.sp)
                         OutlinedTextField(
@@ -521,11 +516,21 @@ fun AccountSettingsSubScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    errorMsg?.let { Text(it, color = ZixDangerRed, fontSize = 12.5.sp) }
-                }
-            },
-            confirmButton = {
-                TextButton(
+                errorMsg?.let { Text(it, color = ZixDangerRed, fontSize = 12.5.sp) }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ZixGlassButton(
+                    text = "ביטול",
+                    onClick = { showPhoneChangeDialog = false },
+                    modifier = Modifier.weight(1f),
+                    useBackdrop = false
+                )
+                ZixGlassButton(
+                    text = if (stepCode) "אמת מספר" else "שלח קוד",
                     enabled = !busy,
                     onClick = {
                         busy = true
@@ -541,15 +546,13 @@ fun AccountSettingsSubScreen(
                                 if (err == null) showPhoneChangeDialog = false else errorMsg = err
                             }
                         }
-                    }
-                ) {
-                    Text(if (stepCode) "אמת מספר" else "שלח קוד", color = c.ac, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPhoneChangeDialog = false }) { Text("ביטול", color = c.mut) }
+                    },
+                    modifier = Modifier.weight(1f),
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
             }
-        )
+        }
     }
 
         pendingCropUri?.let { uri ->
@@ -585,7 +588,16 @@ fun ChatAppearanceSubScreen(
     onSetAnimations: (Boolean) -> Unit,
     onSetInAppBrowser: (Boolean) -> Unit,
     onSetSendByEnter: (Boolean) -> Unit,
-    onOpenZixDesignPanel: () -> Unit = {}
+    onOpenZixDesignPanel: () -> Unit = {},
+    // Liquid-glass tuning, wired like GlassLabScreen: values are read
+    // from prefs.glass* and every change is persisted by the caller
+    // (MainActivity passes viewModel::setGlass*).
+    onSetGlassIntensity: (Float) -> Unit = {},
+    onSetGlassRefraction: (Float) -> Unit = {},
+    onSetGlassBlur: (Float) -> Unit = {},
+    onSetGlassRim: (Float) -> Unit = {},
+    onSetGlassClear: (Boolean) -> Unit = {},
+    onSetGlassPerformance: (Boolean) -> Unit = {}
 ) {
     val c = LocalZixColors.current
     val autoNight = prefs.featureStates.getOrElse(ZixFeaturesCatalog.IDX_AUTO_NIGHT) { true }
@@ -665,7 +677,7 @@ fun ChatAppearanceSubScreen(
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = prefs.themeMode == mode, onClick = { onSelectThemeMode(mode) })
+                        ZixGlassRadioButton(selected = prefs.themeMode == mode, onClick = { onSelectThemeMode(mode) })
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(text = label, color = c.ink, fontSize = 14.5.sp)
                     }
@@ -683,6 +695,18 @@ fun ChatAppearanceSubScreen(
                     onCheckedChange = { onToggleFeature(ZixFeaturesCatalog.IDX_CUSTOM_ACCENT, it) }
                 )
             }
+        }
+
+        item {
+            LiquidGlassAppearanceCard(
+                prefs = prefs,
+                onSetGlassIntensity = onSetGlassIntensity,
+                onSetGlassRefraction = onSetGlassRefraction,
+                onSetGlassBlur = onSetGlassBlur,
+                onSetGlassRim = onSetGlassRim,
+                onSetGlassClear = onSetGlassClear,
+                onSetGlassPerformance = onSetGlassPerformance
+            )
         }
 
         item {
@@ -758,12 +782,11 @@ fun ChatAppearanceSubScreen(
                     color = c.ink,
                     fontSize = (15f * fontScale).sp
                 )
-                Slider(
+                ZixGlassSlider(
                     value = fontScale,
                     onValueChange = { fontScale = it },
                     onValueChangeFinished = { onSetFontScale(fontScale) },
-                    valueRange = 0.85f..1.35f,
-                    colors = SliderDefaults.colors(thumbColor = c.ac, activeTrackColor = c.ac)
+                    valueRange = 0.85f..1.35f
                 )
                 SettingsToggleRow(
                     title = "פינות בועות מעוגלות",
@@ -1014,23 +1037,21 @@ fun PrivacySecuritySubScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Button(
+                    ZixGlassButton(
+                        text = "שמור מייל",
                         enabled = !isReportingBusy,
                         onClick = { onSaveReportingEmail(reportingEmailDraft) },
-                        shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("שמור מייל", color = Color.White)
-                    }
+                        modifier = Modifier.weight(1f),
+                        style = ZixGlassButtonStyle.Accent
+                    )
                     if (!firebaseSignedInEmail.isNullOrBlank()) {
-                        OutlinedButton(
+                        ZixGlassButton(
+                            text = "מחק דיווח מהשרת",
                             enabled = !isReportingBusy,
                             onClick = onDeleteServerTelemetry,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("מחק דיווח מהשרת", color = ZixDangerRed)
-                        }
+                            modifier = Modifier.weight(1f),
+                            style = ZixGlassButtonStyle.Destructive
+                        )
                     }
                 }
             }
@@ -1039,12 +1060,10 @@ fun PrivacySecuritySubScreen(
 
     editingPrivacyScope?.let { scope ->
         val current = privacyRules[scope] ?: PrivacyRuleChoice.CONTACTS
-        AlertDialog(
-            onDismissRequest = { editingPrivacyScope = null },
-            containerColor = c.card,
-            title = { Text(scope.label, color = c.ink, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
+        ZixGlassDialog(onDismiss = { editingPrivacyScope = null }) {
+            Text(scope.label, color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Column {
                     PrivacyRuleChoice.entries.forEach { choice ->
                         Row(
                             modifier = Modifier
@@ -1057,29 +1076,31 @@ fun PrivacySecuritySubScreen(
                                 .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = choice == current, onClick = {
+                            ZixGlassRadioButton(selected = choice == current, onClick = {
                                 editingPrivacyScope = null
                                 onSetPrivacyRule(scope, choice)
                             })
                             Text(choice.label, color = c.ink, fontSize = 15.sp)
                         }
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { editingPrivacyScope = null }) { Text("סגור", color = c.ac) }
             }
-        )
+            Spacer(modifier = Modifier.height(16.dp))
+            ZixGlassButton(
+                text = "סגור",
+                onClick = { editingPrivacyScope = null },
+                modifier = Modifier.fillMaxWidth(),
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
+        }
     }
 
     if (showAutoDeleteDialog) {
         val options = listOf(0 to "כבוי", 86400 to "יום אחד", 604800 to "שבוע אחד", 2592000 to "חודש אחד", 31536000 to "שנה אחת")
-        AlertDialog(
-            onDismissRequest = { showAutoDeleteDialog = false },
-            containerColor = c.card,
-            title = { Text("מחיקה אוטומטית כברירת מחדל", color = c.ink, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
+        ZixGlassDialog(onDismiss = { showAutoDeleteDialog = false }) {
+            Text("מחיקה אוטומטית כברירת מחדל", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Column {
                     options.forEach { (sec, label) ->
                         Row(
                             modifier = Modifier
@@ -1092,17 +1113,23 @@ fun PrivacySecuritySubScreen(
                                 .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = autoDeleteSeconds == sec, onClick = {
+                            ZixGlassRadioButton(selected = autoDeleteSeconds == sec, onClick = {
                                 showAutoDeleteDialog = false
                                 onSetAutoDeleteSeconds(sec)
                             })
                             Text(label, color = c.ink, fontSize = 15.sp)
                         }
                     }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showAutoDeleteDialog = false }) { Text("סגור", color = c.ac) } }
-        )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            ZixGlassButton(
+                text = "סגור",
+                onClick = { showAutoDeleteDialog = false },
+                modifier = Modifier.fillMaxWidth(),
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
+        }
     }
 
     if (showPasscodeDialog) {
@@ -1183,26 +1210,28 @@ fun PrivacySecuritySubScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                ZixGlassButton(
+                    text = if (hasPasscode) "עדכן קוד" else "הפעל קוד",
                     enabled = !busy && newPin.length == 4 && (!hasPasscode || currentPin.length == 4),
                     onClick = {
                         if (newPin != confirmPin) {
                             pinError = "הקודים החדשים אינם תואמים"
-                            return@TextButton
+                        } else {
+                            busy = true
+                            onSetupOrUpdatePasscode(if (hasPasscode) currentPin else null, newPin) { err ->
+                                busy = false
+                                if (err == null) showPasscodeDialog = false else pinError = err
+                            }
                         }
-                        busy = true
-                        onSetupOrUpdatePasscode(if (hasPasscode) currentPin else null, newPin) { err ->
-                            busy = false
-                            if (err == null) showPasscodeDialog = false else pinError = err
-                        }
-                    }
-                ) {
-                    Text(if (hasPasscode) "עדכן קוד" else "הפעל קוד", color = c.ac, fontWeight = FontWeight.Bold)
-                }
+                    },
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
             },
             dismissButton = {
                 if (hasPasscode) {
-                    TextButton(
+                    ZixGlassButton(
+                        text = "בטל נעילה",
                         enabled = !busy && currentPin.length == 4,
                         onClick = {
                             busy = true
@@ -1210,24 +1239,26 @@ fun PrivacySecuritySubScreen(
                                 busy = false
                                 if (err == null) showPasscodeDialog = false else pinError = err
                             }
-                        }
-                    ) {
-                        Text("בטל נעילה", color = ZixDangerRed)
-                    }
+                        },
+                        style = ZixGlassButtonStyle.Destructive,
+                        useBackdrop = false
+                    )
                 } else {
-                    TextButton(onClick = { showPasscodeDialog = false }) { Text("ביטול", color = c.mut) }
+                    ZixGlassButton(
+                        text = "ביטול",
+                        onClick = { showPasscodeDialog = false },
+                        useBackdrop = false
+                    )
                 }
             }
         )
     }
 
     if (showLockTimeoutDialog) {
-        AlertDialog(
-            onDismissRequest = { showLockTimeoutDialog = false },
-            containerColor = c.card,
-            title = { Text("נעילה אוטומטית ברקע", color = c.ink, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
+        ZixGlassDialog(onDismiss = { showLockTimeoutDialog = false }) {
+            Text("נעילה אוטומטית ברקע", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Column {
                     AppLockManager.TIMEOUT_OPTIONS.forEach { (sec, label) ->
                         Row(
                             modifier = Modifier
@@ -1241,7 +1272,7 @@ fun PrivacySecuritySubScreen(
                                 .testTag("lock_timeout_option_$sec"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(
+                            ZixGlassRadioButton(
                                 selected = lockTimeoutSec == sec,
                                 onClick = {
                                     onSetLockTimeoutSec(sec)
@@ -1251,12 +1282,16 @@ fun PrivacySecuritySubScreen(
                             Text(label, color = c.ink, fontSize = 14.5.sp)
                         }
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLockTimeoutDialog = false }) { Text("סגור", color = c.ac) }
             }
-        )
+            Spacer(modifier = Modifier.height(16.dp))
+            ZixGlassButton(
+                text = "סגור",
+                onClick = { showLockTimeoutDialog = false },
+                modifier = Modifier.fillMaxWidth(),
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
+        }
     }
 
     if (showTwoStepDialog) {
@@ -1266,12 +1301,10 @@ fun PrivacySecuritySubScreen(
         var email by remember { mutableStateOf("") }
         var errMsg by remember { mutableStateOf<String?>(null) }
 
-        AlertDialog(
-            onDismissRequest = { showTwoStepDialog = false },
-            containerColor = c.card,
-            title = { Text("אימות דו-שלבי (TDLib)", color = c.ink, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ZixGlassDialog(onDismiss = { showTwoStepDialog = false }) {
+            Text("אימות דו-שלבי (TDLib)", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (twoStepState.hasPassword) {
                         OutlinedTextField(
                             value = oldPass,
@@ -1304,33 +1337,46 @@ fun PrivacySecuritySubScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    errMsg?.let { Text(it, color = ZixDangerRed, fontSize = 12.5.sp) }
-                }
-            },
-            confirmButton = {
-                TextButton(
+                errMsg?.let { Text(it, color = ZixDangerRed, fontSize = 12.5.sp) }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ZixGlassButton(
+                    text = "ביטול",
+                    onClick = { showTwoStepDialog = false },
+                    modifier = Modifier.weight(1f),
+                    useBackdrop = false
+                )
+                ZixGlassButton(
+                    text = "שמור",
                     onClick = {
                         onUpdateTwoStep(oldPass, newPass, hint, email) { err ->
                             if (err == null) showTwoStepDialog = false else errMsg = err
                         }
-                    }
-                ) { Text("שמור", color = c.ac, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { showTwoStepDialog = false }) { Text("ביטול", color = c.mut) } }
-        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
+            }
+        }
     }
 
     if (showBlockedDialog) {
         var blockPickerOpen by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { showBlockedDialog = false },
-            containerColor = c.card,
-            title = { Text("משתמשים חסומים (${blockedSenders.size})", color = c.ink, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { blockPickerOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("חסום איש קשר")
-                    }
+        ZixGlassDialog(onDismiss = { showBlockedDialog = false }) {
+            Text("משתמשים חסומים (${blockedSenders.size})", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ZixGlassButton(
+                        text = "חסום איש קשר",
+                        onClick = { blockPickerOpen = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        useBackdrop = false
+                    )
                     if (blockedSenders.isEmpty()) {
                         Text("אין משתמשים חסומים", color = c.mut)
                     } else {
@@ -1341,16 +1387,24 @@ fun PrivacySecuritySubScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(b.title, color = c.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { onUnblockSender(b) }) {
-                                    Text("שחרר", color = c.ac)
-                                }
+                                ZixGlassButton(
+                                    text = "שחרר",
+                                    onClick = { onUnblockSender(b) },
+                                    useBackdrop = false
+                                )
                             }
                         }
                     }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showBlockedDialog = false }) { Text("סגור", color = c.ac) } }
-        )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            ZixGlassButton(
+                text = "סגור",
+                onClick = { showBlockedDialog = false },
+                modifier = Modifier.fillMaxWidth(),
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
+        }
         if (blockPickerOpen) {
             ContactPickerDialog(
                 contacts = contacts,
@@ -1388,19 +1442,16 @@ fun DevicesSessionsSubScreen(
         onBack = onBack
     ) {
         item {
-            Button(
+            ZixGlassButton(
+                text = "קשר מכשיר שולחני (סריקת QR)",
+                icon = Icons.Rounded.QrCodeScanner,
                 onClick = onOpenQrScanner,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
-                    .testTag("devices_scan_qr_button")
-            ) {
-                Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, tint = Color.White)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("קשר מכשיר שולחני (סריקת QR)", color = Color.White, fontWeight = FontWeight.Bold)
-            }
+                    .testTag("devices_scan_qr_button"),
+                style = ZixGlassButtonStyle.Accent
+            )
         }
 
         if (isLoading && sessions.isEmpty()) {
@@ -1425,12 +1476,12 @@ fun DevicesSessionsSubScreen(
 
         if (otherSessions.isNotEmpty()) {
             item {
-                OutlinedButton(
+                ZixGlassButton(
+                    text = "נתק את כל שאר המכשירים (${otherSessions.size})",
                     onClick = onTerminateAllOthers,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("נתק את כל שאר המכשירים (${otherSessions.size})", color = ZixDangerRed)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    style = ZixGlassButtonStyle.Destructive
+                )
             }
             items(otherSessions, key = { it.id }) { s ->
                 SettingsGroupCard {
@@ -1444,9 +1495,11 @@ fun DevicesSessionsSubScreen(
                             Text("${s.deviceModel} • ${s.platform} ${s.systemVersion}", color = c.mut, fontSize = 13.sp)
                             Text("${s.location.ifBlank { s.ipAddress }} • ${s.lastActiveFormatted}", color = c.mut, fontSize = 12.sp)
                         }
-                        TextButton(onClick = { onTerminateSession(s.id) }) {
-                            Text("נתק", color = ZixDangerRed, fontWeight = FontWeight.Bold)
-                        }
+                        ZixGlassButton(
+                            text = "נתק",
+                            onClick = { onTerminateSession(s.id) },
+                            style = ZixGlassButtonStyle.Destructive
+                        )
                     }
                 }
             }
@@ -1479,4 +1532,231 @@ private fun formatAutoDeleteLabel(seconds: Int): String = when {
     seconds >= 31536000 -> "שנה אחת"
     seconds >= 2592000 -> "חודש אחד"
     else -> "${seconds / 86400} ימים"
+}
+
+/**
+ * "זכוכית נוזלית" section of ChatAppearanceSubScreen, wired exactly
+ * like GlassLabScreen: values come from ZixPrefsState.glass* and
+ * every change goes through the granular callbacks (persisted by
+ * ZixPreferencesRepository.setGlass* via the ViewModel). Local state
+ * mirrors prefs so the preview reacts instantly while dragging; the
+ * preview re-provides [LocalZixGlassSettings] + a recorded backdrop,
+ * so capsule / circle / slider refract the colourful gradient with
+ * the values being tuned, before the app root even recomposes.
+ */
+@Composable
+private fun LiquidGlassAppearanceCard(
+    prefs: ZixPrefsState,
+    onSetGlassIntensity: (Float) -> Unit,
+    onSetGlassRefraction: (Float) -> Unit,
+    onSetGlassBlur: (Float) -> Unit,
+    onSetGlassRim: (Float) -> Unit,
+    onSetGlassClear: (Boolean) -> Unit,
+    onSetGlassPerformance: (Boolean) -> Unit
+) {
+    val c = LocalZixColors.current
+    var intensity by remember(prefs.glassIntensity) { mutableFloatStateOf(prefs.glassIntensity) }
+    var refraction by remember(prefs.glassRefraction) { mutableFloatStateOf(prefs.glassRefraction) }
+    var blur by remember(prefs.glassBlur) { mutableFloatStateOf(prefs.glassBlur) }
+    var rim by remember(prefs.glassRim) { mutableFloatStateOf(prefs.glassRim) }
+    var clear by remember(prefs.glassClear) { mutableStateOf(prefs.glassClear) }
+    var performance by remember(prefs.glassPerformance) { mutableStateOf(prefs.glassPerformance) }
+    var previewValue by remember { mutableFloatStateOf(0.6f) }
+    val backdrop = rememberZixBackdropState()
+
+    SettingsGroupCard(title = "זכוכית נוזלית") {
+        Text(
+            text = "כוונון הזכוכית בכל האפליקציה — התצוגה המקדימה מתעדכנת מיד",
+            color = c.mut,
+            fontSize = 12.5.sp
+        )
+
+        // Live preview: colourful gradient recorded as the backdrop,
+        // glass capsule + circle + slider floating over it.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(176.dp)
+                .clip(RoundedCornerShape(20.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zixBackdropSource(backdrop)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFF1D4ED8),
+                                Color(0xFF7C3AED),
+                                Color(0xFFDB2777),
+                                Color(0xFFF59E0B)
+                            )
+                        )
+                    )
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawCircle(
+                        color = Color(0xFF22D3EE).copy(alpha = 0.55f),
+                        radius = size.minDimension * 0.55f,
+                        center = Offset(size.width * 0.10f, size.height * 0.15f)
+                    )
+                    drawCircle(
+                        color = Color(0xFFFACC15).copy(alpha = 0.55f),
+                        radius = size.minDimension * 0.45f,
+                        center = Offset(size.width * 0.92f, size.height * 0.30f)
+                    )
+                    drawCircle(
+                        color = Color(0xFF34D399).copy(alpha = 0.55f),
+                        radius = size.minDimension * 0.60f,
+                        center = Offset(size.width * 0.22f, size.height * 0.95f)
+                    )
+                    drawCircle(
+                        color = Color(0xFFF472B6).copy(alpha = 0.55f),
+                        radius = size.minDimension * 0.40f,
+                        center = Offset(size.width * 0.88f, size.height * 0.92f)
+                    )
+                }
+            }
+            CompositionLocalProvider(
+                LocalZixBackdrop provides backdrop,
+                LocalZixGlassSettings provides ZixGlassSettings(
+                    intensity = intensity,
+                    refraction = refraction,
+                    blur = blur,
+                    rim = rim,
+                    clear = clear,
+                    performance = performance
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ZixGlassCapsule(
+                            modifier = Modifier.weight(1f),
+                            backdrop = backdrop
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "זכוכית נוזלית",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        ZixGlassIconButton(
+                            icon = Icons.Rounded.Favorite,
+                            contentDescription = "תצוגה מקדימה של זכוכית",
+                            onClick = {},
+                            backdrop = backdrop
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ZixGlassSlider(
+                        value = previewValue,
+                        onValueChange = { previewValue = it },
+                        backdrop = backdrop
+                    )
+                }
+            }
+        }
+
+        LiquidGlassSliderRow(
+            label = "עוצמה כללית",
+            value = intensity,
+            onValueChange = {
+                intensity = it
+                onSetGlassIntensity(it)
+            }
+        )
+        LiquidGlassSliderRow(
+            label = "שבירת אור",
+            value = refraction,
+            onValueChange = {
+                refraction = it
+                onSetGlassRefraction(it)
+            }
+        )
+        LiquidGlassSliderRow(
+            label = "טשטוש",
+            value = blur,
+            onValueChange = {
+                blur = it
+                onSetGlassBlur(it)
+            }
+        )
+        LiquidGlassSliderRow(
+            label = "הברקת שוליים",
+            value = rim,
+            onValueChange = {
+                rim = it
+                onSetGlassRim(it)
+            }
+        )
+
+        Text(
+            text = "סוג זכוכית",
+            color = c.ink,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium
+        )
+        ZixGlassSegmented(
+            options = listOf("Regular", "Clear"),
+            selectedIndex = if (clear) 1 else 0,
+            onSelect = {
+                clear = it == 1
+                onSetGlassClear(it == 1)
+            }
+        )
+        SettingsToggleRow(
+            title = "מצב ביצועים (Performance)",
+            subtitle = "בלי דגימת רקע — גוון ושפה בלבד, הכי זול",
+            checked = performance,
+            onCheckedChange = {
+                performance = it
+                onSetGlassPerformance(it)
+            }
+        )
+    }
+}
+
+@Composable
+private fun LiquidGlassSliderRow(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit
+) {
+    val c = LocalZixColors.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            color = c.ink,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "${(value * 100).toInt()}%",
+            color = c.mut,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+    ZixGlassSlider(
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = 0f..1.5f
+    )
 }

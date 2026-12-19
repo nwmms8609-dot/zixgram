@@ -86,7 +86,15 @@ data class ZixPrefsState(
     val reportingEmail: String = "",
     val dismissedAnnouncementIds: Set<String> = emptySet(),
     val dismissedAlertIds: Set<String> = emptySet(),
-    val firstLaunchIntroShown: Boolean = false
+    val firstLaunchIntroShown: Boolean = false,
+    // Liquid-glass tuning (Glass Lab / appearance settings). The four
+    // floats are multipliers in 0..1.5, 1 = the stock material.
+    val glassIntensity: Float = 1f,
+    val glassRefraction: Float = 1f,
+    val glassBlur: Float = 1f,
+    val glassRim: Float = 1f,
+    val glassClear: Boolean = false,
+    val glassPerformance: Boolean = false
 ) {
     val hasPasscode: Boolean get() = pinSaltBase64.isNotBlank() && pinHashBase64.isNotBlank()
 }
@@ -141,6 +149,12 @@ class ZixPreferencesRepository(private val context: Context) {
         val DISMISSED_ANNOUNCEMENTS = stringPreferencesKey("zix_dismissed_announcements")
         val DISMISSED_ALERTS = stringPreferencesKey("zix_dismissed_alerts")
         val FIRST_LAUNCH_INTRO_SHOWN = booleanPreferencesKey("zix_first_launch_intro_shown")
+        val GLASS_INTENSITY = floatPreferencesKey("zix_glass_intensity")
+        val GLASS_REFRACTION = floatPreferencesKey("zix_glass_refraction")
+        val GLASS_BLUR = floatPreferencesKey("zix_glass_blur")
+        val GLASS_RIM = floatPreferencesKey("zix_glass_rim")
+        val GLASS_CLEAR = booleanPreferencesKey("zix_glass_clear")
+        val GLASS_PERFORMANCE = booleanPreferencesKey("zix_glass_performance")
         fun featureKey(index: Int) = if (index == ZixFeaturesCatalog.IDX_SNOW) {
             booleanPreferencesKey("feature_3_snow")
         } else {
@@ -212,7 +226,13 @@ class ZixPreferencesRepository(private val context: Context) {
             reportingEmail = prefs[Keys.REPORTING_EMAIL].orEmpty(),
             dismissedAnnouncementIds = parseIdSet(prefs[Keys.DISMISSED_ANNOUNCEMENTS].orEmpty()),
             dismissedAlertIds = parseIdSet(prefs[Keys.DISMISSED_ALERTS].orEmpty()),
-            firstLaunchIntroShown = prefs[Keys.FIRST_LAUNCH_INTRO_SHOWN] ?: false
+            firstLaunchIntroShown = prefs[Keys.FIRST_LAUNCH_INTRO_SHOWN] ?: false,
+            glassIntensity = (prefs[Keys.GLASS_INTENSITY] ?: 1f).coerceIn(0f, 1.5f),
+            glassRefraction = (prefs[Keys.GLASS_REFRACTION] ?: 1f).coerceIn(0f, 1.5f),
+            glassBlur = (prefs[Keys.GLASS_BLUR] ?: 1f).coerceIn(0f, 1.5f),
+            glassRim = (prefs[Keys.GLASS_RIM] ?: 1f).coerceIn(0f, 1.5f),
+            glassClear = prefs[Keys.GLASS_CLEAR] ?: false,
+            glassPerformance = prefs[Keys.GLASS_PERFORMANCE] ?: false
         )
     }
 
@@ -476,6 +496,49 @@ class ZixPreferencesRepository(private val context: Context) {
 
     suspend fun markFirstLaunchIntroShown() {
         context.zixDataStore.edit { it[Keys.FIRST_LAUNCH_INTRO_SHOWN] = true }
+    }
+
+    suspend fun setGlassIntensity(value: Float) {
+        context.zixDataStore.edit { it[Keys.GLASS_INTENSITY] = value.coerceIn(0f, 1.5f) }
+    }
+
+    suspend fun setGlassRefraction(value: Float) {
+        context.zixDataStore.edit { it[Keys.GLASS_REFRACTION] = value.coerceIn(0f, 1.5f) }
+    }
+
+    suspend fun setGlassBlur(value: Float) {
+        context.zixDataStore.edit { it[Keys.GLASS_BLUR] = value.coerceIn(0f, 1.5f) }
+    }
+
+    suspend fun setGlassRim(value: Float) {
+        context.zixDataStore.edit { it[Keys.GLASS_RIM] = value.coerceIn(0f, 1.5f) }
+    }
+
+    suspend fun setGlassClear(enabled: Boolean) {
+        context.zixDataStore.edit { it[Keys.GLASS_CLEAR] = enabled }
+    }
+
+    suspend fun setGlassPerformance(enabled: Boolean) {
+        context.zixDataStore.edit { it[Keys.GLASS_PERFORMANCE] = enabled }
+    }
+
+    /** All glass tuning in one write (Glass Lab reset / presets). */
+    suspend fun setGlassSettings(
+        intensity: Float,
+        refraction: Float,
+        blur: Float,
+        rim: Float,
+        clear: Boolean,
+        performance: Boolean
+    ) {
+        context.zixDataStore.edit { prefs ->
+            prefs[Keys.GLASS_INTENSITY] = intensity.coerceIn(0f, 1.5f)
+            prefs[Keys.GLASS_REFRACTION] = refraction.coerceIn(0f, 1.5f)
+            prefs[Keys.GLASS_BLUR] = blur.coerceIn(0f, 1.5f)
+            prefs[Keys.GLASS_RIM] = rim.coerceIn(0f, 1.5f)
+            prefs[Keys.GLASS_CLEAR] = clear
+            prefs[Keys.GLASS_PERFORMANCE] = performance
+        }
     }
 
     private fun parseIdSet(raw: String): Set<String> =

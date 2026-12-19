@@ -21,12 +21,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
@@ -61,6 +60,13 @@ import com.example.ui.components.SnowOverlay
 import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixBackgroundLayer
 import com.example.ui.components.LocalZixBackdrop
+import com.example.ui.components.LocalZixGlassSettings
+import com.example.ui.components.ZixGlassSettings
+import com.example.ui.screens.GlassLabScreen
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassDialog
+import com.example.ui.components.ZixGlassIconButton
 import com.example.ui.components.ZixLiquidBottomBar
 import com.example.ui.components.rememberZixBackdropState
 import com.example.ui.components.zixBackdropSource
@@ -97,7 +103,6 @@ import com.example.ui.screens.ZixDesignPanelSubScreen
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ZixAccentBlue
-import com.example.ui.theme.ZixDangerRed
 import com.example.ui.theme.ZixIndigo
 import com.example.ui.theme.ZixTheme
 
@@ -255,6 +260,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
 
     val featureStates = state.prefs.featureStates
     val glassEnabled = featureStates.getOrElse(ZixFeaturesCatalog.IDX_GLASS_LOOK) { true }
+    var showGlassLab by remember { mutableStateOf(false) }
     val blurTransitions = featureStates.getOrElse(ZixFeaturesCatalog.IDX_BLUR_TRANSITIONS) { false }
     val floatingNav = featureStates.getOrElse(ZixFeaturesCatalog.IDX_FLOATING_NAV) { true }
     val snowEnabled = featureStates.getOrElse(ZixFeaturesCatalog.IDX_SNOW) { false }
@@ -277,6 +283,16 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
         accentColor = accentColor,
         largeText = largeText
     ) {
+      CompositionLocalProvider(
+        LocalZixGlassSettings provides ZixGlassSettings(
+            intensity = state.prefs.glassIntensity,
+            refraction = state.prefs.glassRefraction,
+            blur = state.prefs.glassBlur,
+            rim = state.prefs.glassRim,
+            clear = state.prefs.glassClear,
+            performance = state.prefs.glassPerformance || !glassEnabled
+        )
+      ) {
         val c = LocalZixColors.current
         val view = LocalView.current
         val shouldHideSecure = state.prefs.hasPasscode &&
@@ -605,7 +621,13 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onSetAnimations = viewModel::setAnimationsEnabled,
                                         onSetInAppBrowser = viewModel::setInAppBrowser,
                                         onSetSendByEnter = viewModel::setSendByEnter,
-                                        onOpenZixDesignPanel = { viewModel.openSettingsSection(SettingsSection.ZIX_DESIGN) }
+                                        onOpenZixDesignPanel = { viewModel.openSettingsSection(SettingsSection.ZIX_DESIGN) },
+                                        onSetGlassIntensity = viewModel::setGlassIntensity,
+                                        onSetGlassRefraction = viewModel::setGlassRefraction,
+                                        onSetGlassBlur = viewModel::setGlassBlur,
+                                        onSetGlassRim = viewModel::setGlassRim,
+                                        onSetGlassClear = viewModel::setGlassClear,
+                                        onSetGlassPerformance = viewModel::setGlassPerformance
                                     )
                                     SettingsSection.ZIX_DESIGN -> ZixDesignPanelSubScreen(
                                         prefs = state.prefs,
@@ -743,7 +765,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onRetryPendingInstall = viewModel::retryPendingApkInstall,
                                         onOpenUnknownSourcesSettings = { viewModel.openUnknownSourcesSettings(appContext) },
                                         onBack = viewModel::closeSettingsSection,
-                                        onShowMessage = viewModel::showDemoMessage
+                                        onShowMessage = viewModel::showDemoMessage,
+                                        onOpenGlassLab = { showGlassLab = true }
                                     )
                                     SettingsSection.ADMIN_PANEL -> AdminPanelSubScreen(
                                         firebaseUid = firebaseUser?.uid,
@@ -1172,16 +1195,12 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         } else null
                     )
                 } else if (nextPendingAlert != null) {
-                    AlertDialog(
-                        onDismissRequest = { viewModel.markAlertDismissed(nextPendingAlert.id) },
-                        containerColor = c.card,
-                        title = { Text(nextPendingAlert.title, color = c.ink, fontWeight = FontWeight.Bold) },
-                        text = { Text(nextPendingAlert.body, color = c.ink, fontSize = androidx.compose.ui.unit.TextUnit.Unspecified) },
-                        confirmButton = {
-                            TextButton(onClick = { viewModel.markAlertDismissed(nextPendingAlert.id) }) {
-                                Text("הבנתי", color = c.ac, fontWeight = FontWeight.Bold)
-                            }
-                        }
+                    ZixGlassDialog(
+                        title = nextPendingAlert.title,
+                        confirmText = "הבנתי",
+                        onConfirm = {},
+                        onDismiss = { viewModel.markAlertDismissed(nextPendingAlert.id) },
+                        text = nextPendingAlert.body
                     )
                 }
             }
@@ -1195,68 +1214,78 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                     .padding(bottom = 94.dp, start = 16.dp, end = 16.dp)
             ) { data ->
                 Snackbar(
-                    snackbarData = data,
+                    action = data.visuals.actionLabel?.let { label ->
+                        val actionContent: @Composable () -> Unit = {
+                            ZixGlassButton(
+                                text = label,
+                                onClick = { data.performAction() },
+                                style = ZixGlassButtonStyle.Regular,
+                                useBackdrop = false
+                            )
+                        }
+                        actionContent
+                    },
+                    dismissAction = if (data.visuals.withDismissAction) {
+                        val dismissContent: @Composable () -> Unit = {
+                            ZixGlassIconButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = "סגור",
+                                onClick = { data.dismiss() },
+                                tint = c.mut,
+                                useBackdrop = false
+                            )
+                        }
+                        dismissContent
+                    } else {
+                        null
+                    },
                     containerColor = c.card,
                     contentColor = c.ink,
                     shape = RoundedCornerShape(20.dp)
-                )
+                ) {
+                    Text(data.visuals.message)
+                }
             }
 
             if (showV4SizeNotice) {
-                AlertDialog(
-                    onDismissRequest = dismissV4SizeNotice,
-                    containerColor = c.card,
-                    title = {
-                        Text(
-                            "גרסה 4.0 — שיחות קול אמיתיות",
-                            color = c.ink,
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    text = {
-                        Text(
-                            text = "שמת לב שהאפליקציה שוקלת יותר מבעבר? " +
-                                "זה בגלל שבגרסה 4.0 נוסף לתוכה מנוע שיחות הקול האמיתי של טלגרם, " +
-                                "כדי שתוכל לדבר בשיחות קול מתוך 2ixgram בדיוק כמו בטלגרם הרגיל.\n\n" +
-                                "המנוע הזה גדול, ולכן הקובץ כבד יותר. עבדנו להקטין אותו ככל האפשר, " +
-                                "והשיחות עצמן לא תופסות מקום נוסף בטלפון.",
-                            color = c.mut
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(onClick = dismissV4SizeNotice) {
-                            Text("הבנתי", color = c.ac, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                ZixGlassDialog(
+                    title = "גרסה 4.0 — שיחות קול אמיתיות",
+                    confirmText = "הבנתי",
+                    onConfirm = {},
+                    onDismiss = dismissV4SizeNotice,
+                    text = "שמת לב שהאפליקציה שוקלת יותר מבעבר? " +
+                        "זה בגלל שבגרסה 4.0 נוסף לתוכה מנוע שיחות הקול האמיתי של טלגרם, " +
+                        "כדי שתוכל לדבר בשיחות קול מתוך 2ixgram בדיוק כמו בטלגרם הרגיל.\n\n" +
+                        "המנוע הזה גדול, ולכן הקובץ כבד יותר. עבדנו להקטין אותו ככל האפשר, " +
+                        "והשיחות עצמן לא תופסות מקום נוסף בטלפון."
                 )
             }
 
             if (showLogoutConfirm) {
-                AlertDialog(
-                    onDismissRequest = { showLogoutConfirm = false },
-                    containerColor = c.card,
-                    title = { Text("התנתקות", color = c.ink, fontWeight = FontWeight.Bold) },
-                    text = {
-                        Text(
-                            text = "האם להתנתק מהחשבון במכשיר זה?",
-                            color = c.mut
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                showLogoutConfirm = false
-                                viewModel.logOut()
-                            }
-                        ) {
-                            Text("התנתק", color = ZixDangerRed, fontWeight = FontWeight.Bold)
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showLogoutConfirm = false }) {
-                            Text("ביטול", color = c.ac)
-                        }
-                    }
+                ZixGlassDialog(
+                    title = "התנתקות",
+                    confirmText = "התנתק",
+                    onConfirm = { viewModel.logOut() },
+                    onDismiss = { showLogoutConfirm = false },
+                    text = "האם להתנתק מהחשבון במכשיר זה?",
+                    dismissText = "ביטול",
+                    destructive = true
+                )
+            }
+
+            if (showGlassLab) {
+                GlassLabScreen(
+                    settings = LocalZixGlassSettings.current,
+                    onIntensityChange = viewModel::setGlassIntensity,
+                    onRefractionChange = viewModel::setGlassRefraction,
+                    onBlurChange = viewModel::setGlassBlur,
+                    onRimChange = viewModel::setGlassRim,
+                    onClearChange = viewModel::setGlassClear,
+                    onPerformanceChange = viewModel::setGlassPerformance,
+                    onBack = { showGlassLab = false },
+                    activeTab = state.activeNavTab,
+                    unreadCount = state.totalUnreadCount,
+                    onSelectTab = viewModel::selectTab
                 )
             }
 
@@ -1273,6 +1302,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                 )
             }
         }
+      }
     }
 }
 

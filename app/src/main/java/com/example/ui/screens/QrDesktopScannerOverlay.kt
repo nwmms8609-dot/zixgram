@@ -29,11 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassIconButton
 import com.example.ui.theme.LocalZixColors
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.MultiFormatReader
@@ -121,9 +120,13 @@ fun QrDesktopScannerOverlay(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onDismiss, modifier = Modifier.testTag("qr_scanner_close")) {
-                    Icon(Icons.Rounded.Close, contentDescription = "סגור", tint = Color.White)
-                }
+                ZixGlassIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "סגור",
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("qr_scanner_close"),
+                    useBackdrop = false
+                )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "סריקת QR לקישור מכשיר שולחני",
@@ -222,7 +225,11 @@ fun QrDesktopScannerOverlay(
                     ) {
                         Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, tint = c.ac, modifier = Modifier.size(48.dp))
                         Text("נדרשת גישה למצלמה לסריקת קוד QR", color = Color.White, fontSize = 15.sp)
-                        OutlinedButton(onClick = { permLauncher.launch(Manifest.permission.CAMERA) }) {
+                        ZixGlassButton(
+                            onClick = { permLauncher.launch(Manifest.permission.CAMERA) },
+                            style = ZixGlassButtonStyle.Clear,
+                            useBackdrop = false
+                        ) {
                             Text("אשר גישה למצלמה", color = Color.White)
                         }
                     }
@@ -254,14 +261,14 @@ fun QrDesktopScannerOverlay(
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-                    Button(
+                    ZixGlassButton(
+                        text = "אשר",
                         onClick = { onConfirmQrLink(manualLink) },
+                        modifier = Modifier.height(50.dp),
                         enabled = manualLink.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = c.ac),
-                        modifier = Modifier.height(50.dp)
-                    ) {
-                        Text("אשר", color = Color.White)
-                    }
+                        style = ZixGlassButtonStyle.Accent,
+                        useBackdrop = false
+                    )
                 }
             }
         }

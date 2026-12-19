@@ -18,11 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
 
@@ -139,11 +138,12 @@ fun ReportingConsentDialog(
             }
         },
         confirmButton = {
-            Button(
-                enabled = !isBusy,
+            ZixGlassButton(
                 onClick = { onApprove(email.trim()) },
-                colors = ButtonDefaults.buttonColors(containerColor = c.ac),
-                modifier = Modifier.testTag("consent_approve_button")
+                modifier = Modifier.testTag("consent_approve_button"),
+                enabled = !isBusy,
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
             ) {
                 if (isBusy) {
                     CircularProgressIndicator(
@@ -157,13 +157,14 @@ fun ReportingConsentDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(
-                enabled = !isBusy,
+            ZixGlassButton(
+                text = "לא עכשיו",
                 onClick = onDecline,
-                modifier = Modifier.testTag("consent_decline_button")
-            ) {
-                Text("לא עכשיו", color = c.mut)
-            }
+                modifier = Modifier.testTag("consent_decline_button"),
+                enabled = !isBusy,
+                style = ZixGlassButtonStyle.Regular,
+                useBackdrop = false
+            )
         }
     )
 }

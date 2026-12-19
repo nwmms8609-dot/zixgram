@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,16 +25,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,6 +55,11 @@ import com.example.data.tdlib.ForumTopicUi
 import com.example.data.tdlib.ReactionsMode
 import com.example.data.tdlib.SuitableChatUi
 import com.example.ui.components.ZixAvatar
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassChip
+import com.example.ui.components.ZixGlassIconButton
+import com.example.ui.components.ZixGlassRadioButton
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
 
@@ -98,25 +95,37 @@ fun EditGroupInfoDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (!info.avatarPath.isNullOrBlank()) {
-                    OutlinedButton(
+                    ZixGlassButton(
+                        text = "הסר תמונת פרופיל",
                         onClick = {
                             onRemovePhoto()
                             onDismiss()
                         },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("הסר תמונת פרופיל", color = ZixDangerRed)
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                        style = ZixGlassButtonStyle.Destructive,
+                        useBackdrop = false
+                    )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                onSave(title, desc)
-                onDismiss()
-            }) { Text("שמור", color = c.ac, fontWeight = FontWeight.Bold) }
+            ZixGlassButton(
+                text = "שמור",
+                onClick = {
+                    onSave(title, desc)
+                    onDismiss()
+                },
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("ביטול", color = c.mut) } }
+        dismissButton = {
+            ZixGlassButton(
+                text = "ביטול",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
+        }
     )
 }
 
@@ -144,7 +153,7 @@ fun EditUsernameTypeDialog(
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RadioButton(selected = isPublic, onClick = { isPublic = true })
+                    ZixGlassRadioButton(selected = isPublic, onClick = { isPublic = true })
                     Text("ציבורי (עם קישור t.me/username)", color = c.ink, fontSize = 14.sp)
                 }
                 Row(
@@ -155,7 +164,7 @@ fun EditUsernameTypeDialog(
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RadioButton(selected = !isPublic, onClick = { isPublic = false })
+                    ZixGlassRadioButton(selected = !isPublic, onClick = { isPublic = false })
                     Text("פרטי (הצטרפות בהזמנה בלבד)", color = c.ink, fontSize = 14.sp)
                 }
                 if (isPublic) {
@@ -171,12 +180,23 @@ fun EditUsernameTypeDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                onSaveUsername(if (isPublic) username else "")
-                onDismiss()
-            }) { Text("שמור", color = c.ac, fontWeight = FontWeight.Bold) }
+            ZixGlassButton(
+                text = "שמור",
+                onClick = {
+                    onSaveUsername(if (isPublic) username else "")
+                    onDismiss()
+                },
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("ביטול", color = c.mut) } }
+        dismissButton = {
+            ZixGlassButton(
+                text = "ביטול",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
+        }
     )
 }
 
@@ -202,12 +222,23 @@ fun ChatPermissionsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                onSave(perms)
-                onDismiss()
-            }) { Text("שמור", color = c.ac, fontWeight = FontWeight.Bold) }
+            ZixGlassButton(
+                text = "שמור",
+                onClick = {
+                    onSave(perms)
+                    onDismiss()
+                },
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("ביטול", color = c.mut) } }
+        dismissButton = {
+            ZixGlassButton(
+                text = "ביטול",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
+        }
     )
 }
 
@@ -241,7 +272,7 @@ fun ReactionsConfigDialog(
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = mode == m, onClick = { mode = m })
+                        ZixGlassRadioButton(selected = mode == m, onClick = { mode = m })
                         Text(m.label, color = c.ink, fontSize = 14.sp)
                     }
                 }
@@ -252,12 +283,13 @@ fun ReactionsConfigDialog(
                     ) {
                         allPresets.forEach { e ->
                             val isSel = selected.contains(e)
-                            FilterChip(
+                            ZixGlassChip(
+                                text = e,
                                 selected = isSel,
                                 onClick = {
                                     selected = if (isSel && selected.size > 1) selected - e else selected + e
                                 },
-                                label = { Text(e, fontSize = 16.sp) }
+                                useBackdrop = false
                             )
                         }
                     }
@@ -265,12 +297,23 @@ fun ReactionsConfigDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                onSave(mode, selected.toList())
-                onDismiss()
-            }) { Text("שמור", color = c.ac, fontWeight = FontWeight.Bold) }
+            ZixGlassButton(
+                text = "שמור",
+                onClick = {
+                    onSave(mode, selected.toList())
+                    onDismiss()
+                },
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("ביטול", color = c.mut) } }
+        dismissButton = {
+            ZixGlassButton(
+                text = "ביטול",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
+        }
     )
 }
 
@@ -293,9 +336,12 @@ fun InviteLinksDialog(
         title = { Text("קישורי הזמנה", color = c.ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("+ צור קישור חדש")
-                }
+                ZixGlassButton(
+                    text = "+ צור קישור חדש",
+                    onClick = { showCreate = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    useBackdrop = false
+                )
                 LazyColumn(modifier = Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(links, key = { index, link -> "invite_${link.inviteLink}_$index" }) { _, l ->
                         Row(
@@ -328,16 +374,24 @@ fun InviteLinksDialog(
                                     fontSize = 11.5.sp
                                 )
                             }
-                            IconButton(onClick = {
-                                clipboard.setText(AnnotatedString(l.inviteLink))
-                                onCopied("הקישור הועתק")
-                            }) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = "העתק", tint = c.ac, modifier = Modifier.size(18.dp))
-                            }
+                            ZixGlassIconButton(
+                                icon = Icons.Rounded.ContentCopy,
+                                contentDescription = "העתק",
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(l.inviteLink))
+                                    onCopied("הקישור הועתק")
+                                },
+                                tint = c.ac,
+                                useBackdrop = false
+                            )
                             if (!l.isPrimary) {
-                                IconButton(onClick = { onRevokeLink(l.inviteLink) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "בטל", tint = ZixDangerRed, modifier = Modifier.size(18.dp))
-                                }
+                                ZixGlassIconButton(
+                                    icon = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "בטל",
+                                    onClick = { onRevokeLink(l.inviteLink) },
+                                    tint = ZixDangerRed,
+                                    useBackdrop = false
+                                )
                             }
                         }
                     }
@@ -349,7 +403,14 @@ fun InviteLinksDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("סגור", color = c.ac) } }
+        confirmButton = {
+            ZixGlassButton(
+                text = "סגור",
+                onClick = onDismiss,
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
+        }
     )
 
     if (showCreate) {
@@ -382,10 +443,11 @@ fun InviteLinksDialog(
                     Text("תוקף הקישור:", color = c.mut, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0 to "ללא", 1 to "שעה", 24 to "יום", 168 to "שבוע").forEach { (h, lbl) ->
-                            FilterChip(
+                            ZixGlassChip(
+                                text = lbl,
                                 selected = expireHours == h,
                                 onClick = { expireHours = h },
-                                label = { Text(lbl, fontSize = 11.5.sp) }
+                                useBackdrop = false
                             )
                         }
                     }
@@ -395,14 +457,25 @@ fun InviteLinksDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val exp = if (expireHours <= 0) 0 else ((System.currentTimeMillis() / 1000L) + expireHours * 3600L).toInt()
-                    val lim = if (requiresApproval) 0 else (limitText.toIntOrNull() ?: 0)
-                    showCreate = false
-                    onCreateLink(name, exp, lim, requiresApproval)
-                }) { Text("צור קישור", color = c.ac, fontWeight = FontWeight.Bold) }
+                ZixGlassButton(
+                    text = "צור קישור",
+                    onClick = {
+                        val exp = if (expireHours <= 0) 0 else ((System.currentTimeMillis() / 1000L) + expireHours * 3600L).toInt()
+                        val lim = if (requiresApproval) 0 else (limitText.toIntOrNull() ?: 0)
+                        showCreate = false
+                        onCreateLink(name, exp, lim, requiresApproval)
+                    },
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
             },
-            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("ביטול", color = c.mut) } }
+            dismissButton = {
+                ZixGlassButton(
+                    text = "ביטול",
+                    onClick = { showCreate = false },
+                    useBackdrop = false
+                )
+            }
         )
     }
 }
@@ -423,12 +496,20 @@ fun JoinRequestsDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (requests.size > 1) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onProcessAll(true) }, modifier = Modifier.weight(1f)) {
-                            Text("אשר הכל", color = c.ac)
-                        }
-                        OutlinedButton(onClick = { onProcessAll(false) }, modifier = Modifier.weight(1f)) {
-                            Text("דחה הכל", color = ZixDangerRed)
-                        }
+                        ZixGlassButton(
+                            text = "אשר הכל",
+                            onClick = { onProcessAll(true) },
+                            modifier = Modifier.weight(1f),
+                            style = ZixGlassButtonStyle.Accent,
+                            useBackdrop = false
+                        )
+                        ZixGlassButton(
+                            text = "דחה הכל",
+                            onClick = { onProcessAll(false) },
+                            modifier = Modifier.weight(1f),
+                            style = ZixGlassButtonStyle.Destructive,
+                            useBackdrop = false
+                        )
                     }
                 }
                 if (requests.isEmpty()) {
@@ -455,19 +536,34 @@ fun JoinRequestsDialog(
                                         Text(req.bio, color = c.mut, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
-                                IconButton(onClick = { onProcessOne(req.userId, true) }) {
-                                    Icon(Icons.Rounded.Check, contentDescription = "אשר", tint = c.ac)
-                                }
-                                IconButton(onClick = { onProcessOne(req.userId, false) }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "דחה", tint = ZixDangerRed)
-                                }
+                                ZixGlassIconButton(
+                                    icon = Icons.Rounded.Check,
+                                    contentDescription = "אשר",
+                                    onClick = { onProcessOne(req.userId, true) },
+                                    tint = c.ac,
+                                    useBackdrop = false
+                                )
+                                ZixGlassIconButton(
+                                    icon = Icons.Rounded.Close,
+                                    contentDescription = "דחה",
+                                    onClick = { onProcessOne(req.userId, false) },
+                                    tint = ZixDangerRed,
+                                    useBackdrop = false
+                                )
                             }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("סגור", color = c.ac) } }
+        confirmButton = {
+            ZixGlassButton(
+                text = "סגור",
+                onClick = onDismiss,
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
+        }
     )
 }
 
@@ -486,15 +582,16 @@ fun DiscussionGroupDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (currentLinkedId != 0L) {
-                    OutlinedButton(
+                    ZixGlassButton(
+                        text = "בטל קישור קבוצת דיון",
                         onClick = {
                             onSelectChat(0L)
                             onDismiss()
                         },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("בטל קישור קבוצת דיון", color = ZixDangerRed)
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                        style = ZixGlassButtonStyle.Destructive,
+                        useBackdrop = false
+                    )
                 }
                 if (suitableChats.isEmpty()) {
                     Text("לא נמצאו קבוצות זמינות שבבעלותך. צור קבוצה חדשה והפוך אותה לקבוצת דיון.", color = c.mut, fontSize = 13.sp)
@@ -523,7 +620,14 @@ fun DiscussionGroupDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("סגור", color = c.ac) } }
+        confirmButton = {
+            ZixGlassButton(
+                text = "סגור",
+                onClick = onDismiss,
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
+        }
     )
 }
 
@@ -583,7 +687,14 @@ fun EventLogDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("סגור", color = c.ac) } }
+        confirmButton = {
+            ZixGlassButton(
+                text = "סגור",
+                onClick = onDismiss,
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
+        }
     )
 }
 
@@ -619,7 +730,14 @@ fun ChatStatisticsDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("סגור", color = c.ac) } }
+        confirmButton = {
+            ZixGlassButton(
+                text = "סגור",
+                onClick = onDismiss,
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
+        }
     )
 }
 
@@ -652,13 +770,16 @@ fun ForumTopicsDialog(
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(
-                            enabled = newTopicName.isNotBlank(),
+                        ZixGlassButton(
+                            text = "הוסף",
                             onClick = {
                                 onCreateTopic(newTopicName)
                                 newTopicName = ""
-                            }
-                        ) { Text("הוסף", color = c.ac, fontWeight = FontWeight.Bold) }
+                            },
+                            enabled = newTopicName.isNotBlank(),
+                            style = ZixGlassButtonStyle.Accent,
+                            useBackdrop = false
+                        )
                     }
                 }
                 if (topics.isEmpty()) {
@@ -683,12 +804,19 @@ fun ForumTopicsDialog(
                                     )
                                 }
                                 if (canManageTopics && !t.isGeneral) {
-                                    TextButton(onClick = { onToggleClosed(t.topicId, !t.isClosed) }) {
-                                        Text(if (t.isClosed) "פתח" else "סגור", color = c.ac, fontSize = 12.sp)
-                                    }
-                                    IconButton(onClick = { onDeleteTopic(t.topicId) }) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "מחק", tint = ZixDangerRed, modifier = Modifier.size(18.dp))
-                                    }
+                                    ZixGlassButton(
+                                        text = if (t.isClosed) "פתח" else "סגור",
+                                        onClick = { onToggleClosed(t.topicId, !t.isClosed) },
+                                        style = ZixGlassButtonStyle.Accent,
+                                        useBackdrop = false
+                                    )
+                                    ZixGlassIconButton(
+                                        icon = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "מחק",
+                                        onClick = { onDeleteTopic(t.topicId) },
+                                        tint = ZixDangerRed,
+                                        useBackdrop = false
+                                    )
                                 }
                             }
                         }
@@ -696,6 +824,13 @@ fun ForumTopicsDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("סגור", color = c.ac) } }
+        confirmButton = {
+            ZixGlassButton(
+                text = "סגור",
+                onClick = onDismiss,
+                style = ZixGlassButtonStyle.Accent,
+                useBackdrop = false
+            )
+        }
     )
 }

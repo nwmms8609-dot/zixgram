@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.animation.animateColorAsState
@@ -154,13 +155,14 @@ fun LiquidGlassSurface(
         )
         return
     }
-    // Tint stays under 50% in every variant: above that the tint covers
-    // the refraction/blur and the surface stops reading as glass.
+    // Kyant container colour for floating glass: near-black 40% on
+    // dark, near-white 40% on light, flat over the refracted
+    // backdrop. The previous white tints + sheen washes stacked into
+    // opaque grey — exactly what Noam rejected in his recording.
     val tint = when {
-        translucent && c.isDark -> Color.White.copy(alpha = 0.14f)
-        translucent -> Color.White.copy(alpha = 0.38f)
-        c.isDark -> c.card.copy(alpha = 0.44f)
-        else -> Color.White.copy(alpha = 0.42f)
+        translucent -> zixGlassContainerColor(c.isDark)
+        c.isDark -> c.card.copy(alpha = 0.55f)
+        else -> Color.White.copy(alpha = 0.55f)
     }
     // Shadow scales with the surface, like real glass: a bigger /
     // floating (translucent) piece casts a wider, softer shadow
@@ -190,7 +192,7 @@ fun LiquidGlassSurface(
                 tint = tint,
                 useBackdrop = translucent,
                 backdrop = backdrop,
-                sheenAlpha = if (c.isDark) 0.26f else 0.40f,
+                sheenAlpha = 0f,
                 rimAlpha = if (c.isDark) 0.62f else 0.75f,
                 recipe = recipe ?: if (translucent) ZixGlassRecipe.NavBar else ZixGlassRecipe.Card,
                 chromaticAberration = chromaticAberration,
@@ -409,6 +411,15 @@ fun ZixSwitch(
         animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
         label = "switchThumb"
     )
+    // Kyant LiquidToggle: pressed knob becomes a clear lens and
+    // stretches horizontally (scaleX up, scaleY down a touch).
+    val switchInteraction = remember { MutableInteractionSource() }
+    val switchPressed by switchInteraction.collectIsPressedAsState()
+    val thumbStretch by animateFloatAsState(
+        targetValue = if (switchPressed) 1.35f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 250f),
+        label = "switchThumbStretch"
+    )
 
     Box(
         modifier = modifier
@@ -419,7 +430,7 @@ fun ZixSwitch(
             .background(trackColor)
             .toggleable(
                 value = checked,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = switchInteraction,
                 indication = null,
                 role = Role.Switch,
                 onValueChange = onCheckedChange
@@ -427,17 +438,28 @@ fun ZixSwitch(
             .padding(3.dp),
         contentAlignment = Alignment.CenterStart
     ) {
-        // Glass thumb: translucent white with a bright rim, like iOS.
+        // Glass thumb: opaque white at rest (iOS transient glass),
+        // clear lens while pressed, stretched like a droplet.
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
                 .size(24.dp)
+                .graphicsLayer {
+                    scaleX = thumbStretch
+                    scaleY = 1f + (thumbStretch - 1f) * 0.4f
+                }
                 .shadow(3.dp, CircleShape)
                 .zixGlass(
                     shape = CircleShape,
-                    tint = Color.White.copy(alpha = 0.88f),
-                    sheenAlpha = 0.5f,
-                    rimAlpha = 0.8f
+                    tint = Color.White.copy(
+                        alpha = if (switchPressed) 0.35f else 0.92f
+                    ),
+                    sheenAlpha = 0f,
+                    rimAlpha = if (switchPressed) 0.9f else 0.5f,
+                    blurRadius = (8f * (1f - (thumbStretch - 1f) / 0.35f)).dp,
+                    lensHeight = (5f * (thumbStretch - 1f) / 0.35f).dp,
+                    lensAmount = (10f * (thumbStretch - 1f) / 0.35f).dp,
+                    chromaticAberration = (thumbStretch - 1f) / 0.35f
                 )
         )
     }
@@ -498,6 +520,9 @@ fun ZixLiquidBottomBar(
     // in RTL). Every move retargets the same spring, preserving
     // velocity, so the lens trails the finger with a slight lag.
     val pillIndex = remember { Animatable(activeIndex.toFloat()) }
+    // Accent tab row recorded invisibly; the lens refracts page +
+    // accent row combined (Kyant combined backdrop).
+    val accentBackdrop = rememberZixBackdropState()
     // Tap-travel lift in dp: the pill rises ~7dp while gliding to a
     // tapped tab and lands on arrival.
     val lift = remember { Animatable(0f) }
@@ -565,8 +590,8 @@ fun ZixLiquidBottomBar(
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .height(68.dp),
-            shape = RoundedCornerShape(34.dp),
+                .height(64.dp),
+            shape = RoundedCornerShape(32.dp),
             glassEnabled = glassEnabled,
             translucent = true,
             recipe = ZixGlassRecipe.TabBar
@@ -574,7 +599,7 @@ fun ZixLiquidBottomBar(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(6.dp)
+                    .padding(4.dp)
             ) {
                 val tabWidth = maxWidth / zixNavTabs.size
                 val density = LocalDensity.current
@@ -583,14 +608,13 @@ fun ZixLiquidBottomBar(
                 val innerHeightPx = with(density) { maxHeight.toPx() }
 
                 val pillValue = pillIndex.value
-                val liftDp = lift.value
 
-                // Lens geometry: resting pill is tab-sized inside the
-                // bar; held, it grows to tab + 7.55dp wide and 74dp
-                // tall (inner height 56dp + 18dp), overhanging the
-                // 68dp bar top and bottom.
-                val lensWidth = tabWidth + 7.55.dp * pressProgress
-                val lensHeight = maxHeight + 18.dp * pressProgress
+                // Lens geometry (Kyant LiquidBottomTabs): the pill is
+                // exactly tab-sized (56dp tall inside the 64dp bar);
+                // held, it scales to 78/56 on both axes, overhanging
+                // the bar, instead of changing layout size.
+                val lensWidth = tabWidth
+                val lensHeight = maxHeight
                 val lensWidthPx = with(density) { lensWidth.toPx() }
                 val lensHeightPx = with(density) { lensHeight.toPx() }
                 val lensCentreXPx = if (isRtl) {
@@ -601,35 +625,26 @@ fun ZixLiquidBottomBar(
                 // The lift belongs to tap travel; while the finger is
                 // still down the lens growth carries the effect, so a
                 // held lens doesn't also float 7dp above the bar.
-                val effectiveLiftDp = liftDp * (1f - 0.75f * pressProgress)
-                val lensCentreYPx = innerHeightPx / 2f -
-                    with(density) { effectiveLiftDp.dp.toPx() }
+                val effectiveLiftDp = 0f
+                val lensCentreYPx = innerHeightPx / 2f
 
                 // Jelly squash from the lens's own velocity: fast
                 // travel widens and flattens it (roughly constant
                 // area), the under-damped scale springs wobble it
                 // back on landing. X is bouncier than Y.
-                val velocityNorm = (abs(pillIndex.velocity) / 5f).coerceIn(0f, 1f)
-                val liftFactor = (effectiveLiftDp / 7f).coerceIn(0f, 1f)
-                val squashFactor = maxOf(pressProgress, if (interacting) 0.65f else 0f)
+                val pressedScale = 78f / 56f
+                val baseScale = 1f + (pressedScale - 1f) * pressProgress
+                val velocitySquash = (pillIndex.velocity / 10f).coerceIn(-0.27f, 0.27f)
                 val lensScaleX by animateFloatAsState(
-                    targetValue = (1f + 0.16f * velocityNorm * squashFactor -
-                        0.02f * liftFactor).coerceIn(0.88f, 1.20f),
+                    targetValue = baseScale / (1f - (velocitySquash * 0.75f).coerceIn(-0.2f, 0.2f)),
                     animationSpec = spring(dampingRatio = 0.6f, stiffness = 250f),
                     label = "navLensScaleX"
                 )
                 val lensScaleY by animateFloatAsState(
-                    targetValue = (1f - 0.11f * velocityNorm * squashFactor +
-                        0.03f * liftFactor).coerceIn(0.85f, 1.15f),
+                    targetValue = baseScale * (1f - (velocitySquash * 0.25f).coerceIn(-0.2f, 0.2f)),
                     animationSpec = spring(dampingRatio = 0.7f, stiffness = 250f),
                     label = "navLensScaleY"
                 )
-                // Effective lens bounds including the jelly scale, for
-                // clipping the selected-colour icon layer.
-                val effWidthPx = lensWidthPx * lensScaleX
-                val effHeightPx = lensHeightPx * lensScaleY
-                val lensLeftPx = lensCentreXPx - effWidthPx / 2f
-                val lensTopPx = lensCentreYPx - effHeightPx / 2f
 
                 fun logicalIndexRaw(xPx: Float): Float {
                     val fraction = xPx / barWidthPx
@@ -806,14 +821,48 @@ fun ZixLiquidBottomBar(
                         onSelectTab = { currentOnSelect(it) }
                     )
 
-                    // The glass lens itself, over the regular row.
-                    // Clearer and more refractive while held; placed
-                    // with absoluteOffset so RTL math stays physical.
-                    val lensTintAlpha = if (c.isDark) {
-                        0.20f - 0.10f * pressProgress
-                    } else {
-                        0.48f - 0.22f * pressProgress
-                    }
+                    // Accent-colour copy of the tab row, recorded
+                    // invisibly over its own bar glass (Kyant: alpha-0
+                    // row with drawBackdrop + container colour). The
+                    // lens below refracts page + this row combined,
+                    // so labels under the lens are the accent copy
+                    // exactly covering the muted row — no double
+                    // printing, no milky tint over the text.
+                    ZixNavTabRow(
+                        accent = true,
+                        unreadCount = unreadCount,
+                        isRtl = isRtl,
+                        mutedColor = c.mut,
+                        selectedColor = selectedColor,
+                        badgeColor = badgeColor,
+                        pressProgress = pressProgress,
+                        pillIndexValue = pillValue,
+                        tabWidthPx = tabWidthPx,
+                        onSelectTab = {},
+                        modifier = Modifier
+                            .zixBackdropSource(accentBackdrop, visible = false)
+                            .zixGlass(
+                                shape = RoundedCornerShape(28.dp),
+                                tint = zixGlassContainerColor(c.isDark),
+                                useBackdrop = true,
+                                blurRadius = 8.dp,
+                                sheenAlpha = 0f,
+                                rimAlpha = 0.6f * pressProgress,
+                                lensHeight = (24f * pressProgress).dp,
+                                lensAmount = (24f * pressProgress).dp
+                            )
+                    )
+
+                    // The glass lens itself (Kyant indicator): no
+                    // blur, lens 10p/14p with chromatic aberration,
+                    // highlight/shadow only while held, surface white
+                    // 10% at rest fading to black 3% pressed (dark).
+                    val lensTint = lerp(
+                        if (c.isDark) Color.White.copy(alpha = 0.10f)
+                        else Color.Black.copy(alpha = 0.10f),
+                        Color.Black.copy(alpha = 0.03f),
+                        pressProgress
+                    )
                     Box(
                         modifier = Modifier
                             .absoluteOffset {
@@ -829,70 +878,24 @@ fun ZixLiquidBottomBar(
                                 scaleY = lensScaleY
                             }
                             .shadow(
-                                elevation = (6f + 10f * pressProgress).dp,
+                                elevation = (16f * pressProgress).dp,
                                 shape = RoundedCornerShape(percent = 50),
-                                ambientColor = Color.Black.copy(
-                                    alpha = 0.10f + 0.06f * pressProgress
-                                ),
-                                spotColor = Color.Black.copy(
-                                    alpha = 0.10f + 0.06f * pressProgress
-                                )
+                                ambientColor = Color.Black.copy(alpha = 0.10f * pressProgress),
+                                spotColor = Color.Black.copy(alpha = 0.10f * pressProgress)
                             )
                             .zixGlass(
                                 shape = RoundedCornerShape(percent = 50),
-                                tint = Color.White.copy(alpha = lensTintAlpha),
+                                tint = lensTint,
                                 useBackdrop = true,
-                                // Clear lens while held: blur fades out,
-                                // lensing + chromatic aberration fade in
-                                // with press progress (10p / 14p).
-                                blurRadius = (4f * (1f - pressProgress)).dp,
-                                sheenAlpha = (if (c.isDark) 0.38f else 0.55f) +
-                                    0.10f * pressProgress,
-                                rimAlpha = (if (c.isDark) 0.80f else 0.90f) +
-                                    0.10f * pressProgress,
+                                backdropOverlay = accentBackdrop,
+                                blurRadius = 0.dp,
+                                sheenAlpha = 0f,
+                                rimAlpha = 0.6f * pressProgress,
                                 refraction = 1f,
                                 lensHeight = (10f * pressProgress).dp,
                                 lensAmount = (14f * pressProgress).dp,
                                 chromaticAberration = pressProgress
                             )
-                    )
-
-                    // Selected-colour copy of the tab row, clipped to
-                    // the lens bounds and magnified under it: icons
-                    // are half muted / half selected as the lens edge
-                    // crosses them. Purely visual — semantics cleared
-                    // so nothing is announced twice.
-                    ZixNavTabRow(
-                        accent = true,
-                        unreadCount = unreadCount,
-                        isRtl = isRtl,
-                        mutedColor = c.mut,
-                        selectedColor = selectedColor,
-                        badgeColor = badgeColor,
-                        pressProgress = pressProgress,
-                        pillIndexValue = pillValue,
-                        tabWidthPx = tabWidthPx,
-                        onSelectTab = {},
-                        modifier = Modifier.drawWithContent {
-                            val lensPath = Path().apply {
-                                addRoundRect(
-                                    RoundRect(
-                                        rect = Rect(
-                                            left = lensLeftPx,
-                                            top = lensTopPx,
-                                            right = lensLeftPx + effWidthPx,
-                                            bottom = lensTopPx + effHeightPx
-                                        ),
-                                        cornerRadius = CornerRadius(
-                                            effHeightPx / 2f,
-                                            effHeightPx / 2f
-                                        )
-                                    )
-                                )
-                            }
-                            val contentScope = this
-                            clipPath(lensPath) { with(contentScope) { drawContent() } }
-                        }
                     )
                 }
             }
@@ -903,10 +906,10 @@ fun ZixLiquidBottomBar(
 /**
  * One copy of the bottom-bar tab row. The regular copy ([accent] =
  * false) carries the testTags/semantics and muted inactive icons;
- * the accent copy draws selected-colour active icons, magnified
- * 1.21x horizontally / 1.10x vertically under the held lens and
- * pulled slightly toward the lens centre, and is clipped to the lens
- * by the caller. The accent copy clears its semantics so the tabs are
+ * the accent copy draws selected-colour active icons magnified up
+ * to 1.2x under the held lens (Kyant tab scale) and is recorded
+ * invisibly for the lens's combined backdrop. It clears its
+ * semantics so the tabs are
  * announced once, from the regular copy.
  */
 @Composable
@@ -935,6 +938,13 @@ private fun ZixNavTabRow(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .graphicsLayer {
+                        if (accent) {
+                            val magnify = 1f + 0.2f * pressProgress * coverage
+                            scaleX = magnify
+                            scaleY = magnify
+                        }
+                    }
                     .then(
                         if (accent) {
                             Modifier
@@ -954,23 +964,11 @@ private fun ZixNavTabRow(
                 verticalArrangement = Arrangement.Center
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .graphicsLayer {
-                            if (accent) {
-                                val magnify = pressProgress * coverage
-                                scaleX = 1f + 0.21f * magnify
-                                scaleY = 1f + 0.10f * magnify
-                                translationX = (if (isRtl) -1f else 1f) *
-                                    (pillIndexValue - index) * tabWidthPx *
-                                    0.06f * magnify
-                            }
-                        },
+                    modifier = Modifier.size(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (accent) spec.activeIcon else spec.inactiveIcon,
-                        // The column's contentDescription names the tab.
                         contentDescription = null,
                         tint = if (accent) selectedColor else mutedColor,
                         modifier = Modifier.size(22.dp)

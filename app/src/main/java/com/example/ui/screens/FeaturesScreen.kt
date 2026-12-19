@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.prefs.ZixFeatureItem
 import com.example.ui.components.GlassCircleButton
-import com.example.ui.components.ZixSwitch
+import com.example.ui.components.ZixGlassIconButton
+import com.example.ui.components.ZixGlassSwitch
 import com.example.ui.theme.LocalZixColors
 
 @Composable
@@ -133,14 +133,13 @@ fun FeaturesScreen(
                     )
                 }
                 if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchChange("") }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "נקה",
-                            tint = c.mut,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    ZixGlassIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "נקה",
+                        onClick = { onSearchChange("") },
+                        tint = c.mut,
+                        useBackdrop = false
+                    )
                 }
             }
         }
@@ -211,7 +210,7 @@ fun FeaturesScreen(
                             }
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        ZixSwitch(
+                        ZixGlassSwitch(
                             checked = isOn,
                             onCheckedChange = { onToggleFeature(feature.index, it) },
                             modifier = Modifier.testTag("feature_switch_${feature.index}")

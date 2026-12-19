@@ -35,14 +35,9 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -67,6 +62,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import com.example.data.tdlib.PhotoUploadUiState
 import com.example.data.tdlib.ProfileUi
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
 import com.example.ui.components.ZixGlassMenuItem
 import com.example.ui.components.ZixMorphAnchor
 import com.example.ui.components.ZixMorphMenu
@@ -481,38 +478,30 @@ fun ProfileScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Button(
+                            ZixGlassButton(
+                                text = "שלח",
                                 onClick = {
                                     onDemoWalletAction("מצב הדגמה בלבד: לא מבוצעים תשלומים אמיתיים בארנק Zix")
                                 },
-                                shape = RoundedCornerShape(20.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = c.acs,
-                                    contentColor = c.ac
-                                ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(46.dp)
-                                    .testTag("wallet_send_demo")
-                            ) {
-                                Text("שלח", fontWeight = FontWeight.Bold)
-                            }
-                            Button(
+                                    .testTag("wallet_send_demo"),
+                                style = ZixGlassButtonStyle.Regular,
+                                useBackdrop = false
+                            )
+                            ZixGlassButton(
+                                text = "קבל",
                                 onClick = {
                                     onDemoWalletAction("מצב הדגמה בלבד: קישורי תשלום הם להמחשה בלבד")
                                 },
-                                shape = RoundedCornerShape(20.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = c.acs,
-                                    contentColor = c.ac
-                                ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(46.dp)
-                                    .testTag("wallet_receive_demo")
-                            ) {
-                                Text("קבל", fontWeight = FontWeight.Bold)
-                            }
+                                    .testTag("wallet_receive_demo"),
+                                style = ZixGlassButtonStyle.Regular,
+                                useBackdrop = false
+                            )
                         }
                     } else {
                         Text(
@@ -522,24 +511,17 @@ fun ProfileScreen(
                             lineHeight = 20.sp
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        Button(
+                        ZixGlassButton(
+                            text = if (isWalletCreating) "מייצרים ארנק…" else "הרשמה בחינם",
                             onClick = onRegisterWallet,
-                            enabled = !isWalletCreating,
-                            shape = RoundedCornerShape(20.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = c.ac,
-                                contentColor = Color.White
-                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(46.dp)
-                                .testTag("wallet_register_button")
-                        ) {
-                            Text(
-                                text = if (isWalletCreating) "מייצרים ארנק…" else "הרשמה בחינם",
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                                .testTag("wallet_register_button"),
+                            enabled = !isWalletCreating,
+                            style = ZixGlassButtonStyle.Accent,
+                            useBackdrop = false
+                        )
                     }
                 }
             }
@@ -586,7 +568,8 @@ fun ProfileScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                ZixGlassButton(
+                    text = "שמור",
                     onClick = {
                         if (firstName.trim().isEmpty()) {
                             localError = "שם פרטי אינו יכול להיות ריק"
@@ -594,15 +577,18 @@ fun ProfileScreen(
                             onUpdateProfile(firstName, lastName, bio)
                             showEditDialog = false
                         }
-                    }
-                ) {
-                    Text("שמור", color = c.ac, fontWeight = FontWeight.Bold)
-                }
+                    },
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showEditDialog = false }) {
-                    Text("ביטול", color = c.mut)
-                }
+                ZixGlassButton(
+                    text = "ביטול",
+                    onClick = { showEditDialog = false },
+                    style = ZixGlassButtonStyle.Regular,
+                    useBackdrop = false
+                )
             }
         )
     }

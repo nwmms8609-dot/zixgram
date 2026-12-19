@@ -57,7 +57,6 @@ import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.firebase.ZixFirebaseRulesHelper
 import com.example.data.tdlib.ProfileUi
 import com.example.ui.SettingsSection
+import com.example.ui.components.ZixGlassIconButton
 import com.example.ui.components.GlassCircleButton
 import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixAvatar
@@ -358,8 +358,8 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(21.dp))
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(23.dp))
                         .background(if (c.isDark) Color(0xFF17212B) else c.card)
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -380,9 +380,13 @@ fun SettingsScreen(
                         )
                     }
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "נקה", tint = c.mut, modifier = Modifier.size(16.dp))
-                        }
+                        ZixGlassIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "נקה",
+                            onClick = { searchQuery = "" },
+                            tint = c.mut,
+                            useBackdrop = false
+                        )
                     }
                 }
             }

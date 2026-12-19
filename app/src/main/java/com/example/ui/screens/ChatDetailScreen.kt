@@ -14,8 +14,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.OptIn as AndroidOptIn
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -35,7 +33,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -110,13 +107,9 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -136,12 +129,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -155,7 +146,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import coil.compose.AsyncImage
 import com.example.data.prefs.ZixBackgroundScope
 import com.example.data.prefs.ZixBackgroundType
 import com.example.data.prefs.ZixSendButtonStyle
@@ -184,13 +174,15 @@ import com.example.media.AudioPlaybackUiState
 import com.example.media.RecordedVoiceResult
 import com.example.media.VoiceRecorderHelper
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassIconButton
 import com.example.ui.components.ZixGlassMenuItem
 import com.example.ui.components.ZixMorphAnchor
 import com.example.ui.components.ZixMorphMenu
-import com.example.ui.components.LocalZixBackdrop
 import com.example.ui.components.rememberZixBackdropState
 import com.example.ui.components.zixBackdropSource
 import com.example.ui.components.zixGlass
+import com.example.ui.components.zixGlassContainerColor
 import com.example.ui.components.ZixAvatar
 import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixBackgroundLayer
@@ -990,7 +982,11 @@ fun ChatDetailScreen(
                         modifier = Modifier.weight(1f)
                     )
                     if (!chatAccess.hasProtectedContent) {
-                        IconButton(
+                        ZixGlassIconButton(
+                            icon = Icons.Rounded.ContentCopy,
+                            contentDescription = "העתק",
+                            tint = c.ink,
+                            useBackdrop = true,
                             onClick = {
                                 val selectedTexts = messages
                                     .filter { selectedMessageIds.contains(it.id) && it.text.isNotBlank() }
@@ -1003,20 +999,24 @@ fun ChatDetailScreen(
                                 selectedMessageIds = emptySet()
                             },
                             modifier = Modifier.testTag("multiselect_copy_button")
-                        ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = "העתק", tint = c.ink)
-                        }
-                        IconButton(
+                        )
+                        ZixGlassIconButton(
+                            icon = Icons.AutoMirrored.Rounded.Forward,
+                            contentDescription = "העבר",
+                            tint = c.ink,
+                            useBackdrop = true,
                             onClick = {
                                 forwardMessageIds = selectedMessageIds.toLongArray()
                                 selectedMessageIds = emptySet()
                             },
                             modifier = Modifier.testTag("multiselect_forward_button")
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.Forward, contentDescription = "העבר", tint = c.ink)
-                        }
+                        )
                     }
-                    IconButton(
+                    ZixGlassIconButton(
+                        icon = Icons.Rounded.DeleteOutline,
+                        contentDescription = "מחק",
+                        tint = ZixDangerRed,
+                        useBackdrop = true,
                         onClick = {
                             val ids = selectedMessageIds.toLongArray()
                             val canAll = messages.filter { selectedMessageIds.contains(it.id) }.all { it.isOutgoing }
@@ -1024,9 +1024,7 @@ fun ChatDetailScreen(
                             selectedMessageIds = emptySet()
                         },
                         modifier = Modifier.testTag("multiselect_delete_button")
-                    ) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "מחק", tint = ZixDangerRed)
-                    }
+                    )
                 }
             } else {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -1036,13 +1034,12 @@ fun ChatDetailScreen(
                         .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
                         .zixGlass(
                             shape = RoundedCornerShape(26.dp),
-                            tint = if (c.isDark) Color.White.copy(alpha = 0.09f)
-                            else Color.White.copy(alpha = 0.45f),
+                            tint = zixGlassContainerColor(c.isDark),
                             useBackdrop = true,
                             backdrop = chatBackdrop,
                             sheenAlpha = if (c.isDark) 0.26f else 0.40f,
                             rimAlpha = if (c.isDark) 0.62f else 0.75f,
-                            scrimAlpha = if (c.isDark) 0.30f else 0f
+                            scrimAlpha = 0f
                         )
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1288,7 +1285,7 @@ fun ChatDetailScreen(
                             .fillMaxWidth()
                             .zixGlass(
                                 shape = RoundedCornerShape(22.dp),
-                                tint = if (c.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.55f),
+                                tint = zixGlassContainerColor(c.isDark),
                                 useBackdrop = true,
                                 backdrop = chatBackdrop,
                                 sheenAlpha = if (c.isDark) 0.14f else 0.35f,
@@ -1318,14 +1315,16 @@ fun ChatDetailScreen(
                             )
                         }
                         if (inChatSearchQuery.isNotEmpty()) {
-                            IconButton(
+                            ZixGlassIconButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = "נקה חיפוש",
+                                tint = c.mut,
+                                useBackdrop = true,
                                 onClick = {
                                     inChatSearchQuery = ""
                                     onClearChatSearch()
                                 }
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "נקה חיפוש", tint = c.mut, modifier = Modifier.size(18.dp))
-                            }
+                            )
                         }
                         if (chatSearchResults.isNotEmpty()) {
                             Text(
@@ -1333,22 +1332,26 @@ fun ChatDetailScreen(
                                 color = c.mut,
                                 fontSize = 12.sp
                             )
-                            IconButton(
+                            ZixGlassIconButton(
+                                icon = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = "הקודם",
+                                tint = c.ink,
+                                useBackdrop = true,
                                 onClick = {
                                     activeSearchIdx = (activeSearchIdx + 1) % chatSearchResults.size
                                     jumpToMessage(chatSearchResults[activeSearchIdx].id)
                                 }
-                            ) {
-                                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "הקודם", tint = c.ink)
-                            }
-                            IconButton(
+                            )
+                            ZixGlassIconButton(
+                                icon = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "הבא",
+                                tint = c.ink,
+                                useBackdrop = true,
                                 onClick = {
                                     activeSearchIdx = (activeSearchIdx - 1 + chatSearchResults.size) % chatSearchResults.size
                                     jumpToMessage(chatSearchResults[activeSearchIdx].id)
                                 }
-                            ) {
-                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "הבא", tint = c.ink)
-                            }
+                            )
                         }
                     }
                 } else if (pinnedMessage != null) {
@@ -1380,11 +1383,13 @@ fun ChatDetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(
+                        ZixGlassIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "בטל נעיצה",
+                            tint = c.mut,
+                            useBackdrop = true,
                             onClick = { onPinOrUnpinMessage(pinnedMessage.id, true) }
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "בטל נעיצה", tint = c.mut, modifier = Modifier.size(16.dp))
-                        }
+                        )
                     }
                 }
             }
@@ -1408,8 +1413,7 @@ fun ChatDetailScreen(
                     .shadow(10.dp, CircleShape, ambientColor = c.sh, spotColor = c.sh)
                     .zixGlass(
                         shape = CircleShape,
-                        tint = if (c.isDark) Color.White.copy(alpha = 0.10f)
-                        else Color.White.copy(alpha = 0.50f),
+                        tint = zixGlassContainerColor(c.isDark),
                         useBackdrop = true,
                         backdrop = chatBackdrop
                     )
@@ -1450,8 +1454,7 @@ fun ChatDetailScreen(
                         .fillMaxWidth()
                         .zixGlass(
                             shape = RoundedCornerShape(18.dp),
-                            tint = if (c.isDark) Color.White.copy(alpha = 0.10f)
-                            else Color.White.copy(alpha = 0.50f),
+                            tint = zixGlassContainerColor(c.isDark),
                             useBackdrop = true,
                             backdrop = chatBackdrop
                         )
@@ -1485,7 +1488,11 @@ fun ChatDetailScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(
+                    ZixGlassIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "סגור",
+                        tint = c.mut,
+                        useBackdrop = true,
                         onClick = {
                             if (activeEdit != null) {
                                 editingMessage = null
@@ -1494,9 +1501,7 @@ fun ChatDetailScreen(
                                 replyingTo = null
                             }
                         }
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "סגור", tint = c.mut, modifier = Modifier.size(16.dp))
-                    }
+                    )
                 }
             }
 
@@ -1764,7 +1769,11 @@ fun ChatDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    IconButton(
+                                    ZixGlassIconButton(
+                                        icon = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "מחק הקלטה",
+                                        tint = ZixDangerRed,
+                                        useBackdrop = false,
                                         onClick = {
                                             isRecordingVoice = false
                                             isRecordingLocked = false
@@ -1773,11 +1782,13 @@ fun ChatDetailScreen(
                                             onShowMessage("ההקלטה בוטלה")
                                         },
                                         modifier = Modifier.testTag("recording_delete_button")
-                                    ) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "מחק הקלטה", tint = ZixDangerRed)
-                                    }
+                                    )
 
-                                    IconButton(
+                                    ZixGlassIconButton(
+                                        icon = if (isRecordingPaused) Icons.Rounded.Mic else Icons.Rounded.Pause,
+                                        contentDescription = if (isRecordingPaused) "המשך הקלטה" else "השהה הקלטה",
+                                        tint = c.ink,
+                                        useBackdrop = false,
                                         onClick = {
                                             if (isRecordingPaused) {
                                                 if (voiceRecorder.resumeRecording()) isRecordingPaused = false
@@ -1786,15 +1797,13 @@ fun ChatDetailScreen(
                                             }
                                         },
                                         modifier = Modifier.testTag("recording_pause_resume_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isRecordingPaused) Icons.Rounded.Mic else Icons.Rounded.Pause,
-                                            contentDescription = if (isRecordingPaused) "המשך הקלטה" else "השהה הקלטה",
-                                            tint = c.ink
-                                        )
-                                    }
+                                    )
 
-                                    IconButton(
+                                    ZixGlassIconButton(
+                                        icon = Icons.Rounded.Stop,
+                                        contentDescription = "עצור לתצוגה מקדימה",
+                                        tint = c.ink,
+                                        useBackdrop = false,
                                         onClick = {
                                             isRecordingVoice = false
                                             isRecordingLocked = false
@@ -1808,9 +1817,7 @@ fun ChatDetailScreen(
                                             }
                                         },
                                         modifier = Modifier.testTag("recording_stop_preview_button")
-                                    ) {
-                                        Icon(Icons.Rounded.Stop, contentDescription = "עצור לתצוגה מקדימה", tint = c.ink)
-                                    }
+                                    )
 
                                     if (isPrivate) {
                                         Box(
@@ -1900,7 +1907,11 @@ fun ChatDetailScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            IconButton(
+                            ZixGlassIconButton(
+                                icon = Icons.Rounded.DeleteOutline,
+                                contentDescription = "מחק תצוגה מקדימה",
+                                tint = ZixDangerRed,
+                                useBackdrop = false,
                                 onClick = {
                                     onStopPreviewAudio()
                                     runCatching { File(currentPreview.filePath).delete() }
@@ -1908,9 +1919,7 @@ fun ChatDetailScreen(
                                     voiceViewOnce = false
                                 },
                                 modifier = Modifier.testTag("voice_preview_delete_button")
-                            ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "מחק תצוגה מקדימה", tint = ZixDangerRed)
-                            }
+                            )
 
                             Box(
                                 modifier = Modifier
@@ -2014,8 +2023,7 @@ fun ChatDetailScreen(
                                 .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
                                 .zixGlass(
                                     shape = RoundedCornerShape(26.dp),
-                                    tint = if (c.isDark) Color.White.copy(alpha = 0.10f)
-                                    else Color.White.copy(alpha = 0.50f),
+                                    tint = zixGlassContainerColor(c.isDark),
                                     useBackdrop = true,
                                     backdrop = chatBackdrop,
                                     sheenAlpha = if (c.isDark) 0.14f else 0.35f,
@@ -2025,20 +2033,18 @@ fun ChatDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (canOpenEmojiPanel) {
-                                IconButton(
+                                ZixGlassIconButton(
+                                    icon = if (showEmojiPanel) Icons.Rounded.Keyboard else Icons.Rounded.EmojiEmotions,
+                                    contentDescription = "אמוג׳י ומדבקות",
+                                    tint = c.mut,
+                                    useBackdrop = true,
                                     onClick = {
                                         emojiPanelInitialTab = null
                                         showEmojiPanel = !showEmojiPanel
                                         if (showEmojiPanel) onLoadStickersAndGifs()
                                     },
                                     modifier = Modifier.testTag("composer_emoji_button")
-                                ) {
-                                    Icon(
-                                        imageVector = if (showEmojiPanel) Icons.Rounded.Keyboard else Icons.Rounded.EmojiEmotions,
-                                        contentDescription = "אמוג׳י ומדבקות",
-                                        tint = c.mut
-                                    )
-                                }
+                                )
                             }
                             Box(
                                 modifier = Modifier
@@ -2095,16 +2101,14 @@ fun ChatDetailScreen(
                                 )
                             }
                             if (canAttachAny) {
-                                IconButton(
+                                ZixGlassIconButton(
+                                    icon = Icons.Rounded.AttachFile,
+                                    contentDescription = "צירוף מדיה או קובץ",
+                                    tint = c.mut,
+                                    useBackdrop = true,
                                     onClick = { showAttachSheet = true },
                                     modifier = Modifier.testTag("composer_attach_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AttachFile,
-                                        contentDescription = "צירוף מדיה או קובץ",
-                                        tint = c.mut
-                                    )
-                                }
+                                )
                             }
                             Spacer(modifier = Modifier.width(4.dp))
                             val showSendMode = draftText.isNotBlank() || activeEdit != null
@@ -2683,9 +2687,11 @@ fun ChatDetailScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showThemeColorPicker = false }) {
-                    Text("סגור", color = c.ac)
-                }
+                ZixGlassButton(
+                    text = "סגור",
+                    onClick = { showThemeColorPicker = false },
+                    useBackdrop = false
+                )
             }
         )
     }
@@ -2762,9 +2768,11 @@ fun ChatDetailScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showWallpaperPicker = false }) {
-                    Text("סגור", color = c.ac)
-                }
+                ZixGlassButton(
+                    text = "סגור",
+                    onClick = { showWallpaperPicker = false },
+                    useBackdrop = false
+                )
             }
         )
     }

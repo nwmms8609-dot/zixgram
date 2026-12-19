@@ -5,22 +5,14 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,18 +25,11 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -54,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -70,9 +54,13 @@ import com.example.data.firebase.AppUpdateDoc
 import com.example.data.firebase.ContactLinkItem
 import com.example.data.firebase.UserReportDoc
 import com.example.data.tdlib.TdMessageFormatter
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassCheckbox
+import com.example.ui.components.ZixGlassIconButton
+import com.example.ui.components.ZixGlassSwitch
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
-import com.example.ui.theme.ZixSuccessGreen
 import java.util.UUID
 
 @Composable
@@ -120,29 +108,33 @@ fun AnnouncementPopupPreviewDialog(
         },
         confirmButton = {
             if (onButtonClick != null && buttonLabel.isNotBlank()) {
-                Button(
+                ZixGlassButton(
+                    text = buttonLabel,
                     onClick = onButtonClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = c.ac)
-                ) {
-                    Text(buttonLabel, color = Color.White, fontWeight = FontWeight.Bold)
-                }
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
             } else {
-                TextButton(onClick = onDismiss) {
-                    Text("סגור", color = c.ac, fontWeight = FontWeight.Bold)
-                }
+                ZixGlassButton(
+                    text = "סגור",
+                    onClick = onDismiss,
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
             }
         },
         dismissButton = if (onButtonClick != null && buttonLabel.isNotBlank()) {
             {
-                TextButton(onClick = onDismiss) {
-                    Text("סגור", color = c.mut)
-                }
+                ZixGlassButton(
+                    text = "סגור",
+                    onClick = onDismiss,
+                    useBackdrop = false
+                )
             }
         } else null
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminAnnouncementsManager(
     announcements: List<AnnouncementDoc>,
@@ -157,18 +149,16 @@ fun AdminAnnouncementsManager(
     var editing by remember { mutableStateOf<AnnouncementDoc?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Button(
-            enabled = !isBusy,
+        ZixGlassButton(
+            text = "הכרזה חדשה",
             onClick = { editing = AnnouncementDoc() },
-            colors = ButtonDefaults.buttonColors(containerColor = c.ac),
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("admin_new_announcement_button")
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("הכרזה חדשה", color = Color.White, fontWeight = FontWeight.Bold)
-        }
+                .testTag("admin_new_announcement_button"),
+            enabled = !isBusy,
+            style = ZixGlassButtonStyle.Accent,
+            icon = Icons.Rounded.Add
+        )
 
         if (announcements.isEmpty()) {
             SettingsGroupCard {
@@ -202,17 +192,25 @@ fun AdminAnnouncementsManager(
                                 fontSize = 11.5.sp
                             )
                         }
-                        Switch(
+                        ZixGlassSwitch(
                             checked = ann.enabled,
-                            enabled = !isBusy,
-                            onCheckedChange = { onToggleEnabled(ann.id, it) }
+                            onCheckedChange = { onToggleEnabled(ann.id, it) },
+                            enabled = !isBusy
                         )
-                        IconButton(onClick = { editing = ann }, enabled = !isBusy) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "ערוך", tint = c.ac)
-                        }
-                        IconButton(onClick = { onDeleteAnnouncement(ann.id) }, enabled = !isBusy) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "מחק", tint = ZixDangerRed)
-                        }
+                        ZixGlassIconButton(
+                            icon = Icons.Rounded.Edit,
+                            contentDescription = "ערוך",
+                            onClick = { editing = ann },
+                            enabled = !isBusy,
+                            tint = c.ac
+                        )
+                        ZixGlassIconButton(
+                            icon = Icons.Rounded.DeleteOutline,
+                            contentDescription = "מחק",
+                            onClick = { onDeleteAnnouncement(ann.id) },
+                            enabled = !isBusy,
+                            tint = ZixDangerRed
+                        )
                     }
                     if (ann.text.isNotBlank()) {
                         Text(ann.text, color = c.ink, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -281,17 +279,16 @@ fun AdminAnnouncementsManager(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedButton(
-                        enabled = !isBusy,
+                    ZixGlassButton(
+                        text = "העלה תמונה ל-Firebase Storage",
                         onClick = {
                             pickImg.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Image, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("העלה תמונה ל-Firebase Storage")
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !isBusy,
+                        icon = Icons.Rounded.Image,
+                        useBackdrop = false
+                    )
                     if (imageUploadProgress != null) {
                         LinearProgressIndicator(
                             progress = { imageUploadProgress },
@@ -320,8 +317,8 @@ fun AdminAnnouncementsManager(
                 }
             },
             confirmButton = {
-                Button(
-                    enabled = !isBusy && title.isNotBlank(),
+                ZixGlassButton(
+                    text = "שמור",
                     onClick = {
                         onSaveAnnouncement(
                             initial.copy(
@@ -340,15 +337,18 @@ fun AdminAnnouncementsManager(
                         )
                         editing = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = c.ac)
-                ) {
-                    Text("שמור", color = Color.White, fontWeight = FontWeight.Bold)
-                }
+                    enabled = !isBusy && title.isNotBlank(),
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
             },
             dismissButton = {
-                TextButton(enabled = !isBusy, onClick = { editing = null }) {
-                    Text("ביטול", color = c.mut)
-                }
+                ZixGlassButton(
+                    text = "ביטול",
+                    onClick = { editing = null },
+                    enabled = !isBusy,
+                    useBackdrop = false
+                )
             }
         )
     }
@@ -405,7 +405,7 @@ fun AdminAlertsManager(
                             },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Checkbox(
+                        ZixGlassCheckbox(
                             checked = checked,
                             onCheckedChange = {
                                 if (it) {
@@ -429,23 +429,21 @@ fun AdminAlertsManager(
             checked = sendEmail,
             onCheckedChange = { sendEmail = it }
         )
-        Button(
-            enabled = !isBusy && title.isNotBlank() && body.isNotBlank() && (targetAll || selectedUids.isNotEmpty()),
+        ZixGlassButton(
+            text = "שלח התראה",
             onClick = {
                 val chosen = users.filter { selectedUids.contains(it.uid) }
                 onSendAlert(title.trim(), body.trim(), targetAll, chosen, sendEmail)
                 title = ""
                 body = ""
             },
-            colors = ButtonDefaults.buttonColors(containerColor = c.ac),
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("admin_send_alert_button")
-        ) {
-            Icon(Icons.Rounded.Send, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("שלח התראה", color = Color.White, fontWeight = FontWeight.Bold)
-        }
+                .testTag("admin_send_alert_button"),
+            enabled = !isBusy && title.isNotBlank() && body.isNotBlank() && (targetAll || selectedUids.isNotEmpty()),
+            style = ZixGlassButtonStyle.Accent,
+            icon = Icons.Rounded.Send
+        )
     }
 }
 
@@ -477,15 +475,18 @@ fun AdminContactLinksManager(
                         Text(link.label, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Text(link.url, color = c.mut, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Switch(
+                    ZixGlassSwitch(
                         checked = link.enabled,
                         onCheckedChange = { enabled ->
                             draftLinks[idx] = link.copy(enabled = enabled)
                         }
                     )
-                    IconButton(onClick = { draftLinks.removeAt(idx) }) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "הסר", tint = ZixDangerRed)
-                    }
+                    ZixGlassIconButton(
+                        icon = Icons.Rounded.DeleteOutline,
+                        contentDescription = "הסר",
+                        onClick = { draftLinks.removeAt(idx) },
+                        tint = ZixDangerRed
+                    )
                 }
                 if (idx < draftLinks.lastIndex) HorizontalDivider(color = c.line)
             }
@@ -507,8 +508,8 @@ fun AdminContactLinksManager(
             modifier = Modifier.fillMaxWidth()
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                enabled = newLabel.isNotBlank() && newUrl.isNotBlank(),
+            ZixGlassButton(
+                text = "הוסף לרשימה",
                 onClick = {
                     draftLinks.add(
                         ContactLinkItem(
@@ -521,20 +522,18 @@ fun AdminContactLinksManager(
                     newLabel = ""
                     newUrl = ""
                 },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("הוסף לרשימה")
-            }
-            Button(
-                enabled = !isBusy,
+                modifier = Modifier.weight(1f),
+                enabled = newLabel.isNotBlank() && newUrl.isNotBlank()
+            )
+            ZixGlassButton(
+                text = "שמור בשרת",
                 onClick = { onSaveLinks(draftLinks.toList()) },
-                colors = ButtonDefaults.buttonColors(containerColor = c.ac),
                 modifier = Modifier
                     .weight(1f)
-                    .testTag("admin_save_links_button")
-            ) {
-                Text("שמור בשרת", color = Color.White, fontWeight = FontWeight.Bold)
-            }
+                    .testTag("admin_save_links_button"),
+                enabled = !isBusy,
+                style = ZixGlassButtonStyle.Accent
+            )
         }
     }
 }
@@ -616,19 +615,19 @@ fun AdminUpdatesManager(
                 maxLines = 4,
                 modifier = Modifier.fillMaxWidth()
             )
-            OutlinedButton(
-                enabled = !isBusy,
+            ZixGlassButton(
                 onClick = { apkPicker.launch(arrayOf("application/vnd.android.package-archive", "*/*")) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isBusy
             ) {
-                Icon(Icons.Rounded.UploadFile, contentDescription = null)
-                Spacer(modifier = Modifier.width(6.dp))
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = c.ink)
                 Text(
                     text = if (pickedApkUri != null) {
                         "נבחר: $pickedApkName (${TdMessageFormatter.formatFileSize(pickedApkSize)})"
                     } else {
                         "בחר קובץ APK להעלאה ל-Storage"
-                    }
+                    },
+                    color = c.ink
                 )
             }
             OutlinedTextField(
@@ -658,18 +657,20 @@ fun AdminUpdatesManager(
                         color = c.ac,
                         fontSize = 12.5.sp
                     )
-                    TextButton(onClick = onCancelUpload) {
-                        Text("בטל העלאה", color = ZixDangerRed)
-                    }
+                    ZixGlassButton(
+                        text = "בטל העלאה",
+                        onClick = onCancelUpload,
+                        style = ZixGlassButtonStyle.Destructive
+                    )
                 }
             }
-            Button(
-                enabled = !isBusy && versionName.isNotBlank() && (pickedApkUri != null || fallbackApkUrl.isNotBlank()),
+            ZixGlassButton(
+                text = "פרסם גרסה",
                 onClick = {
                     val vc = versionCodeStr.toLongOrNull()
                     if (vc == null || vc <= 0L) {
                         onShowMessage("יש להזין versionCode תקין")
-                        return@Button
+                        return@ZixGlassButton
                     }
                     onPublishUpdate(
                         pickedApkUri,
@@ -691,13 +692,12 @@ fun AdminUpdatesManager(
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = c.ac),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("admin_publish_update_button")
-            ) {
-                Text("פרסם גרסה", color = Color.White, fontWeight = FontWeight.Bold)
-            }
+                    .testTag("admin_publish_update_button"),
+                enabled = !isBusy && versionName.isNotBlank() && (pickedApkUri != null || fallbackApkUrl.isNotBlank()),
+                style = ZixGlassButtonStyle.Accent
+            )
         }
 
         if (updates.isNotEmpty()) {
@@ -721,9 +721,13 @@ fun AdminUpdatesManager(
                                 Text(upd.releaseNotes, color = c.mut, fontSize = 12.sp, maxLines = 2)
                             }
                         }
-                        IconButton(enabled = !isBusy, onClick = { onDeleteUpdate(upd) }) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "מחק גרסה", tint = ZixDangerRed)
-                        }
+                        ZixGlassIconButton(
+                            icon = Icons.Rounded.DeleteOutline,
+                            contentDescription = "מחק גרסה",
+                            onClick = { onDeleteUpdate(upd) },
+                            enabled = !isBusy,
+                            tint = ZixDangerRed
+                        )
                     }
                     if (idx < updates.lastIndex) HorizontalDivider(color = c.line)
                 }

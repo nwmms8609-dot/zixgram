@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -47,7 +46,6 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Public
@@ -57,16 +55,11 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Topic
 import androidx.compose.material.icons.rounded.Upgrade
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +96,10 @@ import com.example.data.tdlib.PhotoUploadUiState
 import com.example.data.tdlib.ReactionsMode
 import com.example.data.tdlib.SuitableChatUi
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassChip
+import com.example.ui.components.ZixGlassDialog
+import com.example.ui.components.ZixGlassRadioButton
 import com.example.ui.components.ImageCropOverlay
 import com.example.ui.components.ZixAvatar
 import com.example.ui.theme.LocalZixColors
@@ -671,13 +668,14 @@ fun ChatInfoScreen(
                                 }
                             }
                             tabs.forEach { tab ->
-                                FilterChip(
+                                ZixGlassChip(
+                                    text = tab.label,
                                     selected = memberTab == tab,
                                     onClick = {
                                         memberTab = tab
                                         onFilterMembers(tab, memberQuery)
                                     },
-                                    label = { Text(tab.label, fontSize = 12.sp) }
+                                    useBackdrop = false
                                 )
                             }
                         }
@@ -813,7 +811,7 @@ fun ChatInfoScreen(
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                RadioButton(selected = curInfo.slowModeDelaySec == sec, onClick = {
+                                ZixGlassRadioButton(selected = curInfo.slowModeDelaySec == sec, onClick = {
                                     showSlowModeDialog = false
                                     onSetSlowMode(sec)
                                 })
@@ -822,7 +820,7 @@ fun ChatInfoScreen(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { showSlowModeDialog = false }) { Text("סגור", color = c.ac) } }
+                confirmButton = { ZixGlassButton(text = "סגור", onClick = { showSlowModeDialog = false }, useBackdrop = false) }
             )
         }
         if (showAutoDeleteDialog) {
@@ -845,7 +843,7 @@ fun ChatInfoScreen(
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                RadioButton(selected = curInfo.messageAutoDeleteTime == sec, onClick = {
+                                ZixGlassRadioButton(selected = curInfo.messageAutoDeleteTime == sec, onClick = {
                                     showAutoDeleteDialog = false
                                     onSetAutoDeleteTime(sec)
                                 })
@@ -854,7 +852,7 @@ fun ChatInfoScreen(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { showAutoDeleteDialog = false }) { Text("סגור", color = c.ac) } }
+                confirmButton = { ZixGlassButton(text = "סגור", onClick = { showAutoDeleteDialog = false }, useBackdrop = false) }
             )
         }
         if (showReactionsDialog) {
@@ -990,34 +988,26 @@ fun ChatInfoScreen(
         }
 
         if (showLeaveConfirm) {
-            AlertDialog(
-                onDismissRequest = { showLeaveConfirm = false },
-                containerColor = c.card,
-                title = { Text("עזיבה", color = c.ink, fontWeight = FontWeight.Bold) },
-                text = { Text("האם לעזוב את \"${curInfo.title}\"?", color = c.mut) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showLeaveConfirm = false
-                        onLeaveChat()
-                    }) { Text("עזוב", color = ZixDangerRed, fontWeight = FontWeight.Bold) }
-                },
-                dismissButton = { TextButton(onClick = { showLeaveConfirm = false }) { Text("ביטול", color = c.mut) } }
+            ZixGlassDialog(
+                title = "עזיבה",
+                text = "האם לעזוב את \"${curInfo.title}\"?",
+                confirmText = "עזוב",
+                dismissText = "ביטול",
+                destructive = true,
+                onConfirm = { onLeaveChat() },
+                onDismiss = { showLeaveConfirm = false }
             )
         }
 
         if (showDeleteConfirm) {
-            AlertDialog(
-                onDismissRequest = { showDeleteConfirm = false },
-                containerColor = c.card,
-                title = { Text("מחיקת צ'אט", color = ZixDangerRed, fontWeight = FontWeight.Bold) },
-                text = { Text("פעולה זו תמחק את \"${curInfo.title}\" עבור כולם ולא ניתן לבטלה.", color = c.ink) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showDeleteConfirm = false
-                        onDeleteChat()
-                    }) { Text("מחק לצמיתות", color = ZixDangerRed, fontWeight = FontWeight.Bold) }
-                },
-                dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("ביטול", color = c.mut) } }
+            ZixGlassDialog(
+                title = "מחיקת צ'אט",
+                text = "פעולה זו תמחק את \"${curInfo.title}\" עבור כולם ולא ניתן לבטלה.",
+                confirmText = "מחק לצמיתות",
+                dismissText = "ביטול",
+                destructive = true,
+                onConfirm = { onDeleteChat() },
+                onDismiss = { showDeleteConfirm = false }
             )
         }
     }

@@ -25,12 +25,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,6 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.prefs.ZixBackgroundScope
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassChip
+import com.example.ui.components.ZixGlassRadioButton
 import com.example.data.prefs.ZixBackgroundType
 import com.example.data.prefs.ZixPrefsState
 import com.example.data.prefs.ZixSendButtonStyle
@@ -118,7 +117,7 @@ fun ZixDesignPanelSubScreen(
                             .testTag("zix_bg_scope_${scopeOpt.name}"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(
+                        ZixGlassRadioButton(
                             selected = prefs.backgroundScope == scopeOpt,
                             onClick = { onSetBackgroundScope(scopeOpt) }
                         )
@@ -142,13 +141,11 @@ fun ZixDesignPanelSubScreen(
                         ZixBackgroundType.LIVE_ANIMATED to "רקע חי מונפש"
                     ).forEach { (type, label) ->
                         val selected = prefs.backgroundType == type
-                        FilterChip(
+                        ZixGlassChip(
+                            text = label,
                             selected = selected,
                             onClick = { onSetBackgroundType(type) },
-                            label = { Text(label, fontSize = 12.5.sp) },
-                            leadingIcon = if (selected) {
-                                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp)) }
-                            } else null,
+                            icon = if (selected) Icons.Rounded.Check else null,
                             modifier = Modifier.testTag("zix_bg_type_${type.name}")
                         )
                     }
@@ -191,32 +188,25 @@ fun ZixDesignPanelSubScreen(
                         }
                     }
                     ZixBackgroundType.IMAGE -> {
-                        Button(
+                        ZixGlassButton(
+                            text = if (prefs.customWallpaperPath.isNotBlank()) "החלף תמונת רקע מהגלריה" else "בחר תמונת רקע מהגלריה",
+                            icon = Icons.Rounded.Image,
                             onClick = {
                                 imagePicker.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = c.ac),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("zix_design_pick_image_button")
-                        ) {
-                            Icon(Icons.Rounded.Image, contentDescription = null, tint = Color.White)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (prefs.customWallpaperPath.isNotBlank()) "החלף תמונת רקע מהגלריה" else "בחר תמונת רקע מהגלריה",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                                .testTag("zix_design_pick_image_button"),
+                            style = ZixGlassButtonStyle.Accent
+                        )
                         if (prefs.customWallpaperPath.isNotBlank()) {
-                            OutlinedButton(
+                            ZixGlassButton(
+                                text = "חזור לרקע ברירת מחדל",
                                 onClick = { onSetWallpaperPreset(0) },
                                 modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("חזור לרקע ברירת מחדל", color = c.mut)
-                            }
+                            )
                         }
                     }
                     ZixBackgroundType.VIDEO -> {
@@ -225,25 +215,19 @@ fun ZixDesignPanelSubScreen(
                             color = c.mut,
                             fontSize = 12.sp
                         )
-                        Button(
+                        ZixGlassButton(
+                            text = if (prefs.backgroundVideoPath.isNotBlank()) "החלף סרטון רקע" else "בחר סרטון רקע מהגלריה",
+                            icon = Icons.Rounded.Videocam,
                             onClick = {
                                 videoPicker.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
                                 )
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = c.ac),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("zix_design_pick_video_button")
-                        ) {
-                            Icon(Icons.Rounded.Videocam, contentDescription = null, tint = Color.White)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (prefs.backgroundVideoPath.isNotBlank()) "החלף סרטון רקע" else "בחר סרטון רקע מהגלריה",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                                .testTag("zix_design_pick_video_button"),
+                            style = ZixGlassButtonStyle.Accent
+                        )
                     }
                     ZixBackgroundType.LIVE_ANIMATED -> {
                         val livePresets = listOf(
@@ -356,10 +340,10 @@ fun ZixDesignPanelSubScreen(
                 ) {
                     ZixSendButtonStyle.entries.forEach { style ->
                         val selected = prefs.sendButtonStyle == style
-                        FilterChip(
+                        ZixGlassChip(
+                            text = style.label,
                             selected = selected,
                             onClick = { onSetSendButtonStyle(style) },
-                            label = { Text(style.label, fontSize = 12.5.sp) },
                             modifier = Modifier.testTag("zix_send_style_${style.name}")
                         )
                     }

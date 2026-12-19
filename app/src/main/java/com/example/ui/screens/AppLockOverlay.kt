@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import com.example.R
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassKey
 import com.example.security.AppLockManager
 import com.example.security.BiometricAvailability
 import com.example.ui.theme.LocalZixColors
@@ -289,32 +290,20 @@ fun AppLockOverlay(
                             testTag = "pin_key_0"
                         )
 
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(c.acs.copy(alpha = 0.65f))
-                                .clickable(enabled = !isLockedOut && enteredPin.isNotEmpty()) {
-                                    if (enteredPin.isNotEmpty()) {
-                                        enteredPin = enteredPin.dropLast(1)
-                                    }
-                                }
-                                .testTag("pin_key_backspace"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Backspace,
-                                contentDescription = "מחק ספרה",
-                                tint = c.ink,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                        ZixGlassKey(
+                            label = "מחק ספרה",
+                            onClick = { enteredPin = enteredPin.dropLast(1) },
+                            enabled = !isLockedOut && enteredPin.isNotEmpty(),
+                            icon = Icons.AutoMirrored.Rounded.Backspace,
+                            size = 64.dp,
+                            modifier = Modifier.testTag("pin_key_backspace")
+                        )
                     }
                 }
             }
 
             if (canUseBiometric && !isLockedOut) {
-                TextButton(
+                ZixGlassButton(
                     onClick = { launchBiometric() },
                     modifier = Modifier.testTag("app_lock_biometric_button")
                 ) {
@@ -344,21 +333,11 @@ private fun KeypadDigitButton(
     onClick: () -> Unit,
     testTag: String
 ) {
-    val c = LocalZixColors.current
-    Box(
-        modifier = Modifier
-            .size(64.dp)
-            .clip(CircleShape)
-            .background(if (enabled) c.acs else c.acs.copy(alpha = 0.35f))
-            .clickable(enabled = enabled, onClick = onClick)
-            .testTag(testTag),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = if (enabled) c.ink else c.mut,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
+    ZixGlassKey(
+        label = label,
+        onClick = onClick,
+        enabled = enabled,
+        size = 64.dp,
+        modifier = Modifier.testTag(testTag)
+    )
 }

@@ -46,13 +46,10 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -81,6 +78,9 @@ import com.example.data.tdlib.ForumTopicListItemUi
 import com.example.data.tdlib.MemberRole
 import com.example.media.AudioPlaybackUiState
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassIconButton
 import com.example.ui.components.ZixAvatar
 import com.example.ui.theme.LocalZixColors
 
@@ -443,22 +443,25 @@ fun ForumTopicsScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                ZixGlassButton(
+                    text = "צור",
                     enabled = newTopicName.isNotBlank(),
                     onClick = {
                         val name = newTopicName.trim()
                         newTopicName = ""
                         showCreateDialog = false
                         onCreateTopic(name)
-                    }
-                ) {
-                    Text("צור", color = c.ac, fontWeight = FontWeight.Bold)
-                }
+                    },
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) {
-                    Text("ביטול", color = c.mut)
-                }
+                ZixGlassButton(
+                    text = "ביטול",
+                    onClick = { showCreateDialog = false },
+                    useBackdrop = false
+                )
             }
         )
     }
@@ -515,9 +518,12 @@ fun ChannelCommentsScreen(
                         color = c.ink,
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    TextButton(onClick = onRetry) {
-                        Text("נסה שוב", color = c.ac, fontWeight = FontWeight.Bold)
-                    }
+                    ZixGlassButton(
+                        text = "נסה שוב",
+                        onClick = onRetry,
+                        style = ZixGlassButtonStyle.Accent,
+                        useBackdrop = true
+                    )
                 }
             }
 
@@ -704,11 +710,13 @@ fun ChannelCommentsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(
+                        ZixGlassIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "סגור",
+                            tint = c.mut,
+                            useBackdrop = false,
                             onClick = { replyingTo = null }
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "סגור", tint = c.mut, modifier = Modifier.size(16.dp))
-                        }
+                        )
                     }
                 }
 

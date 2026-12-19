@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -37,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.tdlib.ProfileUi
 import com.example.ui.components.QrCodeCard
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
 import com.example.ui.components.ZixAnim
 import com.example.ui.theme.LocalZixColors
 
@@ -130,34 +129,30 @@ fun QrInfoSheet(
                 Spacer(modifier = Modifier.height(14.dp))
                 QrCodeCard(content = qrTarget, sizeDp = 200.dp)
                 Spacer(modifier = Modifier.height(14.dp))
-                OutlinedButton(
+                ZixGlassButton(
+                    text = "קשר מכשיר שולחני (סריקת QR)",
                     onClick = {
                         onDismiss()
                         onOpenScanner()
                     },
-                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
-                        .testTag("qr_sheet_open_scanner_button")
-                ) {
-                    Text("קשר מכשיר שולחני (סריקת QR)", color = c.ac, fontWeight = FontWeight.Bold)
-                }
+                        .testTag("qr_sheet_open_scanner_button"),
+                    style = ZixGlassButtonStyle.Regular,
+                    useBackdrop = false
+                )
                 Spacer(modifier = Modifier.height(8.dp))
-                Button(
+                ZixGlassButton(
+                    text = "סגור",
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(22.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = c.ac,
-                        contentColor = Color.White
-                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
-                        .testTag("qr_sheet_close_button")
-                ) {
-                    Text("סגור", fontWeight = FontWeight.Bold)
-                }
+                        .testTag("qr_sheet_close_button"),
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
             }
         }
     }

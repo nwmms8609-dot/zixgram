@@ -1591,6 +1591,30 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefsRepo.setPowerSavingMode(enabled) }
     }
 
+    fun setGlassIntensity(value: Float) {
+        viewModelScope.launch { prefsRepo.setGlassIntensity(value) }
+    }
+
+    fun setGlassRefraction(value: Float) {
+        viewModelScope.launch { prefsRepo.setGlassRefraction(value) }
+    }
+
+    fun setGlassBlur(value: Float) {
+        viewModelScope.launch { prefsRepo.setGlassBlur(value) }
+    }
+
+    fun setGlassRim(value: Float) {
+        viewModelScope.launch { prefsRepo.setGlassRim(value) }
+    }
+
+    fun setGlassClear(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setGlassClear(enabled) }
+    }
+
+    fun setGlassPerformance(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setGlassPerformance(enabled) }
+    }
+
     fun onAppMovedToBackground() {
         _isForeground.value = false
         val prefs = uiState.value.prefs

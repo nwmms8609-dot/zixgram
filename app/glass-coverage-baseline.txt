@@ -1,0 +1,18 @@
+# Glass coverage baseline — Material3 controls allowed outside ui/components.
+# Enforced by :app:verifyGlassCoverage (runs on preBuild, i.e. before
+# assembleDebug/assembleRelease). A build FAILS only when a file exceeds
+# the count below for a control, or a new file uses a listed control.
+# Lower a count (or delete the line) whenever a control is converted to
+# glass; never raise a count without a reason. Regenerate the counts
+# (preserving reasons) with: ./gradlew :app:verifyGlassCoverage -PglassUpdateBaseline=true
+# Format:  <path relative to app/> | Control=count, Control=count
+# The "# reason:" line above an entry documents why the exception exists
+# (content / lists / admin dialogs). See GLASS_COVERAGE.md for the audit.
+#
+# 2026-12-19: baseline is ZERO. All 253 audited Material3 control call
+# sites outside ui/components were converted to the ZixGlass design
+# system, so no exceptions remain and any new raw Material3 control
+# outside ui/components fails the build. Complex AlertDialog shells
+# (fields/lists inside) are not in the forbidden list; their buttons
+# are glass. OutlinedTextField form fields also remain (no glass
+# text-field primitive yet) and are documented in GLASS_COVERAGE.md.

@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +58,9 @@ import com.example.data.tdlib.ContactUi
 import com.example.ui.components.GlassCircleButton
 import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixAvatar
+import com.example.ui.components.ZixGlassIconButton
 import com.example.ui.components.zixGlass
+import com.example.ui.components.zixGlassContainerColor
 import com.example.ui.components.zixRipple
 import com.example.ui.theme.LocalZixColors
 
@@ -140,10 +141,10 @@ fun ContactsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 12.dp)
-                        .height(42.dp)
+                        .height(46.dp)
                         .zixGlass(
                             shape = RoundedCornerShape(21.dp),
-                            tint = if (c.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.55f),
+                            tint = zixGlassContainerColor(c.isDark),
                             sheenAlpha = if (c.isDark) 0.14f else 0.35f,
                             rimAlpha = if (c.isDark) 0.34f else 0.65f
                         )
@@ -177,14 +178,13 @@ fun ContactsScreen(
                         )
                     }
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchChange("") }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "נקה",
-                                tint = c.mut,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        ZixGlassIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "נקה",
+                            onClick = { onSearchChange("") },
+                            tint = c.mut,
+                            useBackdrop = false
+                        )
                     }
                 }
             }

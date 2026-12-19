@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,22 +26,13 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -79,8 +70,14 @@ import com.example.data.tdlib.StorageFileCategory
 import com.example.data.tdlib.StorageStatsUi
 import com.example.data.tdlib.TdMessageFormatter
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassCheckbox
+import com.example.ui.components.ZixGlassChip
+import com.example.ui.components.ZixGlassDialog
+import com.example.ui.components.ZixGlassIconButton
+import com.example.ui.components.ZixGlassRadioButton
 import com.example.ui.theme.LocalZixColors
-import com.example.ui.theme.ZixBlueButton
 import com.example.ui.theme.ZixDangerRed
 
 @Composable
@@ -176,9 +173,10 @@ fun NotificationsSettingsSubScreen(
                                 Text(ex.title, color = c.ink, fontSize = 14.5.sp)
                                 Text(if (ex.isMuted) "מושתק" else "פעיל", color = c.mut, fontSize = 12.sp)
                             }
-                            TextButton(onClick = { onResetChatException(ex.chatId) }) {
-                                Text("אפס לברירת מחדל", color = c.ac, fontSize = 12.5.sp)
-                            }
+                            ZixGlassButton(
+                                text = "אפס לברירת מחדל",
+                                onClick = { onResetChatException(ex.chatId) }
+                            )
                         }
                         if (idx < exceptions.lastIndex) HorizontalDivider(color = c.line)
                     }
@@ -235,19 +233,18 @@ fun StorageDataSubScreen(
                                 Text(ft.category.label, color = c.ink, fontSize = 14.sp)
                                 Text("${TdMessageFormatter.formatFileSize(ft.sizeBytes)} • ${ft.count} קבצים", color = c.mut, fontSize = 12.sp)
                             }
-                            TextButton(onClick = { onClearCache(ft.category) }) {
-                                Text("נקה", color = c.ac)
-                            }
+                            ZixGlassButton(
+                                text = "נקה",
+                                onClick = { onClearCache(ft.category) }
+                            )
                         }
                     }
-                    Button(
+                    ZixGlassButton(
+                        text = "נקה את כל המטמון",
                         onClick = { onClearCache(null) },
-                        shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("נקה את כל המטמון", color = Color.White)
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                        style = ZixGlassButtonStyle.Accent
+                    )
                 }
             }
         }
@@ -277,10 +274,10 @@ fun StorageDataSubScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     limitOptions.forEach { (mb, label) ->
-                        FilterChip(
+                        ZixGlassChip(
+                            text = label,
                             selected = prefs.cacheLimitMb == mb,
-                            onClick = { onSetCacheLimitMb(mb) },
-                            label = { Text(label, fontSize = 12.5.sp) }
+                            onClick = { onSetCacheLimitMb(mb) }
                         )
                     }
                 }
@@ -299,10 +296,10 @@ fun StorageDataSubScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(5, 10, 25, 50).forEach { mb ->
                             val bytes = mb.toLong() * 1024L * 1024L
-                            FilterChip(
+                            ZixGlassChip(
+                                text = "${mb}MB",
                                 selected = autoDownload.mobile.maxVideoSizeBytes == bytes,
-                                onClick = { onSaveAutoDownload(0, autoDownload.mobile.copy(maxVideoSizeBytes = bytes), prefs.dataSaver) },
-                                label = { Text("${mb}MB", fontSize = 11.5.sp) }
+                                onClick = { onSaveAutoDownload(0, autoDownload.mobile.copy(maxVideoSizeBytes = bytes), prefs.dataSaver) }
                             )
                         }
                     }
@@ -317,10 +314,10 @@ fun StorageDataSubScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(10, 25, 50, 100).forEach { mb ->
                             val bytes = mb.toLong() * 1024L * 1024L
-                            FilterChip(
+                            ZixGlassChip(
+                                text = "${mb}MB",
                                 selected = autoDownload.wifi.maxVideoSizeBytes == bytes,
-                                onClick = { onSaveAutoDownload(1, autoDownload.wifi.copy(maxVideoSizeBytes = bytes), prefs.dataSaver) },
-                                label = { Text("${mb}MB", fontSize = 11.5.sp) }
+                                onClick = { onSaveAutoDownload(1, autoDownload.wifi.copy(maxVideoSizeBytes = bytes), prefs.dataSaver) }
                             )
                         }
                     }
@@ -421,31 +418,43 @@ fun ChatFoldersSubScreen(
                         ) {
                             Text(f.title, color = c.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                             if (idx > 0) {
-                                IconButton(
+                                ZixGlassIconButton(
+                                    icon = Icons.Rounded.ArrowUpward,
+                                    contentDescription = "העלה",
+                                    tint = c.mut,
                                     onClick = {
                                         val mutable = folders.map { it.id }.toMutableList()
                                         val moved = mutable.removeAt(idx)
                                         mutable.add(idx - 1, moved)
                                         onReorderFolders(mutable)
                                     }
-                                ) { Icon(Icons.Rounded.ArrowUpward, contentDescription = "העלה", tint = c.mut, modifier = Modifier.size(18.dp)) }
+                                )
                             }
                             if (idx < folders.lastIndex) {
-                                IconButton(
+                                ZixGlassIconButton(
+                                    icon = Icons.Rounded.ArrowDownward,
+                                    contentDescription = "הורד",
+                                    tint = c.mut,
                                     onClick = {
                                         val mutable = folders.map { it.id }.toMutableList()
                                         val moved = mutable.removeAt(idx)
                                         mutable.add(idx + 1, moved)
                                         onReorderFolders(mutable)
                                     }
-                                ) { Icon(Icons.Rounded.ArrowDownward, contentDescription = "הורד", tint = c.mut, modifier = Modifier.size(18.dp)) }
+                                )
                             }
-                            IconButton(
+                            ZixGlassIconButton(
+                                icon = Icons.Rounded.Edit,
+                                contentDescription = "ערוך",
+                                tint = c.ac,
                                 onClick = { onLoadFolderDetail(f.id) { loaded -> editingFolder = loaded ?: FolderDetailUi(f.id, f.title) } }
-                            ) { Icon(Icons.Rounded.Edit, contentDescription = "ערוך", tint = c.ac, modifier = Modifier.size(18.dp)) }
-                            IconButton(
+                            )
+                            ZixGlassIconButton(
+                                icon = Icons.Rounded.DeleteOutline,
+                                contentDescription = "מחק",
+                                tint = ZixDangerRed,
                                 onClick = { onDeleteFolder(f.id) }
-                            ) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "מחק", tint = ZixDangerRed, modifier = Modifier.size(18.dp)) }
+                            )
                         }
                         if (idx < folders.lastIndex) HorizontalDivider(color = c.line)
                     }
@@ -465,12 +474,10 @@ fun ChatFoldersSubScreen(
         var excRead by remember(initial) { mutableStateOf(initial.excludeRead) }
         var includedChats by remember(initial) { mutableStateOf(initial.includedChatIds.toSet()) }
 
-        AlertDialog(
-            onDismissRequest = { editingFolder = null },
-            containerColor = c.card,
-            title = { Text(if (initial.id == 0) "תיקייה חדשה" else "עריכת תיקייה", color = c.ink, fontWeight = FontWeight.Bold) },
-            text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ZixGlassDialog(onDismiss = { editingFolder = null }) {
+            Text(if (initial.id == 0) "תיקייה חדשה" else "עריכת תיקייה", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(12.dp))
+            LazyColumn(modifier = Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item {
                         OutlinedTextField(
                             value = title,
@@ -500,16 +507,26 @@ fun ChatFoldersSubScreen(
                                 },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Checkbox(checked = checked, onCheckedChange = {
+                            ZixGlassCheckbox(checked = checked, onCheckedChange = {
                                 includedChats = if (it) includedChats + ch.id else includedChats - ch.id
                             })
                             Text(ch.title, color = c.ink, fontSize = 13.5.sp, maxLines = 1)
                         }
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ZixGlassButton(
+                    text = "ביטול",
+                    onClick = { editingFolder = null },
+                    modifier = Modifier.weight(1f),
+                    useBackdrop = false
+                )
+                ZixGlassButton(
+                    text = "שמור",
                     enabled = title.isNotBlank(),
                     onClick = {
                         onSaveFolder(
@@ -526,11 +543,13 @@ fun ChatFoldersSubScreen(
                             )
                         )
                         editingFolder = null
-                    }
-                ) { Text("שמור", color = c.ac, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { editingFolder = null }) { Text("ביטול", color = c.mut) } }
-        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
+            }
+        }
     }
 }
 
@@ -592,13 +611,11 @@ fun LanguageSettingsSubScreen(
                 ) {
                     com.example.data.translate.ZixTranslationManager.commonSelectableLanguages.forEach { (code, name) ->
                         val excluded = doNotTranslateLanguages.contains(code)
-                        FilterChip(
+                        ZixGlassChip(
+                            text = name,
                             selected = excluded,
                             onClick = { onToggleDoNotTranslate(code) },
-                            label = { Text(name, fontSize = 12.5.sp) },
-                            leadingIcon = if (excluded) {
-                                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                            } else null,
+                            icon = if (excluded) Icons.Rounded.Check else null,
                             modifier = Modifier.testTag("do_not_translate_chip_$code")
                         )
                     }
@@ -624,7 +641,7 @@ fun LanguageSettingsSubScreen(
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = isSel, onClick = { onSelectLanguage(lang) })
+                            ZixGlassRadioButton(selected = isSel, onClick = { onSelectLanguage(lang) })
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(lang.nativeName, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
@@ -786,31 +803,26 @@ fun StickersPowerHelpSubScreen(
                             color = c.mut,
                             fontSize = 13.sp
                         )
-                        Button(
+                        ZixGlassButton(
+                            text = "פתח מסך אודות, תנאי שימוש ורישיונות",
                             onClick = onOpenAbout,
-                            shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ZixBlueButton),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("help_open_about_button")
-                        ) {
-                            Text("פתח מסך אודות, תנאי שימוש ורישיונות", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
+                                .testTag("help_open_about_button"),
+                            style = ZixGlassButtonStyle.Accent
+                        )
                     }
 
                     if (showDiagnosticsDialog) {
-                        AlertDialog(
-                            onDismissRequest = { showDiagnosticsDialog = false },
-                            containerColor = c.card,
-                            title = {
-                                Text(
-                                    text = "אבחון מערכת",
-                                    color = c.ink,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            },
-                            text = {
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        ZixGlassDialog(onDismiss = { showDiagnosticsDialog = false }) {
+                            Text(
+                                text = "אבחון מערכת",
+                                color = c.ink,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                     Column(
                                         verticalArrangement = Arrangement.spacedBy(5.dp),
                                         modifier = Modifier
@@ -862,14 +874,16 @@ fun StickersPowerHelpSubScreen(
                                             }
                                         }
                                     }
-                                }
-                            },
-                            confirmButton = {
-                                TextButton(onClick = { showDiagnosticsDialog = false }) {
-                                    Text("סגור", color = c.ac, fontWeight = FontWeight.Bold)
-                                }
                             }
-                        )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            ZixGlassButton(
+                                text = "סגור",
+                                onClick = { showDiagnosticsDialog = false },
+                                modifier = Modifier.fillMaxWidth(),
+                                style = ZixGlassButtonStyle.Accent,
+                                useBackdrop = false
+                            )
+                        }
                     }
                 }
                 item {

@@ -67,15 +67,12 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -100,7 +97,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.ZixImageRequests
 import com.example.data.tdlib.ChatMessageUi
@@ -115,6 +111,9 @@ import com.example.data.translate.MessageTranslationUiState
 import com.example.data.translate.ZixTranslationManager
 import com.example.media.AudioPlaybackUiState
 import com.example.ui.components.ZixAnim
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassCheckbox
 import com.example.ui.components.ZixGlassDialog
 import com.example.ui.components.zixGlass
 import com.example.ui.components.ZixAvatar
@@ -125,7 +124,6 @@ import com.example.ui.theme.ZixChatThemePresets
 import com.example.ui.theme.ZixDangerRed
 import com.example.ui.theme.ZixDarkGlassBubble
 import com.example.ui.theme.ZixAvatarPalette
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -1834,9 +1832,11 @@ fun MessageActionDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = { close() }) {
-                        Text("ביטול", color = c.ac)
-                    }
+                    ZixGlassButton(
+                        text = "ביטול",
+                        onClick = { close() },
+                        useBackdrop = false
+                    )
                 }
             }
     }
@@ -1888,10 +1888,9 @@ fun ForwardChatPickerDialog(
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Checkbox(
+                    ZixGlassCheckbox(
                         checked = sendWithoutQuote,
-                        onCheckedChange = { sendWithoutQuote = it },
-                        colors = CheckboxDefaults.colors(checkedColor = c.ac)
+                        onCheckedChange = { sendWithoutQuote = it }
                     )
                     Text("העבר בלי ציטוט שולח", color = c.ink, fontSize = 13.5.sp)
                 }
@@ -1928,9 +1927,11 @@ fun ForwardChatPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("ביטול", color = c.ac)
-            }
+            ZixGlassButton(
+                text = "ביטול",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
         }
     )
 }
@@ -1963,10 +1964,9 @@ fun DeleteMessagesConfirmDialog(
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Checkbox(
+                        ZixGlassCheckbox(
                             checked = revoke,
-                            onCheckedChange = { revoke = it },
-                            colors = CheckboxDefaults.colors(checkedColor = ZixDangerRed)
+                            onCheckedChange = { revoke = it }
                         )
                         Text("מחק עבור כולם", color = c.ink, fontSize = 14.sp)
                     }
@@ -1974,14 +1974,19 @@ fun DeleteMessagesConfirmDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(revoke) }) {
-                Text("מחק", color = ZixDangerRed, fontWeight = FontWeight.Bold)
-            }
+            ZixGlassButton(
+                text = "מחק",
+                onClick = { onConfirm(revoke) },
+                style = ZixGlassButtonStyle.Destructive,
+                useBackdrop = false
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("ביטול", color = c.ac)
-            }
+            ZixGlassButton(
+                text = "ביטול",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
         }
     )
 }
@@ -2022,9 +2027,11 @@ fun ReportMessagesDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("סגור", color = c.ac)
-            }
+            ZixGlassButton(
+                text = "סגור",
+                onClick = onDismiss,
+                useBackdrop = false
+            )
         }
     )
 }

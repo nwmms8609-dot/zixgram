@@ -31,11 +31,8 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -79,7 +76,9 @@ import com.example.data.tdlib.MediaPreviewUi
 import com.example.data.tdlib.TdMediaSaver
 import com.example.data.tdlib.TdMessageFormatter
 import com.example.media.TdLibStreamingDataSource
-import com.example.ui.theme.ZixAccentBlue
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassIconButton
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -226,12 +225,13 @@ fun MediaViewerOverlay(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
+            ZixGlassIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = "סגור",
                 onClick = handleClose,
-                modifier = Modifier.testTag("media_viewer_close")
-            ) {
-                Icon(Icons.Rounded.Close, contentDescription = "סגור", tint = Color.White)
-            }
+                modifier = Modifier.testTag("media_viewer_close"),
+                useBackdrop = false
+            )
             Spacer(modifier = Modifier.width(6.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -278,21 +278,25 @@ fun MediaViewerOverlay(
                 }
             } else if (currentMedia != null) {
                 if (!currentMedia.isDownloaded && currentMedia.fileId > 0) {
-                    IconButton(
+                    ZixGlassIconButton(
+                        icon = Icons.Rounded.Download,
+                        contentDescription = "הורד קובץ מלא",
                         onClick = { onRequestDownload(currentMedia.fileId) },
-                        modifier = Modifier.testTag("media_viewer_download")
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = "הורד קובץ מלא", tint = Color.White)
-                    }
+                        modifier = Modifier.testTag("media_viewer_download"),
+                        useBackdrop = false
+                    )
                 }
                 if (!hasProtectedContent) {
-                    IconButton(
+                    ZixGlassIconButton(
+                        icon = Icons.Rounded.SaveAlt,
+                        contentDescription = "שמור למכשיר",
                         onClick = { onSaveMedia(currentMedia) },
-                        modifier = Modifier.testTag("media_viewer_save")
-                    ) {
-                        Icon(Icons.Rounded.SaveAlt, contentDescription = "שמור למכשיר", tint = Color.White)
-                    }
-                    IconButton(
+                        modifier = Modifier.testTag("media_viewer_save"),
+                        useBackdrop = false
+                    )
+                    ZixGlassIconButton(
+                        icon = Icons.Rounded.Share,
+                        contentDescription = "שתף",
                         onClick = {
                             TdMediaSaver.shareTextOrMedia(
                                 context = context,
@@ -301,10 +305,9 @@ fun MediaViewerOverlay(
                                 mimeType = currentMedia.mimeType
                             )
                         },
-                        modifier = Modifier.testTag("media_viewer_share")
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = "שתף", tint = Color.White)
-                    }
+                        modifier = Modifier.testTag("media_viewer_share"),
+                        useBackdrop = false
+                    )
                 }
             }
         }
@@ -482,7 +485,7 @@ private fun ExoPlayerVideoStage(
                 ) {
                     Text(err, color = Color.White, fontSize = 13.5.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
+                        ZixGlassButton(
                             onClick = {
                                 playbackError = null
                                 isBuffering = true
@@ -492,21 +495,22 @@ private fun ExoPlayerVideoStage(
                                 exoPlayer.prepare()
                                 exoPlayer.playWhenReady = isCurrentPage
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.2f))
+                            style = ZixGlassButtonStyle.Clear,
+                            useBackdrop = false
                         ) {
                             Text("נסה שוב", color = Color.White)
                         }
                         if (!media.isDownloaded && media.fileId > 0) {
-                            Button(
+                            ZixGlassButton(
+                                text = "הורד קובץ ונגן",
                                 onClick = {
                                     playbackError = null
                                     isBuffering = true
                                     onFallbackDownload()
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = ZixAccentBlue)
-                            ) {
-                                Text("הורד קובץ ונגן", color = Color.White)
-                            }
+                                style = ZixGlassButtonStyle.Accent,
+                                useBackdrop = false
+                            )
                         }
                     }
                 }
