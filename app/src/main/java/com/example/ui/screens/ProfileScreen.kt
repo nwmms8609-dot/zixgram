@@ -67,6 +67,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import com.example.data.tdlib.PhotoUploadUiState
 import com.example.data.tdlib.ProfileUi
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixGlassMenuItem
+import com.example.ui.components.ZixMorphAnchor
+import com.example.ui.components.ZixMorphMenu
 import com.example.ui.components.ImageCropOverlay
 import com.example.ui.components.ZixAvatar
 import com.example.ui.components.zixRipple
@@ -161,29 +164,26 @@ fun ProfileScreen(
                             onClick = { menuExpanded = true },
                             glassEnabled = glassEnabled,
                         )
-                        DropdownMenu(
+                        ZixMorphMenu(
                             expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            shape = RoundedCornerShape(16.dp)
+                            onDismiss = { menuExpanded = false },
+                            anchor = ZixMorphAnchor.TopEnd
                         ) {
                             if (!profile.avatarPath.isNullOrBlank()) {
-                                DropdownMenuItem(
-                                    text = { Text("הסר תמונת פרופיל", color = ZixDangerRed) },
+                                ZixGlassMenuItem(text = "הסר תמונת פרופיל", tint = ZixDangerRed,
                                     onClick = {
                                         menuExpanded = false
                                         onDeletePhoto()
                                     }
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("החלף ערכת נושא") },
+                            ZixGlassMenuItem(text = "החלף ערכת נושא",
                                 onClick = {
                                     menuExpanded = false
                                     onToggleTheme()
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text("התנתקות", color = ZixDangerRed) },
+                            ZixGlassMenuItem(text = "התנתקות", tint = ZixDangerRed,
                                 onClick = {
                                     menuExpanded = false
                                     onLogOutClick()

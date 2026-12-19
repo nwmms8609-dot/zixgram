@@ -4,7 +4,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -57,10 +57,56 @@ object ZixAnim {
     fun <T> tabTween() = tween<T>(TabDurationMs, easing = Decelerate)
     fun <T> popupTween() = tween<T>(PopupDurationMs, easing = Decelerate)
 
-    val sheetSpring = spring<Float>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
+    /**
+     * iOS springs, converted from SwiftUI response/dampingFraction
+     * (stiffness = (2pi/response)^2, dampingRatio = dampingFraction).
+     * All Float specs: drive Animatable<Float> progress/scale/offset
+     * with them and retarget mid-flight so velocity is preserved —
+     * never restart a tween. One clock per morph: geometry, material
+     * and content share the same spring.
+     */
+    /** Menu/popover morphing open out of its source (response 0.5). */
+    val menuOpen: SpringSpec<Float> = spring(dampingRatio = 0.82f, stiffness = 158f)
+
+    /** Menu/popover shrinking back into its source (response 0.35). */
+    val menuClose: SpringSpec<Float> = spring(dampingRatio = 0.95f, stiffness = 322f)
+
+    /** Sheet present / detent change (response 0.45). Seed it with
+     *  the release velocity when a drag ends in a fling. */
+    val sheet: SpringSpec<Float> = spring(dampingRatio = 0.85f, stiffness = 195f)
+
+    /** Sheet dismiss: critically damped, no bounce (response 0.4). */
+    val sheetDismiss: SpringSpec<Float> = spring(dampingRatio = 1.0f, stiffness = 247f)
+
+    /** Search island expanding into a field and back (response 0.4). */
+    val searchMorph: SpringSpec<Float> = spring(dampingRatio = 0.85f, stiffness = 247f)
+
+    /** Tab lens following the finger: tight, no overshoot. Retarget
+     *  on every move event, keeping velocity. */
+    val tabDrag: SpringSpec<Float> = spring(dampingRatio = 1.0f, stiffness = 1000f)
+
+    /** Tab lens jelly squash, horizontal (bouncier than vertical). */
+    val tabScaleX: SpringSpec<Float> = spring(
+        dampingRatio = 0.6f, stiffness = 250f, visibilityThreshold = 0.001f
     )
+
+    /** Tab lens jelly squash, vertical. */
+    val tabScaleY: SpringSpec<Float> = spring(
+        dampingRatio = 0.7f, stiffness = 250f, visibilityThreshold = 0.001f
+    )
+
+    /** Glass button press: inflates toward 1.04 with one bounce. */
+    val pressDown: SpringSpec<Float> = spring(
+        dampingRatio = 0.55f, stiffness = 650f, visibilityThreshold = 0.001f
+    )
+
+    /** Glass button release: calm settle back to 1.0. */
+    val pressUp: SpringSpec<Float> = spring(
+        dampingRatio = 0.9f, stiffness = 450f, visibilityThreshold = 0.001f
+    )
+
+    /** Kept for existing callers; now the iOS sheet spring. */
+    val sheetSpring: SpringSpec<Float> = sheet
 
     /**
      * Forward (push) enter: full slide-in from the left in RTL
@@ -109,25 +155,34 @@ object ZixAnim {
 
     fun tabExit(enabled: Boolean): ExitTransition = ExitTransition.None
 
-    /** Sheet / bottom panel rising from the bottom edge. */
+    /**
+     * Sheet / bottom panel rising from the bottom edge on the iOS
+     * sheet spring. The slide animates IntOffset, so it uses the
+     * same damping/stiffness as [sheet] in an IntOffset spec; the
+     * fade runs on [sheet] itself — one clock for both.
+     */
     fun sheetEnter(enabled: Boolean): EnterTransition =
         if (!enabled) EnterTransition.None
-        else slideInVertically(tween(SheetDurationMs, easing = SheetEasing)) { it } +
-            fadeIn(tween(SheetDurationMs / 2, easing = Decelerate))
+        else slideInVertically(spring(dampingRatio = 0.85f, stiffness = 195f)) { it } +
+            fadeIn(sheet)
 
     fun sheetExit(enabled: Boolean): ExitTransition =
         if (!enabled) ExitTransition.None
-        else slideOutVertically(tween(SheetDurationMs * 3 / 4, easing = SheetEasing)) { it } +
-            fadeOut(tween(SheetDurationMs / 2, easing = Decelerate))
+        else slideOutVertically(spring(dampingRatio = 1.0f, stiffness = 247f)) { it } +
+            fadeOut(sheetDismiss)
 
-    /** Anchored popup: reactions bar, long-press menu, FAB. */
+    /**
+     * Anchored popup: reactions bar, long-press menu, FAB. Morphs
+     * open on [menuOpen] and shrinks back on [menuClose], like an
+     * iOS menu growing out of its source.
+     */
     fun popupEnter(enabled: Boolean): EnterTransition =
         if (!enabled) EnterTransition.None
-        else scaleIn(popupTween(), initialScale = 0.8f) + fadeIn(popupTween())
+        else scaleIn(menuOpen, initialScale = 0.8f) + fadeIn(menuOpen)
 
     fun popupExit(enabled: Boolean): ExitTransition =
         if (!enabled) ExitTransition.None
-        else scaleOut(popupTween(), targetScale = 0.85f) + fadeOut(popupTween())
+        else scaleOut(menuClose, targetScale = 0.85f) + fadeOut(menuClose)
 
     /** New message bubble arriving at the bottom of the chat. */
     fun messageEnter(enabled: Boolean): EnterTransition =

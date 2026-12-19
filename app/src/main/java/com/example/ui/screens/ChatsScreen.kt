@@ -1,6 +1,14 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -88,6 +96,9 @@ import com.example.data.tdlib.GlobalSearchMessageUi
 import com.example.data.tdlib.PublicChatSearchResultUi
 import com.example.ui.ChatListFilter
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixGlassMenuItem
+import com.example.ui.components.ZixMorphAnchor
+import com.example.ui.components.ZixMorphMenu
 import com.example.ui.components.zixGlass
 import com.example.ui.components.zixPressScale
 import com.example.ui.components.ZixAnim
@@ -170,7 +181,26 @@ fun ChatsScreen(
         )
     ) {
         item(key = "header", contentType = "header") {
-            if (searchActive) {
+          // Search island morph: the search glass inflates from the
+          // header icon side into the full field on the iOS search
+          // spring, and collapses back into it on cancel.
+          AnimatedContent(
+            targetState = searchActive,
+            transitionSpec = {
+                (scaleIn(
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 247f),
+                    initialScale = 0.72f,
+                    transformOrigin = TransformOrigin(0.92f, 0.5f)
+                ) + fadeIn(tween(180))) togetherWith
+                    (scaleOut(
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 322f),
+                        targetScale = 0.86f,
+                        transformOrigin = TransformOrigin(0.92f, 0.5f)
+                    ) + fadeOut(tween(140)))
+            },
+            label = "chatsSearchMorph"
+          ) { searchMode ->
+            if (searchMode) {
                 // Search mode (Telegram): field + cancel replace the header.
                 Row(
                     modifier = Modifier
@@ -320,36 +350,32 @@ fun ChatsScreen(
                                 glassEnabled = glassEnabled,
                                     modifier = Modifier.testTag("chats_more_button")
                             )
-                        DropdownMenu(
+                        ZixMorphMenu(
                             expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            shape = RoundedCornerShape(22.dp)
+                            onDismiss = { menuExpanded = false },
+                            anchor = ZixMorphAnchor.TopEnd
                         ) {
                             if (hasSavedMessages) {
-                                DropdownMenuItem(
-                                    text = { Text("הודעות שמורות") },
+                                ZixGlassMenuItem(text = "הודעות שמורות",
                                     onClick = {
                                         menuExpanded = false
                                         onOpenSavedMessages()
                                     }
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("החלף ערכת נושא") },
+                            ZixGlassMenuItem(text = "החלף ערכת נושא",
                                 onClick = {
                                     menuExpanded = false
                                     onToggleTheme()
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text("רענן צ’אטים") },
+                            ZixGlassMenuItem(text = "רענן צ’אטים",
                                 onClick = {
                                     menuExpanded = false
                                     onLoadMore()
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text("התנתקות", color = ZixDangerRed) },
+                            ZixGlassMenuItem(text = "התנתקות", tint = ZixDangerRed,
                                 onClick = {
                                     menuExpanded = false
                                     onLogOutClick()
@@ -361,6 +387,7 @@ fun ChatsScreen(
                 }
               }
             }
+          }
         }
 
         // Folders & filter tabs: simple reliable pill. The selected tab

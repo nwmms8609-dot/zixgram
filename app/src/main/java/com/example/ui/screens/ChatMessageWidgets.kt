@@ -115,6 +115,7 @@ import com.example.data.translate.MessageTranslationUiState
 import com.example.data.translate.ZixTranslationManager
 import com.example.media.AudioPlaybackUiState
 import com.example.ui.components.ZixAnim
+import com.example.ui.components.ZixGlassDialog
 import com.example.ui.components.zixGlass
 import com.example.ui.components.ZixAvatar
 import com.example.ui.components.zixRipple
@@ -1724,41 +1725,34 @@ fun MessageActionDialog(
     onReport: () -> Unit
 ) {
     val c = LocalZixColors.current
-    val scope = rememberCoroutineScope()
-    // Long-press menu + reactions pop in/out with a fast scale + fade,
-    // like Telegram. A plain Dialog (not AlertDialog) lets the whole
-    // card animate; actions run after the exit animation so a follow-up
-    // dialog never overlaps the closing menu.
-    var visible by remember { mutableStateOf(false) }
+    // Long-press context menu as a liquid-glass bubble: it inflates
+    // from the message side on the iOS menu spring, items focus from
+    // 1.2x blurred to sharp, and closing shrinks it back before the
+    // chosen action runs (so follow-up dialogs never overlap it).
     var closing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
+    var closeSignal by remember { mutableStateOf(0) }
+    var pendingAction by remember { mutableStateOf<() -> Unit>({}) }
     fun close(action: () -> Unit = {}) {
         if (closing) return
         closing = true
+        pendingAction = action
         if (!animationsEnabled) {
             action()
             onDismiss()
             return
         }
-        visible = false
-        scope.launch {
-            delay(ZixAnim.PopupDurationMs.toLong())
-            action()
-            onDismiss()
-        }
+        closeSignal++
     }
-    Dialog(onDismissRequest = { close() }) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = ZixAnim.popupEnter(animationsEnabled),
-            exit = ZixAnim.popupExit(animationsEnabled)
-        ) {
+    ZixGlassDialog(
+        onDismiss = {
+            pendingAction()
+            onDismiss()
+        },
+        closeSignal = closeSignal,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 18.dp)
+    ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(c.card)
-                    .padding(horizontal = 20.dp, vertical = 18.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 if (canReact) {
                     Row(
@@ -1845,7 +1839,6 @@ fun MessageActionDialog(
                     }
                 }
             }
-        }
     }
 }
 

@@ -184,6 +184,9 @@ import com.example.media.AudioPlaybackUiState
 import com.example.media.RecordedVoiceResult
 import com.example.media.VoiceRecorderHelper
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.ZixGlassMenuItem
+import com.example.ui.components.ZixMorphAnchor
+import com.example.ui.components.ZixMorphMenu
 import com.example.ui.components.LocalZixBackdrop
 import com.example.ui.components.rememberZixBackdropState
 import com.example.ui.components.zixBackdropSource
@@ -1207,29 +1210,14 @@ fun ChatDetailScreen(
                         backdrop = chatBackdrop,
                             modifier = Modifier.testTag("chat_header_menu_button")
                         )
-                        DropdownMenu(
+                        ZixMorphMenu(
                             expanded = showChatMenu,
-                            onDismissRequest = { showChatMenu = false },
-                            modifier = Modifier.background(c.card)
+                            onDismiss = { showChatMenu = false },
+                            anchor = ZixMorphAnchor.TopEnd
                         ) {
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Rounded.Translate,
-                                        contentDescription = null,
-                                        tint = if (autoTranslateEnabledForChat) c.ac else c.ink
-                                    )
-                                },
-                                text = {
-                                    Text(
-                                        text = if (autoTranslateEnabledForChat) {
-                                            "כבה תרגום אוטומטי בצ׳אט"
-                                        } else {
-                                            "תרגום אוטומטי לצ׳אט זה"
-                                        },
-                                        color = c.ink
-                                    )
-                                },
+                            ZixGlassMenuItem(
+                                text = if (autoTranslateEnabledForChat) "כבה תרגום אוטומטי בצ׳אט" else "תרגום אוטומטי לצ׳אט זה",
+                                icon = Icons.Rounded.Translate,
                                 onClick = {
                                     showChatMenu = false
                                     onToggleChatAutoTranslate(!autoTranslateEnabledForChat)
@@ -1237,8 +1225,9 @@ fun ChatDetailScreen(
                                 modifier = Modifier.testTag("chat_menu_auto_translate")
                             )
                             if (hasPerChatTranslateOverride) {
-                                DropdownMenuItem(
-                                    text = { Text("אפס תרגום צ׳אט לברירת מחדל", color = c.mut, fontSize = 13.sp) },
+                                ZixGlassMenuItem(
+                                    text = "אפס תרגום צ׳אט לברירת מחדל",
+                                    tint = c.mut,
                                     onClick = {
                                         showChatMenu = false
                                         onToggleChatAutoTranslate(null)
@@ -1246,11 +1235,9 @@ fun ChatDetailScreen(
                                 )
                             }
                             if (perChatAccentEnabled) {
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(Icons.Rounded.Palette, contentDescription = null, tint = activeThemePreset.accent)
-                                    },
-                                    text = { Text("צבע ערכת נושא לצ׳אט", color = c.ink) },
+                                ZixGlassMenuItem(
+                                    text = "צבע ערכת נושא לצ׳אט",
+                                    icon = Icons.Rounded.Palette,
                                     onClick = {
                                         showChatMenu = false
                                         showThemeColorPicker = true
@@ -1259,11 +1246,9 @@ fun ChatDetailScreen(
                                 )
                             }
                             if (perChatBackgroundEnabled) {
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(Icons.Rounded.Wallpaper, contentDescription = null, tint = c.ac)
-                                    },
-                                    text = { Text("רקע אישי לצ׳אט זה", color = c.ink) },
+                                ZixGlassMenuItem(
+                                    text = "רקע אישי לצ׳אט זה",
+                                    icon = Icons.Rounded.Wallpaper,
                                     onClick = {
                                         showChatMenu = false
                                         pickPerChatWallpaperLauncher.launch(
@@ -1273,8 +1258,9 @@ fun ChatDetailScreen(
                                     modifier = Modifier.testTag("chat_menu_per_chat_bg")
                                 )
                                 if (hasPerChatOverride) {
-                                    DropdownMenuItem(
-                                        text = { Text("הסר רקע אישי לצ׳אט", color = ZixDangerRed, fontSize = 13.sp) },
+                                    ZixGlassMenuItem(
+                                        text = "הסר רקע אישי לצ׳אט",
+                                        tint = ZixDangerRed,
                                         onClick = {
                                             showChatMenu = false
                                             onClearPerChatWallpaper()
@@ -1282,11 +1268,9 @@ fun ChatDetailScreen(
                                     )
                                 }
                             }
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Wallpaper, contentDescription = null, tint = c.ac)
-                                },
-                                text = { Text("טפט צ׳אט", color = c.ink) },
+                            ZixGlassMenuItem(
+                                text = "טפט צ׳אט",
+                                icon = Icons.Rounded.Wallpaper,
                                 onClick = {
                                     showChatMenu = false
                                     showWallpaperPicker = true
@@ -1302,9 +1286,14 @@ fun ChatDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(c.card)
-                            .border(1.dp, c.line, RoundedCornerShape(20.dp))
+                            .zixGlass(
+                                shape = RoundedCornerShape(22.dp),
+                                tint = if (c.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.55f),
+                                useBackdrop = true,
+                                backdrop = chatBackdrop,
+                                sheenAlpha = if (c.isDark) 0.14f else 0.35f,
+                                rimAlpha = if (c.isDark) 0.34f else 0.65f
+                            )
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

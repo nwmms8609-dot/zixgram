@@ -87,6 +87,7 @@ import com.example.data.tdlib.TdMessageFormatter
 import com.example.ui.components.ZixAvatar
 import com.example.ui.components.zixRipple
 import com.example.ui.components.ZixBackdropState
+import com.example.ui.components.ZixMorphSheet
 import com.example.ui.components.zixGlass
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixSelectedTextDark
@@ -127,13 +128,7 @@ fun AttachMenuBottomSheet(
     val allowFile = permissions.canSendDocuments || permissions.canSendAudios
     val allowBasic = permissions.canSendBasicMessages
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = c.card.copy(alpha = 0.92f),
-        scrimColor = Color.Black.copy(alpha = 0.45f)
-    ) {
+    ZixMorphSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

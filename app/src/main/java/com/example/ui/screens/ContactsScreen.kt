@@ -4,10 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +59,7 @@ import com.example.data.tdlib.ContactUi
 import com.example.ui.components.GlassCircleButton
 import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixAvatar
+import com.example.ui.components.zixGlass
 import com.example.ui.components.zixRipple
 import com.example.ui.theme.LocalZixColors
 
@@ -119,14 +123,14 @@ fun ContactsScreen(
             AnimatedVisibility(
                 visible = searchExpanded,
                 enter = if (animationsEnabled) {
-                    expandVertically(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)) +
-                        fadeIn(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate))
+                    expandHorizontally(spring(dampingRatio = 0.85f, stiffness = 247f), expandFrom = Alignment.Start) +
+                        fadeIn(tween(160, easing = ZixAnim.Decelerate))
                 } else {
                     EnterTransition.None
                 },
                 exit = if (animationsEnabled) {
-                    shrinkVertically(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)) +
-                        fadeOut(tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate))
+                    shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 322f), shrinkTowards = Alignment.Start) +
+                        fadeOut(tween(140, easing = ZixAnim.Decelerate))
                 } else {
                     ExitTransition.None
                 }
@@ -137,8 +141,12 @@ fun ContactsScreen(
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 12.dp)
                         .height(42.dp)
-                        .clip(RoundedCornerShape(21.dp))
-                        .background(if (c.isDark) Color(0xFF17212B) else c.card)
+                        .zixGlass(
+                            shape = RoundedCornerShape(21.dp),
+                            tint = if (c.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.55f),
+                            sheenAlpha = if (c.isDark) 0.14f else 0.35f,
+                            rimAlpha = if (c.isDark) 0.34f else 0.65f
+                        )
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
