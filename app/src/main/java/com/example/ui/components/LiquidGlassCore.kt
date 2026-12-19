@@ -11,15 +11,18 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.GraphicsLayer
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipOutline
-import androidx.compose.ui.graphics.drawscope.drawLayer
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.layer.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Dp
@@ -47,6 +50,16 @@ import androidx.compose.ui.unit.dp
  * never to the source content itself, so a glass surface can never try
  * to blur a layer that is currently recording it.
  */
+/** clipOutline equivalent for this Compose version (1.7 has no DrawScope.clipOutline). */
+private fun DrawScope.clipOutline(outline: Outline, block: DrawScope.() -> Unit) {
+    val path = when (outline) {
+        is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
+        is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+        is Outline.Generic -> outline.path
+    }
+    clipPath(path, block = block)
+}
+
 class ZixBackdropState {
     var layer: GraphicsLayer? = null
     var sourcePosition: Offset by mutableStateOf(Offset.Zero)
