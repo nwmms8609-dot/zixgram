@@ -277,7 +277,13 @@ class TdLibRepository private constructor(
     private var voipCallId: Int = 0
     private var lastVoipFailureReason: String? = null
     private var voipRunning: Boolean = false
+    // Engine connection failed after Ready (CallState.FAILED): audio
+    // must stop claiming to be available even though start() succeeded.
+    private var voipFailed: Boolean = false
+    private var voipDiagnostic: String? = null
+    private var signalingSendErrors: Int = 0
     private val pendingCallSignaling = mutableListOf<Pair<Int, ByteArray>>()
+    private val callTonePlayer = CallTonePlayer(appContext)
     private val callPeerLoadInFlight = ConcurrentHashMap.newKeySet<Long>()
     // Last known UserFullInfo.canBeCalled per user (from UpdateUserFullInfo).
     private val canBeCalledMap = ConcurrentHashMap<Long, Boolean>()
@@ -294,6 +300,9 @@ class TdLibRepository private constructor(
             // gateway.send reports an error instead of crashing if anything
             // races ahead of the native client.
             scope.launch { initClient() }
+            // Ringback while the peer really rings, ringtone+vibration
+            // for incoming; both stop on answer/end. See CallTonePlayer.
+            scope.launch { _callState.collect { callTonePlayer.sync(it) } }
         } else {
             initClient()
         }
@@ -3928,7 +3937,9 @@ class TdLibRepository private constructor(
             var startedAtMs = if (sameCall) cur?.startedAtMs else null
             var emojis = if (sameCall) cur?.emojis.orEmpty() else emptyList()
             var errorMessage: String? = null
-            var audioAvailable = sameCall && voipRunning && voipCallId == call.id
+            var audioAvailable = sameCall && voipRunning && !voipFailed &&
+                voipCallId == call.id
+            var engineDiagnostic = if (sameCall) cur?.engineDiagnostic else null
             // Keep a known failure reason across later updates of the
             // same call; before Ready, surface a reason only when this
             // build cannot carry audio at all (engine not packaged).
@@ -3959,6 +3970,7 @@ class TdLibRepository private constructor(
                     audioAvailable = ensureVoipEngineLocked(call, st)
                     audioDiagnostic =
                         if (audioAvailable) null else lastVoipFailureReason
+                    engineDiagnostic = voipDiagnostic
                     CallPhase.READY to "בשיחה"
                 }
                 is TdApi.CallStateHangingUp ->
@@ -3995,6 +4007,7 @@ class TdLibRepository private constructor(
                 stopVoipEngineLocked()
                 audioAvailable = false
                 audioDiagnostic = null
+                engineDiagnostic = null
             }
             if (phase == CallPhase.ENDED) {
                 scheduleCallDismissLocked(4_000L)
@@ -4019,7 +4032,8 @@ class TdLibRepository private constructor(
                 emojis = emojis,
                 errorMessage = errorMessage,
                 audioAvailable = audioAvailable,
-                audioDiagnostic = audioDiagnostic
+                audioDiagnostic = audioDiagnostic,
+                engineDiagnostic = engineDiagnostic
             )
         }
     }
@@ -4046,10 +4060,42 @@ class TdLibRepository private constructor(
                 isOutgoing = call.isOutgoing,
                 ready = ready,
                 sendSignalingData = { data ->
-                    client.send(TdApi.SendCallSignalingData(call.id, data)) { }
+                    client.send(TdApi.SendCallSignalingData(call.id, data)) { res ->
+                        if (res is TdApi.Error) {
+                            synchronized(callLock) {
+                                signalingSendErrors++
+                                Log.w(
+                                    "ZixCall",
+                                    "SendCallSignalingData error ${res.code}: ${res.message}"
+                                )
+                                publishVoipDiagnosticLocked(call.id)
+                            }
+                        }
+                    }
                 },
-                onStateChanged = { connected ->
-                    Log.d("ZixCall", "VoIP connected=$connected callId=${call.id}")
+                onStateChanged = { engineState ->
+                    Log.d("ZixCall", "VoIP engineState=$engineState callId=${call.id}")
+                    synchronized(callLock) {
+                        if (engineState ==
+                            org.thunderdog.challegram.voip.annotation.CallState.FAILED &&
+                            voipCallId == call.id
+                        ) {
+                            voipFailed = true
+                            val cur = _callState.value
+                            if (cur != null && cur.callId == call.id) {
+                                _callState.value = cur.copy(
+                                    audioAvailable = false,
+                                    audioDiagnostic = "מנוע הקול נכשל להתחבר"
+                                )
+                            }
+                        }
+                    }
+                },
+                onDiagnosticChanged = { diagnostic ->
+                    synchronized(callLock) {
+                        voipDiagnostic = diagnostic
+                        publishVoipDiagnosticLocked(call.id)
+                    }
                 }
             )
         }.onFailure {
@@ -4067,6 +4113,8 @@ class TdLibRepository private constructor(
         voipEngine = engine
         voipCallId = call.id
         voipRunning = true
+        voipFailed = false
+        signalingSendErrors = 0
         pendingCallSignaling.filter { it.first == call.id }.forEach { (_, data) ->
             runCatching { engine.receiveSignalingData(call.id, data) }
         }
@@ -4080,7 +4128,25 @@ class TdLibRepository private constructor(
         voipEngine = null
         voipCallId = 0
         voipRunning = false
+        voipFailed = false
+        voipDiagnostic = null
+        signalingSendErrors = 0
         pendingCallSignaling.clear()
+    }
+
+    /** Caller must hold callLock. Pushes the live engine diagnostic to UI. */
+    private fun publishVoipDiagnosticLocked(callId: Int) {
+        val cur = _callState.value ?: return
+        if (cur.callId != callId) return
+        val base = voipDiagnostic ?: return
+        val text = if (signalingSendErrors > 0) {
+            "$base · שגיאות שליחת איתות $signalingSendErrors"
+        } else {
+            base
+        }
+        if (cur.engineDiagnostic != text) {
+            _callState.value = cur.copy(engineDiagnostic = text)
+        }
     }
 
     fun setCallMuted(muted: Boolean) {

@@ -421,7 +421,7 @@ fun ChatInfoScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.Call,
                         title = "שיחת קול",
-                        valueText = "האודיו עדיין לא מחובר בגרסה זו",
+                        valueText = "שיחה קולית דרך טלגרם",
                         onClick = {
                             val hasPerm = ContextCompat.checkSelfPermission(
                                 context,

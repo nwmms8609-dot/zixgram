@@ -217,6 +217,24 @@ fun CallScreen(
                 )
             }
 
+            // Live engine diagnostic (connection state, signaling
+            // counts, mic/output) — small and quiet, but one
+            // screenshot shows exactly where audio is stuck.
+            val engineDiagnostic = state.engineDiagnostic
+            if (engineDiagnostic != null && state.phase == CallPhase.READY) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = engineDiagnostic,
+                    color = ZixMutDark.copy(alpha = 0.85f),
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("call_engine_diagnostic")
+                )
+            }
+
             Spacer(modifier = Modifier.weight(1f))
 
             if (showAudioBanner) {

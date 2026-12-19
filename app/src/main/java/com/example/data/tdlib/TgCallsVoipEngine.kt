@@ -1,6 +1,10 @@
 package com.example.data.tdlib
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -15,7 +19,9 @@ import org.thunderdog.challegram.voip.TgCallsController
 import org.thunderdog.challegram.voip.annotation.CallNetworkType
 import org.thunderdog.challegram.voip.annotation.CallState
 import org.thunderdog.challegram.voip.annotation.DataSavingOption
+import androidx.core.content.ContextCompat
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Real 1:1 call media engine on Telegram X's libtgcallsjni.so
@@ -41,14 +47,72 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
     private var previousAudioMode: Int = AudioManager.MODE_NORMAL
     private var previousSpeakerOn: Boolean = false
     private var audioRoutingActive = false
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var audioFocusGranted = false
+
+    // Live diagnostic state, surfaced on the call screen so one
+    // screenshot shows where audio is stuck.
+    private val signalingIn = AtomicInteger(0)
+    private val signalingOut = AtomicInteger(0)
+    @Volatile private var engineState: Int = 0
+    @Volatile private var remoteAudioState: Int = -1
+    @Volatile private var micMuted = false
+    @Volatile private var speakerOn = false
+    @Volatile private var protocolVersion: String = ""
+    @Volatile private var serverCount: Int = 0
+    @Volatile private var lastError: String? = null
+    @Volatile private var diagnosticListener: ((String) -> Unit)? = null
+
+    private fun publishDiagnostic() {
+        diagnosticListener?.invoke(diagnosticText())
+    }
+
+    private fun diagnosticText(): String {
+        val stateText = when (engineState) {
+            CallState.WAIT_INIT -> "ממתין לאתחול"
+            CallState.WAIT_INIT_ACK -> "מתחבר"
+            CallState.ESTABLISHED -> "מחובר"
+            CallState.FAILED -> "נכשל"
+            CallState.RECONNECTING -> "מתחבר מחדש"
+            else -> "מתחיל"
+        }
+        val micPermission = ContextCompat.checkSelfPermission(
+            appContext, Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        val am = audioManager
+        val volume = am?.let {
+            runCatching {
+                "${it.getStreamVolume(AudioManager.STREAM_VOICE_CALL)}/" +
+                    it.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL)
+            }.getOrNull()
+        }
+        return buildString {
+            append("מנוע: ").append(stateText)
+            append(" · איתות נכנס ").append(signalingIn.get())
+            append(" / יוצא ").append(signalingOut.get())
+            append(" · מיקרופון: ").append(if (micMuted) "מושתק" else "פתוח")
+            append(if (micPermission) ", הרשאה יש" else ", אין הרשאה!")
+            append(" · פלט: ").append(if (speakerOn) "רמקול" else "אפרכסת")
+            if (volume != null) append(" · ווליום ").append(volume)
+            append(" · שרתים ").append(serverCount)
+            if (protocolVersion.isNotEmpty()) append(" · גרסה ").append(protocolVersion)
+            if (remoteAudioState >= 0) {
+                append(" · צד שני: ")
+                append(if (remoteAudioState == 1) "מדבר" else "מושתק")
+            }
+            lastError?.takeIf { it.isNotBlank() }?.let { append(" · שגיאה: ").append(it) }
+        }
+    }
 
     override fun start(
         callId: Int,
         isOutgoing: Boolean,
         ready: TdApi.CallStateReady,
         sendSignalingData: (ByteArray) -> Unit,
-        onStateChanged: (connected: Boolean) -> Unit
+        onStateChanged: (engineState: Int) -> Unit,
+        onDiagnosticChanged: (String) -> Unit
     ): Boolean {
+        diagnosticListener = onDiagnosticChanged
         // The native engine needs the org.webrtc Java classes from
         // TGX's :tgcalls AAR at runtime; without them newInstance
         // would fail deep inside JNI. Refuse cleanly instead.
@@ -74,6 +138,29 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
                 "; מנוע: " + supportedVersions.joinToString().ifEmpty { "אין" } + ")"
             return false
         }
+
+        protocolVersion = version
+        serverCount = ready.servers?.size ?: 0
+        // Telegram X calls VoIP.initialize(context) at startup, which
+        // runs org.webrtc.ContextUtils.initialize(context). Without it
+        // WebRTC's JavaAudioDeviceModule has no application context and
+        // capture/playback can silently never start. Reflection keeps
+        // the compile-time independence from the optional tgcalls AAR.
+        val contextInitialized = runCatching {
+            Class.forName("org.webrtc.ContextUtils")
+                .getMethod("initialize", Context::class.java)
+                .invoke(null, appContext)
+            true
+        }.onFailure { Log.w(TAG, "ContextUtils.initialize failed", it) }
+            .getOrDefault(false)
+        if (!contextInitialized) {
+            failureReason = "אתחול WebRTC נכשל"
+            return false
+        }
+        // Audio routing/focus BEFORE creating the native engine, so
+        // WebRTC's audio device module initializes in communication
+        // mode with the mic unmuted and the earpiece selected.
+        startAudioRouting()
 
         val voipDir = File(appContext.filesDir, "voip").apply { mkdirs() }
         val configuration = CallConfiguration(
@@ -103,14 +190,27 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
         val listener = object : ConnectionStateListener {
             override fun onConnectionStateChanged(context: TgCallsController, newState: Int) {
                 Log.d(TAG, "tgcalls state=$newState callId=$callId")
-                when (newState) {
-                    CallState.ESTABLISHED -> onStateChanged(true)
-                    CallState.FAILED -> onStateChanged(false)
+                engineState = newState
+                if (newState == CallState.FAILED) {
+                    lastError = runCatching { context.lastError }.getOrNull()
                 }
+                onStateChanged(newState)
+                publishDiagnostic()
             }
 
             override fun onSignallingDataEmitted(data: ByteArray) {
+                signalingOut.incrementAndGet()
                 sendSignalingData(data)
+                publishDiagnostic()
+            }
+
+            override fun onRemoteMediaStateChanged(
+                context: TgCallsController,
+                audioState: Int,
+                videoState: Int
+            ) {
+                remoteAudioState = audioState
+                publishDiagnostic()
             }
 
             override fun onStopped(
@@ -119,7 +219,8 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
                 debugLog: String?
             ) {
                 Log.d(TAG, "tgcalls stopped callId=$callId")
-                onStateChanged(false)
+                lastError = lastError ?: runCatching { releasedContext.lastError }.getOrNull()
+                publishDiagnostic()
             }
         }
 
@@ -130,6 +231,7 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
             createError = it
             Log.w(TAG, "TgCallsController creation failed", it)
         }.getOrNull() ?: run {
+            stopAudioRouting()
             failureReason = "מנוע הקול לא נוצר: " +
                 (createError?.let { it.javaClass.simpleName + " " + (it.message ?: "") }
                     ?: "שגיאה לא ידועה")
@@ -137,26 +239,35 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
         }
 
         controller = created
-        startAudioRouting()
+        // Explicitly unmute: a leftover AudioManager mic mute from a
+        // previous call/app must not silence this call.
+        runCatching { created.setMicDisabled(false) }
+        publishDiagnostic()
         Log.d(TAG, "tgcalls engine started callId=$callId version=$version outgoing=$isOutgoing")
         return true
     }
 
     override fun receiveSignalingData(callId: Int, data: ByteArray) {
+        signalingIn.incrementAndGet()
         runCatching { controller?.handleIncomingSignalingData(data) }
             .onFailure { Log.w(TAG, "processIncomingSignalingData failed", it) }
+        publishDiagnostic()
     }
 
     override fun setMuted(muted: Boolean) {
+        micMuted = muted
         runCatching { controller?.setMicDisabled(muted) }
         runCatching { audioManager?.isMicrophoneMute = muted }
+        publishDiagnostic()
     }
 
     override fun setSpeaker(speakerOn: Boolean) {
+        this.speakerOn = speakerOn
         runCatching {
             @Suppress("DEPRECATION")
             audioManager?.isSpeakerphoneOn = speakerOn
         }
+        publishDiagnostic()
     }
 
     override fun stop() {
@@ -173,6 +284,26 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
             @Suppress("DEPRECATION")
             previousSpeakerOn = am.isSpeakerphoneOn
             am.mode = AudioManager.MODE_IN_COMMUNICATION
+            am.isMicrophoneMute = false
+            @Suppress("DEPRECATION")
+            am.isSpeakerphoneOn = false
+            speakerOn = false
+            micMuted = false
+            val focusRequest = AudioFocusRequest.Builder(
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            )
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setOnAudioFocusChangeListener { }
+                .build()
+            audioFocusRequest = focusRequest
+            audioFocusGranted =
+                am.requestAudioFocus(focusRequest) ==
+                    AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             audioRoutingActive = true
         }.onFailure { Log.w(TAG, "audio routing start failed", it) }
     }
@@ -181,6 +312,9 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
         if (!audioRoutingActive) return
         runCatching {
             audioManager?.let { am ->
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                audioFocusRequest = null
+                audioFocusGranted = false
                 am.isMicrophoneMute = false
                 @Suppress("DEPRECATION")
                 am.isSpeakerphoneOn = previousSpeakerOn

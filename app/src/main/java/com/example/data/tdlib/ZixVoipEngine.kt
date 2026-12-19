@@ -23,7 +23,8 @@ interface ZixVoipEngine {
         isOutgoing: Boolean,
         ready: TdApi.CallStateReady,
         sendSignalingData: (ByteArray) -> Unit,
-        onStateChanged: (connected: Boolean) -> Unit
+        onStateChanged: (engineState: Int) -> Unit,
+        onDiagnosticChanged: (String) -> Unit = {}
     ): Boolean
 
     /** Feeds one UpdateNewCallSignalingData payload into the engine. */

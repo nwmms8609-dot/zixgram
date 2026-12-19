@@ -56,5 +56,12 @@ data class CallUiState(
     /** True only once a VoIP media engine carries real audio. */
     val audioAvailable: Boolean = false,
     /** Short Hebrew reason audio is unavailable, for diagnosis. */
-    val audioDiagnostic: String? = null
+    val audioDiagnostic: String? = null,
+    /**
+     * Live one-line engine diagnostic shown during READY (engine
+     * connection state, signaling in/out counts, mic/output state),
+     * so one screenshot shows where audio is stuck. Null before the
+     * engine starts.
+     */
+    val engineDiagnostic: String? = null
 )
