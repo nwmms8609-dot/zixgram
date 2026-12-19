@@ -191,7 +191,7 @@ fun Modifier.zixGlass(
                             withTransform({
                                 scale(mag, mag, Offset(size.width / 2f, size.height / 2f))
                             }) {
-                                drawLayer(blurLayer, alpha = 0.96f)
+                                drawLayer(blurLayer)
                             }
                             // Brighten the bent rim so the edge catches light.
                             drawRect(Color.White.copy(alpha = 0.10f * refraction))
