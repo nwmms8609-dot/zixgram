@@ -94,13 +94,24 @@ object ZixVoipEngines {
      * audio is truly impossible in this build — while ringing with a
      * packaged engine, audio simply has not started yet.
      */
+    /**
+     * True when the org.webrtc Java classes from TGX's :tgcalls AAR
+     * are packaged. The audio device module lives in the
+     * org.webrtc.audio subpackage — probing
+     * "org.webrtc.JavaAudioDeviceModule" (no .audio) always fails and
+     * made every call refuse to start with a false packaging error.
+     */
+    fun webrtcClassesPresent(): Boolean = runCatching {
+        Class.forName("org.webrtc.audio.JavaAudioDeviceModule")
+        Class.forName("org.webrtc.PeerConnectionFactory")
+        true
+    }.onFailure { Log.w(TAG, "org.webrtc classes missing", it) }
+        .getOrDefault(false)
+
     fun packagingFailureReason(): String? {
         if (!nativeLibraryPresent()) return "מנוע הקול לא נארז בגרסה הזו"
-        val webrtcPresent = runCatching {
-            Class.forName("org.webrtc.JavaAudioDeviceModule")
-            true
-        }.getOrDefault(false)
-        return if (webrtcPresent) null else "חסרות מחלקות WebRTC בגרסה הזו"
+        return if (webrtcClassesPresent()) null
+        else "חסרות מחלקות WebRTC בגרסה הזו"
     }
 
     /** Protocol versions the packaged native engine actually supports. */

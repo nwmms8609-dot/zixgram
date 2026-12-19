@@ -4052,10 +4052,14 @@ class TdLibRepository private constructor(
                     Log.d("ZixCall", "VoIP connected=$connected callId=${call.id}")
                 }
             )
-        }.onFailure { Log.w("ZixCall", "VoIP engine start failed", it) }
-            .getOrDefault(false)
+        }.onFailure {
+            Log.w("ZixCall", "VoIP engine start failed", it)
+            lastVoipFailureReason = "מנוע הקול נכשל: " +
+                it.javaClass.simpleName + " " + (it.message ?: "")
+        }.getOrDefault(false)
         if (!started) {
-            lastVoipFailureReason = engine.failureReason ?: "מנוע הקול לא התחיל"
+            lastVoipFailureReason = engine.failureReason
+                ?: lastVoipFailureReason ?: "מנוע הקול לא התחיל"
             runCatching { engine.stop() }
             return false
         }

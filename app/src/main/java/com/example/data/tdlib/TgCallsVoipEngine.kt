@@ -52,11 +52,7 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
         // The native engine needs the org.webrtc Java classes from
         // TGX's :tgcalls AAR at runtime; without them newInstance
         // would fail deep inside JNI. Refuse cleanly instead.
-        val webrtcClassesPresent = runCatching {
-            Class.forName("org.webrtc.JavaAudioDeviceModule")
-            true
-        }.getOrDefault(false)
-        if (!webrtcClassesPresent) {
+        if (!ZixVoipEngines.webrtcClassesPresent()) {
             Log.w(TAG, "org.webrtc classes not packaged; call stays without audio")
             failureReason = "חסרות מחלקות WebRTC בגרסה הזו"
             return false
@@ -73,7 +69,9 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
         val version = peerVersions.firstOrNull { it.isNotEmpty() && it in supportedVersions }
         if (version == null) {
             Log.w(TAG, "no common tgcalls version: peer=$peerVersions ours=$supportedVersions")
-            failureReason = "אין גרסת פרוטוקול שיחה משותפת"
+            failureReason = "אין גרסת פרוטוקול משותפת (צד שני: " +
+                peerVersions.joinToString().ifEmpty { "אין" } +
+                "; מנוע: " + supportedVersions.joinToString().ifEmpty { "אין" } + ")"
             return false
         }
 
@@ -125,10 +123,18 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
             }
         }
 
+        var createError: Throwable? = null
         val created = runCatching {
             TgCallsController(version, configuration, options, listener, null)
-        }.onFailure { Log.w(TAG, "TgCallsController creation failed", it) }
-            .getOrNull() ?: run { failureReason = "מנוע הקול לא נוצר"; return false }
+        }.onFailure {
+            createError = it
+            Log.w(TAG, "TgCallsController creation failed", it)
+        }.getOrNull() ?: run {
+            failureReason = "מנוע הקול לא נוצר: " +
+                (createError?.let { it.javaClass.simpleName + " " + (it.message ?: "") }
+                    ?: "שגיאה לא ידועה")
+            return false
+        }
 
         controller = created
         startAudioRouting()
