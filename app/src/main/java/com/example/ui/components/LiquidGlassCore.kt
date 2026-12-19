@@ -13,6 +13,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -111,9 +114,11 @@ fun Modifier.zixGlass(
     tint: Color,
     useBackdrop: Boolean = false,
     backdrop: ZixBackdropState? = null,
-    blurRadius: Dp = 26.dp,
-    sheenAlpha: Float = 0.16f,
-    rimAlpha: Float = 0.38f
+    blurRadius: Dp = 22.dp,
+    sheenAlpha: Float = 0.24f,
+    rimAlpha: Float = 0.60f,
+    refraction: Float = 1f,
+    scrimAlpha: Float = 0f
 ): Modifier {
     val backdrop = if (useBackdrop) (backdrop ?: LocalZixBackdrop.current) else null
     val blurLayer = rememberGraphicsLayer()
@@ -150,6 +155,59 @@ fun Modifier.zixGlass(
                         }
                     }
                     drawLayer(blurLayer)
+                    // Edge lensing: redraw the same blurred backdrop
+                    // magnified about the centre, clipped to a rim band.
+                    // Content near the edge is displaced outward and
+                    // enlarged, like light bending through the thick
+                    // rim of real iOS liquid glass.
+                    if (refraction > 0f) {
+                        val edge = (minOf(size.width, size.height) * 0.20f)
+                            .coerceIn(4.dp.toPx(), 16.dp.toPx())
+                        val band = Path().apply {
+                            fillType = PathFillType.EvenOdd
+                            addPath(
+                                when (outline) {
+                                    is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
+                                    is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+                                    is Outline.Generic -> outline.path
+                                }
+                            )
+                            val inset = edge
+                            if (size.width > inset * 2 && size.height > inset * 2) {
+                                val r = (minOf(size.width, size.height) / 2f - inset)
+                                    .coerceAtLeast(0f)
+                                addRoundRect(
+                                    RoundRect(
+                                        left = inset, top = inset,
+                                        right = size.width - inset,
+                                        bottom = size.height - inset,
+                                        cornerRadius = CornerRadius(r, r)
+                                    )
+                                )
+                            }
+                        }
+                        val mag = 1f + 0.10f * refraction
+                        clipPath(band) {
+                            withTransform({
+                                scale(mag, mag, Offset(size.width / 2f, size.height / 2f))
+                            }) {
+                                drawLayer(blurLayer, alpha = 0.96f)
+                            }
+                            // Brighten the bent rim so the edge catches light.
+                            drawRect(Color.White.copy(alpha = 0.10f * refraction))
+                        }
+                    }
+                }
+                if (scrimAlpha > 0f) {
+                    // Readability scrim behind text over busy media,
+                    // strongest in the middle where the title sits.
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = scrimAlpha * 0.55f),
+                            0.5f to Color.Black.copy(alpha = scrimAlpha),
+                            1f to Color.Black.copy(alpha = scrimAlpha * 0.55f)
+                        )
+                    )
                 }
                 // Translucent tint, lighter at the top where light hits.
                 drawRect(
@@ -163,27 +221,49 @@ fun Modifier.zixGlass(
                 )
                 // Refraction sheen: bright band at the top edge fading
                 // down, faint shade at the bottom — the iOS glass cue.
+                // Specular highlight: a bright diagonal wash from the
+                // top-start corner, like sun hitting curved glass.
+                drawRect(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = sheenAlpha),
+                            Color.White.copy(alpha = sheenAlpha * 0.28f),
+                            Color.Transparent
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width * 0.75f, size.height)
+                    )
+                )
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = sheenAlpha),
-                        0.35f to Color.White.copy(alpha = sheenAlpha * 0.25f),
-                        0.7f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.10f)
+                        0f to Color.White.copy(alpha = sheenAlpha * 0.85f),
+                        0.22f to Color.Transparent,
+                        0.82f to Color.Transparent,
+                        1f to Color.White.copy(alpha = sheenAlpha * 0.38f)
                     )
                 )
             }
             // Rim highlight: bright along the top, dissolving at the
             // bottom, like light catching a rounded glass edge.
+            // Dark refraction line just inside the rim, then the bright
+            // rim itself: strongest at the top, present again at the
+            // bottom where the lens edge bends light back.
+            drawOutline(
+                outline = outline,
+                color = Color.Black.copy(alpha = 0.16f),
+                style = Stroke(width = 2.6.dp.toPx())
+            )
             drawOutline(
                 outline = outline,
                 brush = Brush.verticalGradient(
                     listOf(
                         Color.White.copy(alpha = rimAlpha),
-                        Color.White.copy(alpha = rimAlpha * 0.35f),
-                        Color.White.copy(alpha = 0.05f)
+                        Color.White.copy(alpha = rimAlpha * 0.30f),
+                        Color.White.copy(alpha = rimAlpha * 0.22f),
+                        Color.White.copy(alpha = rimAlpha * 0.62f)
                     )
                 ),
-                style = Stroke(width = 1.dp.toPx())
+                style = Stroke(width = 1.3.dp.toPx())
             )
             drawContent()
         }

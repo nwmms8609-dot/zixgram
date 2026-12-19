@@ -677,7 +677,7 @@ fun EmojiStickerGifPanel(
             .height(250.dp)
             .zixGlass(
                 shape = RoundedCornerShape(24.dp),
-                tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.58f)
+                tint = if (c.isDark) Color.White.copy(alpha = 0.12f)
                 else Color.White.copy(alpha = 0.52f),
                 useBackdrop = true,
                 backdrop = backdrop,

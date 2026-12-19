@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -128,7 +129,7 @@ fun LiquidGlassSurface(
         return
     }
     val tint = when {
-        translucent && c.isDark -> Color(0xFF1C2733).copy(alpha = 0.52f)
+        translucent && c.isDark -> Color.White.copy(alpha = 0.09f)
         translucent -> Color.White.copy(alpha = 0.45f)
         c.isDark -> c.card.copy(alpha = 0.80f)
         else -> Color.White.copy(alpha = 0.72f)
@@ -146,8 +147,8 @@ fun LiquidGlassSurface(
                 tint = tint,
                 useBackdrop = translucent,
                 backdrop = backdrop,
-                sheenAlpha = if (c.isDark) 0.14f else 0.35f,
-                rimAlpha = if (c.isDark) 0.34f else 0.65f
+                sheenAlpha = if (c.isDark) 0.26f else 0.40f,
+                rimAlpha = if (c.isDark) 0.62f else 0.75f
             ),
         content = content
     )
@@ -505,7 +506,7 @@ fun ZixLiquidBottomBar(
                     // swells while held, like iOS liquid glass.
                     Box(
                         modifier = Modifier
-                            .offset {
+                            .absoluteOffset {
                                 val travel = tabWidthPx * pillIndex.value
                                 androidx.compose.ui.unit.IntOffset(
                                     x = (if (isRtl) -travel else travel).toInt(),
@@ -522,12 +523,14 @@ fun ZixLiquidBottomBar(
                             .zixGlass(
                                 shape = RoundedCornerShape(28.dp),
                                 tint = if (c.isDark) {
-                                    Color.White.copy(alpha = 0.16f)
+                                    Color.White.copy(alpha = 0.20f)
                                 } else {
                                     Color.White.copy(alpha = 0.55f)
                                 },
-                                sheenAlpha = if (c.isDark) 0.30f else 0.55f,
-                                rimAlpha = if (c.isDark) 0.55f else 0.85f
+                                useBackdrop = true,
+                                sheenAlpha = if (c.isDark) 0.38f else 0.55f,
+                                rimAlpha = if (c.isDark) 0.80f else 0.90f,
+                                refraction = 1.7f
                             )
                     )
 

@@ -1033,12 +1033,13 @@ fun ChatDetailScreen(
                         .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
                         .zixGlass(
                             shape = RoundedCornerShape(26.dp),
-                            tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.52f)
+                            tint = if (c.isDark) Color.White.copy(alpha = 0.09f)
                             else Color.White.copy(alpha = 0.45f),
                             useBackdrop = true,
                             backdrop = chatBackdrop,
-                            sheenAlpha = if (c.isDark) 0.14f else 0.35f,
-                            rimAlpha = if (c.isDark) 0.34f else 0.65f
+                            sheenAlpha = if (c.isDark) 0.26f else 0.40f,
+                            rimAlpha = if (c.isDark) 0.62f else 0.75f,
+                            scrimAlpha = if (c.isDark) 0.30f else 0f
                         )
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1418,7 +1419,7 @@ fun ChatDetailScreen(
                     .shadow(10.dp, CircleShape, ambientColor = c.sh, spotColor = c.sh)
                     .zixGlass(
                         shape = CircleShape,
-                        tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.55f)
+                        tint = if (c.isDark) Color.White.copy(alpha = 0.10f)
                         else Color.White.copy(alpha = 0.50f),
                         useBackdrop = true,
                         backdrop = chatBackdrop
@@ -1460,7 +1461,7 @@ fun ChatDetailScreen(
                         .fillMaxWidth()
                         .zixGlass(
                             shape = RoundedCornerShape(18.dp),
-                            tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.55f)
+                            tint = if (c.isDark) Color.White.copy(alpha = 0.10f)
                             else Color.White.copy(alpha = 0.50f),
                             useBackdrop = true,
                             backdrop = chatBackdrop
@@ -2024,7 +2025,7 @@ fun ChatDetailScreen(
                                 .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
                                 .zixGlass(
                                     shape = RoundedCornerShape(26.dp),
-                                    tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.55f)
+                                    tint = if (c.isDark) Color.White.copy(alpha = 0.10f)
                                     else Color.White.copy(alpha = 0.50f),
                                     useBackdrop = true,
                                     backdrop = chatBackdrop,

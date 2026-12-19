@@ -185,7 +185,7 @@ fun ChatsScreen(
                             .height(44.dp)
                             .zixGlass(
                                 shape = RoundedCornerShape(22.dp),
-                                tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.62f)
+                                tint = if (c.isDark) Color.White.copy(alpha = 0.12f)
                                 else Color.White.copy(alpha = 0.55f),
                                 sheenAlpha = if (c.isDark) 0.14f else 0.35f,
                                 rimAlpha = if (c.isDark) 0.34f else 0.65f
@@ -411,7 +411,7 @@ fun ChatsScreen(
                     .padding(bottom = 8.dp)
                     .zixGlass(
                         shape = RoundedCornerShape(24.dp),
-                        tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.62f)
+                        tint = if (c.isDark) Color.White.copy(alpha = 0.12f)
                         else Color.White.copy(alpha = 0.55f),
                         sheenAlpha = if (c.isDark) 0.12f else 0.32f,
                         rimAlpha = if (c.isDark) 0.30f else 0.60f
