@@ -864,7 +864,8 @@ fun ZixGlassSlider(
                 }
             }
     ) {
-        val trackWidthPx = with(density) { maxWidth.toPx() }
+        val trackMaxWidth = maxWidth
+        val trackWidthPx = with(density) { trackMaxWidth.toPx() }
         val thumbWidth = 36.dp
         val thumbHeight = 24.dp
 
@@ -944,7 +945,7 @@ fun ZixGlassSlider(
             // Lens thumb: swells and fringes while dragged.
             // Modifier.offset is layout-direction aware and the thumb
             // is start-aligned, so one formula serves LTR and RTL.
-            val thumbTravel = (maxWidth - thumbWidth).coerceAtLeast(0.dp)
+            val thumbTravel = (trackMaxWidth - thumbWidth).coerceAtLeast(0.dp)
             val thumbX = thumbTravel * fraction
             Box(
                 modifier = Modifier
