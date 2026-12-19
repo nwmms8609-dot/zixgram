@@ -184,6 +184,10 @@ import com.example.media.AudioPlaybackUiState
 import com.example.media.RecordedVoiceResult
 import com.example.media.VoiceRecorderHelper
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.LocalZixBackdrop
+import com.example.ui.components.rememberZixBackdropState
+import com.example.ui.components.zixBackdropSource
+import com.example.ui.components.zixGlass
 import com.example.ui.components.ZixAvatar
 import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixBackgroundLayer
@@ -701,6 +705,9 @@ fun ChatDetailScreen(
         perChatBackgroundEnabled && perChatWallpaperPath.isNotBlank() && File(perChatWallpaperPath).exists()
     }
 
+    // Liquid glass: messages are the backdrop source; the floating
+    // header, composer, emoji panel and scroll button blur them.
+    val chatBackdrop = rememberZixBackdropState()
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -763,7 +770,9 @@ fun ChatDetailScreen(
 
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zixBackdropSource(chatBackdrop),
                 reverseLayout = true,
                 contentPadding = PaddingValues(
                     start = 14.dp,
@@ -966,6 +975,7 @@ fun ChatDetailScreen(
                         contentDescription = "בטל בחירה",
                         onClick = { selectedMessageIds = emptySet() },
                         glassEnabled = glassEnabled,
+                        backdrop = chatBackdrop,
                         modifier = Modifier.testTag("multiselect_close_button")
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -1020,9 +1030,16 @@ fun ChatDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .shadow(3.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(c.gl)
+                        .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
+                        .zixGlass(
+                            shape = RoundedCornerShape(26.dp),
+                            tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.52f)
+                            else Color.White.copy(alpha = 0.45f),
+                            useBackdrop = true,
+                            backdrop = chatBackdrop,
+                            sheenAlpha = if (c.isDark) 0.14f else 0.35f,
+                            rimAlpha = if (c.isDark) 0.34f else 0.65f
+                        )
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1031,6 +1048,7 @@ fun ChatDetailScreen(
                         contentDescription = "חזרה",
                         onClick = onBack,
                         glassEnabled = glassEnabled,
+                        backdrop = chatBackdrop,
                         modifier = Modifier.testTag("chat_back_button")
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -1136,6 +1154,7 @@ fun ChatDetailScreen(
                             contentDescription = "נושאי פורום",
                             onClick = onOpenForumTopics,
                             glassEnabled = glassEnabled,
+                        backdrop = chatBackdrop,
                             modifier = Modifier.testTag("chat_forum_topics_button")
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1158,6 +1177,7 @@ fun ChatDetailScreen(
                                 }
                             },
                             glassEnabled = glassEnabled,
+                        backdrop = chatBackdrop,
                             modifier = Modifier.testTag("chat_call_button")
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1173,6 +1193,7 @@ fun ChatDetailScreen(
                             }
                         },
                         glassEnabled = glassEnabled,
+                        backdrop = chatBackdrop,
                         modifier = Modifier.testTag("chat_search_toggle")
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1182,6 +1203,7 @@ fun ChatDetailScreen(
                             contentDescription = "אפשרויות צ׳אט",
                             onClick = { showChatMenu = true },
                             glassEnabled = glassEnabled,
+                        backdrop = chatBackdrop,
                             modifier = Modifier.testTag("chat_header_menu_button")
                         )
                         DropdownMenu(
@@ -1393,8 +1415,14 @@ fun ChatDetailScreen(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(CircleShape)
-                    .background(c.card)
+                    .shadow(10.dp, CircleShape, ambientColor = c.sh, spotColor = c.sh)
+                    .zixGlass(
+                        shape = CircleShape,
+                        tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.55f)
+                        else Color.White.copy(alpha = 0.50f),
+                        useBackdrop = true,
+                        backdrop = chatBackdrop
+                    )
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) {
                         coroutineScope.launch {
                             if (animationsEnabled) {
@@ -1430,9 +1458,13 @@ fun ChatDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(c.card)
-                        .border(1.dp, c.line, RoundedCornerShape(18.dp))
+                        .zixGlass(
+                            shape = RoundedCornerShape(18.dp),
+                            tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.55f)
+                            else Color.White.copy(alpha = 0.50f),
+                            useBackdrop = true,
+                            backdrop = chatBackdrop
+                        )
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1989,9 +2021,16 @@ fun ChatDetailScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .shadow(3.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
-                                .clip(RoundedCornerShape(26.dp))
-                                .background(c.card)
+                                .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
+                                .zixGlass(
+                                    shape = RoundedCornerShape(26.dp),
+                                    tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.55f)
+                                    else Color.White.copy(alpha = 0.50f),
+                                    useBackdrop = true,
+                                    backdrop = chatBackdrop,
+                                    sheenAlpha = if (c.isDark) 0.14f else 0.35f,
+                                    rimAlpha = if (c.isDark) 0.34f else 0.65f
+                                )
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -2138,8 +2177,13 @@ fun ChatDetailScreen(
                                                 scaleX = pulseScale
                                                 scaleY = pulseScale
                                             }
-                                            .clip(CircleShape)
-                                            .background(if (sendActive) activeThemePreset.accent else c.acs)
+                                            .zixGlass(
+                                                shape = CircleShape,
+                                                tint = (if (sendActive) activeThemePreset.accent else c.acs)
+                                                    .copy(alpha = 0.92f),
+                                                sheenAlpha = 0.35f,
+                                                rimAlpha = 0.55f
+                                            )
                                             .combinedClickable(
                                                 interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(Color.White.copy(alpha = 0.16f)),
                                                 enabled = draftText.isNotBlank(),
@@ -2206,8 +2250,12 @@ fun ChatDetailScreen(
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(activeThemePreset.accent)
+                                            .zixGlass(
+                                                shape = CircleShape,
+                                                tint = activeThemePreset.accent.copy(alpha = 0.92f),
+                                                sheenAlpha = 0.35f,
+                                                rimAlpha = 0.55f
+                                            )
                                             .pointerInput(slowModeBlocked) {
                                                 awaitEachGesture {
                                                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -2338,6 +2386,7 @@ fun ChatDetailScreen(
                         exit = ZixAnim.sheetExit(animationsEnabled)
                     ) {
                         EmojiStickerGifPanel(
+                            backdrop = chatBackdrop,
                             stickerSets = stickerSets,
                             savedGifs = savedGifs,
                             allowTextEmoji = perms.canSendBasicMessages,

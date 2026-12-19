@@ -108,7 +108,6 @@ fun ContactsScreen(
                     contentDescription = "חיפוש אנשי קשר",
                     onClick = onToggleSearch,
                     glassEnabled = glassEnabled,
-                    showBackground = false,
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .testTag("contacts_search_toggle")

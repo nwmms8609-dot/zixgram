@@ -88,6 +88,8 @@ import com.example.data.tdlib.GlobalSearchMessageUi
 import com.example.data.tdlib.PublicChatSearchResultUi
 import com.example.ui.ChatListFilter
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.zixGlass
+import com.example.ui.components.zixPressScale
 import com.example.ui.components.ZixAnim
 import com.example.ui.components.zixRipple
 import com.example.ui.components.ZixAvatar
@@ -180,9 +182,14 @@ fun ChatsScreen(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(21.dp))
-                            .background(if (c.isDark) Color(0xFF17212B) else c.card)
+                            .height(44.dp)
+                            .zixGlass(
+                                shape = RoundedCornerShape(22.dp),
+                                tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.62f)
+                                else Color.White.copy(alpha = 0.55f),
+                                sheenAlpha = if (c.isDark) 0.14f else 0.35f,
+                                rimAlpha = if (c.isDark) 0.34f else 0.65f
+                            )
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -296,7 +303,6 @@ fun ChatsScreen(
                             contentDescription = "חיפוש",
                             onClick = { searchActive = true },
                             glassEnabled = glassEnabled,
-                            showBackground = false,
                             modifier = Modifier.testTag("chats_search_button")
                         )
                         GlassCircleButton(
@@ -304,7 +310,6 @@ fun ChatsScreen(
                             contentDescription = "קישור מכשיר",
                             onClick = onQrClick,
                             glassEnabled = glassEnabled,
-                            showBackground = false,
                             modifier = Modifier.testTag("chats_qr_button")
                         )
                         Box {
@@ -313,13 +318,12 @@ fun ChatsScreen(
                                 contentDescription = "תפריט",
                                 onClick = { menuExpanded = true },
                                 glassEnabled = glassEnabled,
-                                showBackground = false,
-                                modifier = Modifier.testTag("chats_more_button")
+                                    modifier = Modifier.testTag("chats_more_button")
                             )
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
-                            shape = RoundedCornerShape(16.dp)
+                            shape = RoundedCornerShape(22.dp)
                         ) {
                             if (hasSavedMessages) {
                                 DropdownMenuItem(
@@ -405,8 +409,13 @@ fun ChatsScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(if (c.isDark) Color(0xFF17212B) else c.card)
+                    .zixGlass(
+                        shape = RoundedCornerShape(24.dp),
+                        tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.62f)
+                        else Color.White.copy(alpha = 0.55f),
+                        sheenAlpha = if (c.isDark) 0.12f else 0.32f,
+                        rimAlpha = if (c.isDark) 0.30f else 0.60f
+                    )
             ) {
                 LazyRow(
                     modifier = Modifier
@@ -1110,7 +1119,7 @@ private fun FilterChipTab(
     // background, always exactly the size of its content.
     val bgColor by animateColorAsState(
         targetValue = if (selected) {
-            if (c.isDark) Color(0xFF2B5278) else c.acs
+            if (c.isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.65f)
         } else {
             Color.Transparent
         },
@@ -1133,8 +1142,13 @@ private fun FilterChipTab(
     Box(
         modifier = modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(bgColor)
+            .zixPressScale(chipInteraction)
+            .zixGlass(
+                shape = RoundedCornerShape(18.dp),
+                tint = bgColor,
+                sheenAlpha = if (selected) 0.30f else 0f,
+                rimAlpha = if (selected) 0.55f else 0f
+            )
             .clickable(
                 interactionSource = chipInteraction,
                 indication = zixRipple(

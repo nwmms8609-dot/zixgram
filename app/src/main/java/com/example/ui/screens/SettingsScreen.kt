@@ -324,7 +324,6 @@ fun SettingsScreen(
                             if (!searchExpanded) searchQuery = ""
                         },
                         glassEnabled = glassEnabled,
-                        showBackground = false,
                         modifier = Modifier.testTag("settings_search_button")
                     )
                     GlassCircleButton(
@@ -332,7 +331,6 @@ fun SettingsScreen(
                         contentDescription = "קוד QR של החשבון",
                         onClick = onOpenQr,
                         glassEnabled = glassEnabled,
-                        showBackground = false,
                         modifier = Modifier.testTag("settings_qr_button")
                     )
                 }

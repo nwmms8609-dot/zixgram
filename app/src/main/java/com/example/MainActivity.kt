@@ -28,6 +28,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +60,10 @@ import com.example.ui.ZixViewModel
 import com.example.ui.components.SnowOverlay
 import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixBackgroundLayer
+import com.example.ui.components.LocalZixBackdrop
 import com.example.ui.components.ZixLiquidBottomBar
+import com.example.ui.components.rememberZixBackdropState
+import com.example.ui.components.zixBackdropSource
 import com.example.ui.screens.AboutZixgramSubScreen
 import com.example.ui.screens.AccountSettingsSubScreen
 import com.example.ui.screens.AdminPanelSubScreen
@@ -399,6 +403,10 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         onClearAuthError = viewModel::clearAuthError
                     )
                 } else {
+                    // Liquid glass: the screen content is the backdrop
+                    // source; only the floating bottom bar (a sibling,
+                    // below) receives it and blurs what scrolls under it.
+                    val navBackdrop = rememberZixBackdropState()
                     AnimatedContent(
                         targetState = state.currentScreen,
                         transitionSpec = {
@@ -434,7 +442,9 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                 )
                             }
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zixBackdropSource(navBackdrop),
                         label = "zixScreenTransition"
                     ) { screen ->
                         // Every screen (tabs included) gets a fully
@@ -447,7 +457,23 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                 .shadow(
                                     elevation = if (screen is ZixScreen.MainTab) 0.dp else 18.dp
                                 )
-                                .background(c.bg)
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        if (c.isDark) {
+                                            listOf(
+                                                androidx.compose.ui.graphics.Color(0xFF12202F),
+                                                c.bg,
+                                                androidx.compose.ui.graphics.Color(0xFF0A121C)
+                                            )
+                                        } else {
+                                            listOf(
+                                                androidx.compose.ui.graphics.Color(0xFFEAF1F8),
+                                                c.bg,
+                                                androidx.compose.ui.graphics.Color(0xFFE2EAF3)
+                                            )
+                                        }
+                                    )
+                                )
                         ) {
                             when (screen) {
                                 is ZixScreen.MainTab -> when (screen.tab) {
@@ -1049,6 +1075,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         exit = ZixAnim.sheetExit(state.prefs.animationsEnabled),
                         modifier = Modifier.align(Alignment.BottomCenter)
                     ) {
+                      CompositionLocalProvider(LocalZixBackdrop provides navBackdrop) {
                         ZixLiquidBottomBar(
                             activeTab = state.activeNavTab,
                             unreadCount = state.totalUnreadCount,
@@ -1056,6 +1083,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                             floatingEnabled = floatingNav,
                             onSelectTab = viewModel::selectTab
                         )
+                      }
                     }
                 }
             }

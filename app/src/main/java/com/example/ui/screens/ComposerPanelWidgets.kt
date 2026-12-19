@@ -86,6 +86,8 @@ import com.example.data.tdlib.StickerUi
 import com.example.data.tdlib.TdMessageFormatter
 import com.example.ui.components.ZixAvatar
 import com.example.ui.components.zixRipple
+import com.example.ui.components.ZixBackdropState
+import com.example.ui.components.zixGlass
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixSelectedTextDark
 import com.example.ui.theme.ZixAccentBlue
@@ -129,7 +131,7 @@ fun AttachMenuBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = c.card,
+        containerColor = c.card.copy(alpha = 0.92f),
         scrimColor = Color.Black.copy(alpha = 0.45f)
     ) {
         Column(
@@ -253,7 +255,7 @@ fun AttachmentSendDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.card,
+        containerColor = c.card.copy(alpha = 0.92f),
         title = {
             Text(
                 text = when (attachment.kind) {
@@ -452,7 +454,7 @@ fun TextSendOptionsDialog(
     var customEpochSec by remember { mutableIntStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.card,
+        containerColor = c.card.copy(alpha = 0.92f),
         title = { Text(title, color = c.ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -604,7 +606,7 @@ fun ContactPickerDialog(
     val c = LocalZixColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.card,
+        containerColor = c.card.copy(alpha = 0.92f),
         title = { Text("שיתוף איש קשר", color = c.ink, fontWeight = FontWeight.Bold) },
         text = {
             if (contacts.isEmpty()) {
@@ -656,7 +658,8 @@ fun EmojiStickerGifPanel(
     initialStickerSetIdx: Int = 0,
     onPickEmoji: (String) -> Unit,
     onPickSticker: (StickerUi) -> Unit,
-    onPickGif: (SavedGifUi) -> Unit
+    onPickGif: (SavedGifUi) -> Unit,
+    backdrop: ZixBackdropState? = null
 ) {
     val c = LocalZixColors.current
     var activeTab by remember(allowTextEmoji, allowStickersAndGifs, initialTab) {
@@ -672,8 +675,15 @@ fun EmojiStickerGifPanel(
         modifier = Modifier
             .fillMaxWidth()
             .height(250.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(c.card)
+            .zixGlass(
+                shape = RoundedCornerShape(24.dp),
+                tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.58f)
+                else Color.White.copy(alpha = 0.52f),
+                useBackdrop = true,
+                backdrop = backdrop,
+                sheenAlpha = if (c.isDark) 0.14f else 0.35f,
+                rimAlpha = if (c.isDark) 0.34f else 0.65f
+            )
             .padding(10.dp)
     ) {
         Row(

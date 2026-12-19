@@ -153,7 +153,6 @@ fun ProfileScreen(
                         contentDescription = "קישור מכשיר",
                         onClick = onOpenQr,
                         glassEnabled = glassEnabled,
-                        showBackground = false
                     )
                     Box {
                         GlassCircleButton(
@@ -161,7 +160,6 @@ fun ProfileScreen(
                             contentDescription = "עוד",
                             onClick = { menuExpanded = true },
                             glassEnabled = glassEnabled,
-                            showBackground = false
                         )
                         DropdownMenu(
                             expanded = menuExpanded,

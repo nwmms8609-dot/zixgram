@@ -1,7 +1,10 @@
 package com.example.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -40,9 +43,12 @@ fun ZixTheme(
             onPrimaryContainer = zixColors.ac,
             background = zixColors.bg,
             onBackground = zixColors.ink,
-            surface = zixColors.card,
+            surface = zixColors.card.copy(alpha = 0.92f),
             onSurface = zixColors.ink,
             surfaceVariant = zixColors.gl,
+            surfaceContainer = zixColors.card.copy(alpha = 0.90f),
+            surfaceContainerHigh = zixColors.card.copy(alpha = 0.94f),
+            surfaceContainerHighest = zixColors.card.copy(alpha = 0.96f),
             onSurfaceVariant = zixColors.mut,
             outline = zixColors.line,
             error = ZixDangerRed
@@ -55,9 +61,12 @@ fun ZixTheme(
             onPrimaryContainer = zixColors.ac,
             background = zixColors.bg,
             onBackground = zixColors.ink,
-            surface = zixColors.card,
+            surface = zixColors.card.copy(alpha = 0.92f),
             onSurface = zixColors.ink,
             surfaceVariant = zixColors.gl,
+            surfaceContainer = zixColors.card.copy(alpha = 0.90f),
+            surfaceContainerHigh = zixColors.card.copy(alpha = 0.94f),
+            surfaceContainerHighest = zixColors.card.copy(alpha = 0.96f),
             onSurfaceVariant = zixColors.mut,
             outline = zixColors.line,
             error = ZixDangerRed
@@ -73,6 +82,15 @@ fun ZixTheme(
         MaterialTheme(
             colorScheme = m3ColorScheme,
             typography = typography,
+            // Liquid glass: big continuous-feeling corners everywhere —
+            // buttons, menus, dialogs and sheets all round like iOS.
+            shapes = Shapes(
+                extraSmall = RoundedCornerShape(12.dp),
+                small = RoundedCornerShape(16.dp),
+                medium = RoundedCornerShape(20.dp),
+                large = RoundedCornerShape(28.dp),
+                extraLarge = RoundedCornerShape(32.dp)
+            ),
             content = content
         )
     }

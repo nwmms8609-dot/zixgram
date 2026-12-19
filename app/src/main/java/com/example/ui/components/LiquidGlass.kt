@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.animation.animateColorAsState
@@ -12,6 +16,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -91,11 +97,15 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Flat Telegram-style surface: opaque card color (#17212B in dark),
- * no gradient, no bright glass border, no big shadow. The name is kept
- * for compatibility with existing call sites. Only floating bars
- * (bottom nav) pass [translucent] = true for a slightly see-through
- * dark pill like the original Telegram app.
+ * Liquid-glass surface (iOS style), used everywhere: cards, buttons,
+ * bars, sheets.
+ *
+ * Floating surfaces pass [translucent] = true and get a real backdrop
+ * blur of the content behind them (see [zixGlass] / [LocalZixBackdrop])
+ * under a translucent tint. Regular cards get the same glass material
+ * (translucent tint gradient, top sheen, rim highlight) without the
+ * backdrop pass, so scrolling lists stay smooth and text stays readable.
+ * [glassEnabled] = false falls back to the flat card color.
  */
 @Composable
 fun LiquidGlassSurface(
@@ -103,39 +113,62 @@ fun LiquidGlassSurface(
     shape: Shape = RoundedCornerShape(20.dp),
     glassEnabled: Boolean = true,
     translucent: Boolean = false,
+    backdrop: ZixBackdropState? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val c = LocalZixColors.current
+    if (!glassEnabled) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(if (translucent) c.gl else c.card),
+            content = content
+        )
+        return
+    }
+    val tint = when {
+        translucent && c.isDark -> Color(0xFF1C2733).copy(alpha = 0.52f)
+        translucent -> Color.White.copy(alpha = 0.45f)
+        c.isDark -> c.card.copy(alpha = 0.80f)
+        else -> Color.White.copy(alpha = 0.72f)
+    }
     Box(
         modifier = modifier
             .shadow(
-                elevation = if (translucent) 4.dp else 0.dp,
+                elevation = if (translucent) 14.dp else 3.dp,
                 shape = shape,
                 ambientColor = c.sh,
                 spotColor = c.sh
             )
-            .clip(shape)
-            .background(if (translucent) c.gl else c.card),
+            .zixGlass(
+                shape = shape,
+                tint = tint,
+                useBackdrop = translucent,
+                backdrop = backdrop,
+                sheenAlpha = if (c.isDark) 0.14f else 0.35f,
+                rimAlpha = if (c.isDark) 0.34f else 0.65f
+            ),
         content = content
     )
 }
 
 /**
- * Spring press feedback shared by buttons across the app: scales down
- * slightly while pressed and springs back on release. Cheap (one float
- * animation, no recomposition of siblings) so lists stay smooth.
+ * Liquid press feedback shared by glass buttons across the app: the
+ * glass swells slightly under the finger (iOS liquid glass grows and
+ * brightens on touch instead of shrinking) and springs back on release.
+ * Cheap (one float animation) so lists stay smooth.
  */
 @Composable
 fun Modifier.zixPressScale(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = 0.92f
+    pressedScale: Float = 1.07f
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.62f,
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "zixPressScale"
     )
@@ -150,7 +183,8 @@ fun GlassCircleButton(
     modifier: Modifier = Modifier,
     glassEnabled: Boolean = true,
     tint: Color = LocalZixColors.current.ink,
-    showBackground: Boolean = true
+    showBackground: Boolean = true,
+    backdrop: ZixBackdropState? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     if (!showBackground) {
@@ -187,7 +221,11 @@ fun GlassCircleButton(
                 onClick = onClick
             ),
         shape = CircleShape,
-        glassEnabled = glassEnabled
+        glassEnabled = glassEnabled,
+        // Floating glass button: real backdrop blur where a backdrop is
+        // provided (chat header, composer), glass material elsewhere.
+        translucent = true,
+        backdrop = backdrop
     ) {
         Icon(
             imageVector = icon,
@@ -280,12 +318,18 @@ fun ZixSwitch(
             .padding(3.dp),
         contentAlignment = Alignment.CenterStart
     ) {
+        // Glass thumb: translucent white with a bright rim, like iOS.
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
                 .size(24.dp)
-                .clip(CircleShape)
-                .background(Color.White)
+                .shadow(3.dp, CircleShape)
+                .zixGlass(
+                    shape = CircleShape,
+                    tint = Color.White.copy(alpha = 0.88f),
+                    sheenAlpha = 0.5f,
+                    rimAlpha = 0.8f
+                )
         )
     }
 }
@@ -307,6 +351,16 @@ private val zixNavTabs = listOf(
     NavTabSpec(ZixTab.PROFILE, "פרופיל", Icons.Rounded.Person, Icons.Outlined.Person, "nav_profile")
 )
 
+/**
+ * iOS liquid-glass bottom navigation.
+ *
+ * The bar itself is real glass: backdrop blur of the screen behind it,
+ * translucent tint, rim highlight. The selection is a glass pill you can
+ * grab with your finger and drag left/right — it follows the finger
+ * continuously, swells while held, icons light up as it passes over
+ * them, and on release it springs to the nearest tab and selects it.
+ * A plain tap also works: the pill glides to the tapped tab.
+ */
 @Composable
 fun ZixLiquidBottomBar(
     activeTab: ZixTab,
@@ -318,13 +372,30 @@ fun ZixLiquidBottomBar(
 ) {
     val c = LocalZixColors.current
     val activeIndex = zixNavTabs.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
-
-    // Telegram-style floating pill: dark #1C2733 (slightly translucent,
-    // the only place translucency is allowed), ~64dp tall, full capsule.
-    // floatingEnabled is kept for settings compatibility; the pill is
-    // always floating now, it just sits a little lower when disabled.
     val horizontalMargin = 14.dp
     val bottomLift = if (floatingEnabled) 12.dp else 8.dp
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    // Continuous pill position in tab units (0 = first tab, at the right
+    // in RTL). Dragging snaps it to the finger; otherwise it springs.
+    val pillIndex = remember { androidx.compose.animation.core.Animatable(activeIndex.toFloat()) }
+    var pressed by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var dragging by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val held = pressed || dragging
+    androidx.compose.runtime.LaunchedEffect(activeIndex, held) {
+        if (!held) {
+            pillIndex.animateTo(
+                activeIndex.toFloat(),
+                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+    }
+    val pillScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (held) 1.09f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+        label = "navPillSwell"
+    )
 
     Box(
         modifier = modifier
@@ -338,8 +409,8 @@ fun ZixLiquidBottomBar(
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .height(64.dp),
-            shape = RoundedCornerShape(32.dp),
+                .height(68.dp),
+            shape = RoundedCornerShape(34.dp),
             glassEnabled = glassEnabled,
             translucent = true
         ) {
@@ -349,121 +420,209 @@ fun ZixLiquidBottomBar(
                     .padding(6.dp)
             ) {
                 val tabWidth = maxWidth / zixNavTabs.size
-                // In RTL the first tab sits at the right and the pill is
-                // anchored at the start (right) edge, so it slides left
-                // with a negative offset; mirror in LTR. A short tween
-                // (not a spring) so the indicator glides straight to the
-                // target tab and can never overshoot past the bar's edge
-                // or bounce; the target is clamped inside the bar too.
-                val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                val maxPillTravel = tabWidth * (zixNavTabs.size - 1)
-                val pillTarget = (tabWidth * activeIndex)
-                    .coerceIn(0.dp, maxPillTravel)
-                val pillOffset by animateDpAsState(
-                    targetValue = if (isRtl) -pillTarget else pillTarget,
-                    animationSpec = tween(220, easing = ZixAnim.Decelerate),
-                    label = "navSlidingPill"
-                )
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val barWidthPx = with(density) { maxWidth.toPx() }
+                val tabWidthPx = with(density) { tabWidth.toPx() }
 
-                // Sliding selected pill: dark blue #2B5278 in dark theme
-                // (c.acs), concentric with the outer capsule.
+                fun logicalIndexAt(xPx: Float): Float {
+                    val fraction = (xPx / barWidthPx).coerceIn(0f, 1f)
+                    val raw = if (isRtl) {
+                        (1f - fraction) * zixNavTabs.size - 0.5f
+                    } else {
+                        fraction * zixNavTabs.size - 0.5f
+                    }
+                    return raw.coerceIn(0f, (zixNavTabs.size - 1).toFloat())
+                }
+
+                fun settleAndSelect() {
+                    pressed = false
+                    dragging = false
+                    val target = pillIndex.value.toInt().let {
+                        if (pillIndex.value - it >= 0.5f) it + 1 else it
+                    }.coerceIn(0, zixNavTabs.size - 1)
+                    scope.launch {
+                        pillIndex.animateTo(
+                            target.toFloat(),
+                            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                        )
+                    }
+                    onSelectTab(zixNavTabs[target].tab)
+                }
+
                 Box(
                     modifier = Modifier
-                        .offset(x = pillOffset)
-                        .width(tabWidth)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(c.acs)
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    zixNavTabs.forEach { spec ->
-                        val tabInteraction = remember(spec.tab) { MutableInteractionSource() }
-                        val isSelected = spec.tab == activeTab
-                        val itemColor by animateColorAsState(
-                            targetValue = if (isSelected) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut,
-                            animationSpec = tween(150),
-                            label = "navItemColor"
-                        )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                // Same capsule radius as the sliding pill
-                                // so the press ripple matches its shape.
-                                // No press-scale: Telegram tabs don't shrink,
-                                // and scaling made icon+label jump.
-                                .clip(RoundedCornerShape(26.dp))
-                                .testTag(spec.testTag)
-                                .clickable(
-                                    interactionSource = tabInteraction,
-                                    indication = zixRipple(c.ink.copy(alpha = 0.08f))
-                                ) { onSelectTab(spec.tab) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            // Icon box hugs the icon so the unread badge
-                            // can sit right on its top corner, Telegram
-                            // style, instead of floating at the edge of a
-                            // wide box. The icon swaps instantly (filled
-                            // when selected) — no crossfade ghosting.
-                            Box(
-                                modifier = Modifier.size(24.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isSelected) spec.activeIcon else spec.inactiveIcon,
-                                    contentDescription = spec.label,
-                                    tint = itemColor,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                if (spec.tab == ZixTab.CHATS && unreadCount > 0) {
-                                    val badgeText = if (unreadCount > 99) "\u200E99+" else "\u200E$unreadCount"
-                                    // Small capsule badge: 16dp tall, at
-                                    // least 16dp wide (a circle for one
-                                    // digit), growing only as the number
-                                    // needs. Anchored to the icon's top-end
-                                    // corner and nudged half outside it;
-                                    // offset x is physical, so mirror in RTL.
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .offset(
-                                                x = if (isRtl) (-8).dp else 8.dp,
-                                                y = (-6).dp
+                        .fillMaxSize()
+                        // Tap: pill glides to the touched tab and selects.
+                        .pointerInput(barWidthPx, isRtl) {
+                            detectTapGestures(
+                                onPress = { offset ->
+                                    pressed = true
+                                    scope.launch {
+                                        pillIndex.animateTo(
+                                            logicalIndexAt(offset.x),
+                                            spring(
+                                                dampingRatio = 0.8f,
+                                                stiffness = Spring.StiffnessMedium
                                             )
-                                            .height(16.dp)
-                                            .widthIn(min = 16.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (c.isDark) ZixUnreadBadge else c.ac)
-                                            .padding(horizontal = 4.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = badgeText,
-                                            color = Color.White,
-                                            fontSize = 10.sp,
-                                            lineHeight = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
                                         )
                                     }
+                                    val released = tryAwaitRelease()
+                                    if (released && !dragging) settleAndSelect() else pressed = false
                                 }
-                            }
-                            Text(
-                                text = spec.label,
-                                color = itemColor,
-                                fontSize = 11.5.sp,
-                                lineHeight = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 2.dp)
                             )
+                        }
+                        // Drag: grab the glass and slide it left/right;
+                        // it follows the finger exactly, then springs to
+                        // the nearest tab on release.
+                        .pointerInput(barWidthPx, isRtl) {
+                            detectDragGestures(
+                                onDragStart = { offset ->
+                                    dragging = true
+                                    scope.launch {
+                                        pillIndex.animateTo(
+                                            logicalIndexAt(offset.x),
+                                            spring(
+                                                dampingRatio = 0.85f,
+                                                stiffness = Spring.StiffnessMedium
+                                            )
+                                        )
+                                    }
+                                },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    scope.launch {
+                                        pillIndex.snapTo(logicalIndexAt(change.position.x))
+                                    }
+                                },
+                                onDragEnd = { settleAndSelect() },
+                                onDragCancel = { settleAndSelect() }
+                            )
+                        }
+                ) {
+                    // The draggable glass pill. Brighter than the bar,
+                    // with its own rim highlight and soft shadow; it
+                    // swells while held, like iOS liquid glass.
+                    Box(
+                        modifier = Modifier
+                            .offset {
+                                val travel = tabWidthPx * pillIndex.value
+                                androidx.compose.ui.unit.IntOffset(
+                                    x = (if (isRtl) -travel else travel).toInt(),
+                                    y = 0
+                                )
+                            }
+                            .width(tabWidth)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = pillScale
+                                scaleY = pillScale
+                            }
+                            .shadow(8.dp, RoundedCornerShape(28.dp), ambientColor = c.sh, spotColor = c.sh)
+                            .zixGlass(
+                                shape = RoundedCornerShape(28.dp),
+                                tint = if (c.isDark) {
+                                    Color.White.copy(alpha = 0.16f)
+                                } else {
+                                    Color.White.copy(alpha = 0.55f)
+                                },
+                                sheenAlpha = if (c.isDark) 0.30f else 0.55f,
+                                rimAlpha = if (c.isDark) 0.55f else 0.85f
+                            )
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        zixNavTabs.forEachIndexed { index, spec ->
+                            // How close the glass pill is to this tab:
+                            // icons light up and grow as it passes over.
+                            val proximity = (1f - kotlin.math.abs(pillIndex.value - index))
+                                .coerceIn(0f, 1f)
+                            val selectedColor =
+                                if (c.isDark) ZixSelectedTextDark else c.ac
+                            val itemColor = androidx.compose.ui.graphics.lerp(
+                                c.mut, selectedColor, proximity
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .testTag(spec.testTag)
+                                    .semantics {
+                                        contentDescription = spec.label
+                                        onClick {
+                                            onSelectTab(spec.tab)
+                                            true
+                                        }
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .graphicsLayer {
+                                            val s = 1f + 0.10f * proximity
+                                            scaleX = s
+                                            scaleY = s
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (proximity > 0.5f) {
+                                            spec.activeIcon
+                                        } else {
+                                            spec.inactiveIcon
+                                        },
+                                        contentDescription = spec.label,
+                                        tint = itemColor,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    if (spec.tab == ZixTab.CHATS && unreadCount > 0) {
+                                        val badgeText =
+                                            if (unreadCount > 99) "\u200E99+" else "\u200E$unreadCount"
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .offset(
+                                                    x = if (isRtl) (-8).dp else 8.dp,
+                                                    y = (-6).dp
+                                                )
+                                                .height(16.dp)
+                                                .widthIn(min = 16.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (c.isDark) ZixUnreadBadge else c.ac)
+                                                .padding(horizontal = 4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = badgeText,
+                                                color = Color.White,
+                                                fontSize = 10.sp,
+                                                lineHeight = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = spec.label,
+                                    color = itemColor,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = if (proximity > 0.5f) {
+                                        FontWeight.SemiBold
+                                    } else {
+                                        FontWeight.Medium
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 2.dp)
+                                )
+                            }
                         }
                     }
                 }

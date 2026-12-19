@@ -115,6 +115,7 @@ import com.example.data.translate.MessageTranslationUiState
 import com.example.data.translate.ZixTranslationManager
 import com.example.media.AudioPlaybackUiState
 import com.example.ui.components.ZixAnim
+import com.example.ui.components.zixGlass
 import com.example.ui.components.ZixAvatar
 import com.example.ui.components.zixRipple
 import com.example.ui.theme.ChatThemePreset
@@ -246,8 +247,13 @@ fun MessageBubbleRow(
             Row(
                 modifier = Modifier
                     .padding(bottom = 4.dp, start = 6.dp, end = 6.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(c.card)
+                    .zixGlass(
+                        shape = RoundedCornerShape(20.dp),
+                        tint = if (c.isDark) Color(0xFF1C2733).copy(alpha = 0.78f)
+                        else Color.White.copy(alpha = 0.75f),
+                        sheenAlpha = if (c.isDark) 0.16f else 0.35f,
+                        rimAlpha = if (c.isDark) 0.38f else 0.65f
+                    )
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -414,8 +420,18 @@ fun MessageBubbleRow(
 
                 val bubbleBgMod = when {
                     isSticker -> Modifier.background(Color.Transparent)
-                    message.isOutgoing -> Modifier.background(outgoingColor)
-                    else -> Modifier.background(incomingColor)
+                    message.isOutgoing -> Modifier.zixGlass(
+                        shape = bubbleShape,
+                        tint = outgoingColor.copy(alpha = 0.92f),
+                        sheenAlpha = 0.20f,
+                        rimAlpha = 0.40f
+                    )
+                    else -> Modifier.zixGlass(
+                        shape = bubbleShape,
+                        tint = incomingColor.copy(alpha = if (c.isDark) 0.88f else 0.82f),
+                        sheenAlpha = if (c.isDark) 0.12f else 0.35f,
+                        rimAlpha = if (c.isDark) 0.28f else 0.60f
+                    )
                 }
 
                 Column(
