@@ -554,7 +554,7 @@ private fun MorphDialogWindowEffects() {
 fun ZixMorphSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, bottom = 16.dp),
+    contentPadding: PaddingValues = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = LocalZixColors.current

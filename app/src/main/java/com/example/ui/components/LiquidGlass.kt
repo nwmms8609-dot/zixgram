@@ -890,7 +890,8 @@ fun ZixLiquidBottomBar(
                                     )
                                 )
                             }
-                            clipPath(lensPath) { drawContent() }
+                            val contentScope = this
+                            clipPath(lensPath) { with(contentScope) { drawContent() } }
                         }
                     )
                 }
