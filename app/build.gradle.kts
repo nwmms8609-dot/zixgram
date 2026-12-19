@@ -250,6 +250,7 @@ val glassUpdateBaseline = providers.gradleProperty("glassUpdateBaseline")
   .orElse(false)
 
 val verifyGlassCoverage = tasks.register("verifyGlassCoverage") {
+  notCompatibleWithConfigurationCache("Scans source files via script closures")
   group = "verification"
   description = "Fails if Material3 controls outside ui/components exceed glass-coverage-baseline.txt."
   inputs.files(glassBaselineFile)
