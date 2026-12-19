@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -84,7 +83,7 @@ fun Modifier.zixBackdropSource(state: ZixBackdropState): Modifier {
         .drawWithContent {
             val w = (size.width / 2f).toInt().coerceAtLeast(1)
             val h = (size.height / 2f).toInt().coerceAtLeast(1)
-            layer.transformOrigin = TransformOrigin(0f, 0f)
+            layer.pivotOffset = Offset.Zero
             layer.scaleX = 2f
             layer.scaleY = 2f
             layer.record(density = this, layoutDirection = layoutDirection, size = IntSize(w, h)) {
