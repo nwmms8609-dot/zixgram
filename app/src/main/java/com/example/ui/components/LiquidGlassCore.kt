@@ -138,7 +138,11 @@ fun Modifier.zixGlass(
     val effLensHeight = (recipe?.lensHeight ?: lensHeight).value
     val effLensAmount = ((recipe?.lensAmount ?: lensAmount).value *
         settings.intensity * settings.refraction * refraction)
-    val effChromatic = maxOf(recipe?.chromaticAberration ?: 0f, chromaticAberration) > 0f
+    // Chromatic aberration only when the caller asks for it (iOS
+    // shows it in motion, not at rest — at rest it fringes colours
+    // of whatever is behind the glass, e.g. a pink avatar under
+    // the nav bubble).
+    val effChromatic = chromaticAberration > 0f
     val effDepth = recipe?.depthEffect ?: depthEffect
     val highlightAlpha = (rimAlpha * settings.intensity * settings.rim)
         .coerceIn(0f, 1f)

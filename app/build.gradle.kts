@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.zix.ycqcqb"
     minSdk = 26
     targetSdk = 36
-    versionCode = 520
-    versionName = "5.2"
+    versionCode = 530
+    versionName = "5.3"
 
     val envApiId = (System.getenv("TELEGRAM_API_ID")
       ?: project.findProperty("TELEGRAM_API_ID")?.toString()

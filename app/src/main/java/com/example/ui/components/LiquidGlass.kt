@@ -625,12 +625,17 @@ fun ZixLiquidBottomBar(
                             if (canBubbleLens) {
                                 Modifier.zixGlass(
                                     shape = ContinuousCapsule,
-                                    tint = c.ac.copy(alpha = if (c.isDark) 0.20f else 0.14f),
+                                    tint = c.ac.copy(alpha = if (c.isDark) 0.14f else 0.10f),
                                     useBackdrop = true,
                                     backdrop = backdrop,
                                     recipe = ZixGlassRecipe.Indicator,
-                                    chromaticAberration = 1f,
+                                    // Fringe only while travelling;
+                                    // settled, the bubble must not
+                                    // magnify/tint the chat avatar
+                                    // sitting right under the bar.
+                                    chromaticAberration = if (stretchRatio > 0.02f) 1f else 0f,
                                     rimAlpha = 0.55f,
+                                    scrimAlpha = if (c.isDark) 0.24f else 0.08f,
                                     dark = c.isDark
                                 )
                             } else {

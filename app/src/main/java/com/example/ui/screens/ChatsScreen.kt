@@ -98,7 +98,7 @@ import com.example.ui.components.ZixGlassCheckbox
 import com.example.ui.components.ZixGlassIconButton
 import com.example.ui.components.ZixGlassMenuItem
 import com.example.ui.components.ZixMorphAnchor
-import com.example.ui.components.ZixMorphMenu
+import com.example.ui.components.ZixGlassMenuOverlay
 import com.example.ui.components.zixGlass
 import com.example.ui.components.LocalZixBackdrop
 import com.example.ui.components.ZixGlassRecipe
@@ -750,44 +750,6 @@ fun ChatsScreen(
                             backdrop = chatsBackdrop,
                                     modifier = Modifier.testTag("chats_more_button")
                             )
-                        ZixMorphMenu(
-                            expanded = menuExpanded,
-                            onDismiss = { menuExpanded = false },
-                            anchor = ZixMorphAnchor.TopEnd
-                        ) {
-                            if (hasSavedMessages) {
-                                ZixGlassMenuItem(text = "הודעות שמורות",
-                                    onClick = {
-                                        menuExpanded = false
-                                        onOpenSavedMessages()
-                                    }
-                                )
-                            }
-                            ZixGlassMenuItem(text = "החלף ערכת נושא",
-                                onClick = {
-                                    menuExpanded = false
-                                    onToggleTheme()
-                                }
-                            )
-                            ZixGlassMenuItem(text = "מנהל הורדות",
-                                onClick = {
-                                    menuExpanded = false
-                                    onOpenDownloads()
-                                }
-                            )
-                            ZixGlassMenuItem(text = "רענן צ’אטים",
-                                onClick = {
-                                    menuExpanded = false
-                                    onLoadMore()
-                                }
-                            )
-                            ZixGlassMenuItem(text = "התנתקות", tint = ZixDangerRed,
-                                onClick = {
-                                    menuExpanded = false
-                                    onLogOutClick()
-                                }
-                            )
-                        }
                         }
                     }
                 }
@@ -859,10 +821,11 @@ fun ChatsScreen(
                         shape = RoundedCornerShape(22.dp),
                         useBackdrop = true,
                         backdrop = chatsBackdrop,
-                        recipe = ZixGlassRecipe.Button,
+                        recipe = ZixGlassRecipe.NavBar,
                         tint = zixGlassContainerColor(c.isDark),
-                        sheenAlpha = if (c.isDark) 0.12f else 0.32f,
-                        rimAlpha = if (c.isDark) 0.30f else 0.60f
+                        sheenAlpha = if (c.isDark) 0.20f else 0.36f,
+                        rimAlpha = if (c.isDark) 0.55f else 0.70f,
+                        dark = c.isDark
                     )
             ) {
                 LazyRow(
@@ -885,6 +848,47 @@ fun ChatsScreen(
             }
         }
     }
+        // In-window overlay so Kyant refracts the chats behind it.
+        ZixGlassMenuOverlay(
+            expanded = menuExpanded,
+            onDismiss = { menuExpanded = false },
+            backdrop = chatsBackdrop,
+            alignment = Alignment.TopStart,
+            topPadding = statusTop + 62.dp
+        ) {
+            if (hasSavedMessages) {
+                ZixGlassMenuItem(text = "הודעות שמורות",
+                    onClick = {
+                        menuExpanded = false
+                        onOpenSavedMessages()
+                    }
+                )
+            }
+            ZixGlassMenuItem(text = "החלף ערכת נושא",
+                onClick = {
+                    menuExpanded = false
+                    onToggleTheme()
+                }
+            )
+            ZixGlassMenuItem(text = "מנהל הורדות",
+                onClick = {
+                    menuExpanded = false
+                    onOpenDownloads()
+                }
+            )
+            ZixGlassMenuItem(text = "רענן צ’אטים",
+                onClick = {
+                    menuExpanded = false
+                    onLoadMore()
+                }
+            )
+            ZixGlassMenuItem(text = "התנתקות", tint = ZixDangerRed,
+                onClick = {
+                    menuExpanded = false
+                    onLogOutClick()
+                }
+            )
+        }
     }
 
     // Long-press action dialog for a chat
@@ -1221,21 +1225,13 @@ private fun FilterChipTab(
 ) {
     val c = LocalZixColors.current
     val chipInteraction = remember(title) { MutableInteractionSource() }
-    // Color-only animation: the selected pill is this tab's own
-    // background, always exactly the size of its content.
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) {
-            if (c.isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.65f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = if (animationsEnabled) {
-            tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)
-        } else {
-            tween(0)
-        },
-        label = "filterChipBgColor"
-    )
+    // Every chip is real Kyant glass over the chat list (the
+    // backdrop is provided by the floating header composition):
+    // unselected chips refract with the button recipe, the
+    // selected one gets the stronger indicator lens + accent
+    // tint. Before, unselected chips had useBackdrop=false and a
+    // transparent tint, which the flat fallback rendered as
+    // near-opaque black pills — not glass at all.
     val textColor by animateColorAsState(
         targetValue = if (selected) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut,
         animationSpec = if (animationsEnabled) {
@@ -1251,11 +1247,17 @@ private fun FilterChipTab(
             .zixPressScale(chipInteraction)
             .zixGlass(
                 shape = RoundedCornerShape(16.dp),
-                useBackdrop = selected,
-                recipe = ZixGlassRecipe.Indicator,
-                tint = bgColor,
-                sheenAlpha = if (selected) 0.30f else 0f,
-                rimAlpha = if (selected) 0.55f else 0f
+                useBackdrop = true,
+                recipe = if (selected) ZixGlassRecipe.Indicator else ZixGlassRecipe.Button,
+                tint = if (selected) {
+                    c.ac.copy(alpha = if (c.isDark) 0.22f else 0.16f)
+                } else {
+                    zixGlassContainerColor(c.isDark)
+                },
+                sheenAlpha = if (selected) 0.30f else 0.18f,
+                rimAlpha = if (selected) 0.65f else 0.40f,
+                scrimAlpha = if (c.isDark) 0.10f else 0.03f,
+                dark = c.isDark
             )
             .clickable(
                 interactionSource = chipInteraction,

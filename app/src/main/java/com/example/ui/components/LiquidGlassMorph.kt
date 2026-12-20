@@ -882,6 +882,135 @@ fun ZixGlassSheetOverlay(
 }
 
 /**
+ * In-window morphing glass menu: same springs/focus as
+ * [ZixMorphMenu], but composed in the caller's window (not a
+ * Popup), so the Kyant engine really refracts the [backdrop]
+ * behind it — glass edges included. The Popup version cannot
+ * sample the backdrop (separate window) and fell back to a flat
+ * grey panel, which is exactly what Noam rejected in the chat
+ * three-dot menu.
+ *
+ * Compose it as a late child of a full-screen Box. [alignment]
+ * anchors the bubble (e.g. TopStart in RTL = physical top-right,
+ * under the chat header's three-dot button); [topPadding] drops
+ * it below the header. Scrim tap / back press animate it out
+ * first and only then call [onDismiss].
+ */
+@Composable
+fun ZixGlassMenuOverlay(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    backdrop: ZixBackdropState?,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.TopStart,
+    topPadding: Dp = 76.dp,
+    horizontalPadding: Dp = 12.dp,
+    minWidth: Dp = 240.dp,
+    maxWidth: Dp = 340.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val c = LocalZixColors.current
+    val reduceMotion = rememberReduceMotion()
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    var visible by remember { mutableStateOf(false) }
+    val leading = remember { Animatable(0f) }
+    val sizeProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(expanded, reduceMotion) {
+        if (expanded) {
+            visible = true
+            if (reduceMotion) {
+                leading.snapTo(1f)
+                sizeProgress.snapTo(1f)
+            } else {
+                coroutineScope {
+                    launch { leading.animateTo(1f, ZixMorphSprings.menuLeadingOpen, leading.velocity) }
+                    launch { sizeProgress.animateTo(1f, ZixMorphSprings.menuOpen, sizeProgress.velocity) }
+                }
+            }
+        } else if (visible) {
+            if (reduceMotion) {
+                leading.snapTo(0f)
+                sizeProgress.snapTo(0f)
+            } else {
+                coroutineScope {
+                    launch { leading.animateTo(0f, ZixMorphSprings.menuLeadingClose, leading.velocity) }
+                    launch { sizeProgress.animateTo(0f, ZixMorphSprings.menuClose, sizeProgress.velocity) }
+                }
+            }
+            visible = false
+        }
+    }
+
+    if (!visible) return
+    androidx.activity.compose.BackHandler(enabled = expanded) { currentOnDismiss() }
+
+    val late = smoothstep(0.72f, 1f, sizeProgress.value)
+    val shape = RoundedCornerShape(lerpF(44f, 30f, late).dp)
+    val scrimAlpha = 0.22f * sizeProgress.value.coerceIn(0f, 1f)
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // Pivot on the corner nearest the source button.
+    val pivotX = when (alignment) {
+        Alignment.TopStart, Alignment.BottomStart -> if (isRtl) 1f else 0f
+        else -> if (isRtl) 0f else 1f
+    }
+    val pivotY = if (alignment == Alignment.BottomStart ||
+        alignment == Alignment.BottomEnd
+    ) 1f else 0f
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha))
+                .clearAndSetSemantics {}
+                .pointerInput(Unit) {
+                    detectTapGestures { if (expanded) currentOnDismiss() }
+                }
+        )
+        Box(
+            modifier = modifier
+                .align(alignment)
+                .padding(horizontal = horizontalPadding)
+                .padding(top = topPadding)
+                .widthIn(min = minWidth, max = maxWidth)
+                .graphicsLayer {
+                    val scale = lerpF(0.30f, 1f, leading.value).coerceAtLeast(0.05f)
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(pivotX, pivotY)
+                }
+                .shadow(24.dp, shape, ambientColor = c.sh, spotColor = c.sh)
+                .clip(shape)
+                .zixGlass(
+                    shape = shape,
+                    tint = zixGlassContainerColor(c.isDark),
+                    useBackdrop = backdrop != null,
+                    backdrop = backdrop,
+                    recipe = ZixGlassRecipe.Dialog,
+                    rimAlpha = if (c.isDark) 0.75f else 0.85f,
+                    sheenAlpha = if (c.isDark) 0.28f else 0.40f,
+                    scrimAlpha = if (c.isDark) 0.22f else 0.05f,
+                    dark = c.isDark
+                )
+                .pointerInput(Unit) { detectTapGestures {} }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+                    .zixFocusMorph(sizeProgress.value, pivotX, pivotY)
+                    .then(
+                        if (expanded) Modifier
+                        else Modifier.clearAndSetSemantics {}
+                    ),
+                content = content
+            )
+        }
+    }
+}
+
+/**
  * Glass dialog that inflates from the centre, or from the [anchor]
  * corner when it originates from a specific button (iOS alerts
  * expand from the initiating control). Menu springs: open
