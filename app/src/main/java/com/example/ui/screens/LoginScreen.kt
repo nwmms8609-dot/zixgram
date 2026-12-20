@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
@@ -260,6 +261,29 @@ fun LoginScreen(
                 textAlign = TextAlign.Center
             )
 
+            Spacer(modifier = Modifier.height(14.dp))
+            // Official silver-version site, reachable before login
+            // (phone and QR modes alike).
+            ZixGlassButton(
+                text = "האתר הרשמי של גרסת הכסף",
+                icon = Icons.Rounded.Language,
+                style = ZixGlassButtonStyle.Regular,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_official_site_button"),
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(
+                                    "https://nwmms8609-dot.github.io/zixgram/"
+                                )
+                            )
+                        )
+                    }
+                }
+            )
             Spacer(modifier = Modifier.height(20.dp))
 
             when (authState) {

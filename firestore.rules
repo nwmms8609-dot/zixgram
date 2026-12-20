@@ -417,6 +417,39 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Approved silver subscribers, keyed by phone hash. Written only
+    // by the admin when a payment is approved (the phone entered at
+    // registration and/or the number paid from); readable by hash so
+    // the app can recognise a paid phone on every entry, update,
+    // reinstall or account switch without asking to pay again.
+    function isValidSilverSubscriber(data, docId) {
+      return data.keys().hasAll([
+               'telegramUserId', 'phoneHash', 'phoneMasked', 'access',
+               'paymentId', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'telegramUserId', 'phoneHash', 'phoneMasked', 'access',
+               'paymentId', 'createdAt', 'updatedAt'
+             ]) &&
+             data.telegramUserId is int && data.telegramUserId >= 0 &&
+             data.phoneHash is string && data.phoneHash == docId &&
+             data.phoneHash.size() <= 128 &&
+             data.phoneMasked is string && data.phoneMasked.size() <= 32 &&
+             data.access in ['paid', 'grandfathered', 'referrals', 'admin'] &&
+             data.paymentId is string && data.paymentId.size() <= 128 &&
+             (!('createdAt' in data) || isRecentServerTimestamp(data.createdAt)) &&
+             isRecentServerTimestamp(data.updatedAt);
+    }
+
+    match /silver_subscribers/{phoneHash} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isValidDocId(phoneHash) &&
+                               isAdmin() &&
+                               isValidSilverSubscriber(request.resource.data, phoneHash);
+      allow delete: if isAdmin();
+    }
+
     // Website visitor counter: a single public document holding only a
     // number. Anyone may read it; a write may only create it at 1 or
     // increment the count by exactly 1, with no other fields. The site

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.rememberScrollState
@@ -491,6 +492,23 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         errorMessage = googleGateError,
                         onConnectGoogle = { viewModel.connectGoogleMandatory(activity) }
                     )
+                } else if (silverState.loading && !silverState.granted) {
+                    // Still checking saved access (local grant / admin /
+                    // subscriber phone / Firestore): never flash the
+                    // pay/share gate at someone who already has access.
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator()
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = "בודק את הגישה שלך...",
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
                 } else if (!silverState.granted) {
                     // Silver gate: logged into Telegram but no access yet
                     // (new user who has not paid / invited 3 friends).

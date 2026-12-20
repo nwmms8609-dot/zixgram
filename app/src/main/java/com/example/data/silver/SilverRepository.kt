@@ -27,6 +27,9 @@ import kotlin.random.Random
  *  - `silver_referrals/{referrer}_{friend}`
  *  - `silver_devices/{deviceHash}`     one device claims one friend account
  *  - `silver_payments/{id}`            pending/approved/rejected payments
+ *  - `silver_subscribers/{phoneHash}`  approved payer, keyed by the phone
+ *    entered at registration/payment so access survives updates,
+ *    reinstalls and account switches without paying again
  *  - `app_config/silver_payment`       one phone number for Bit/PayBox
  *
  * Documents are parsed by hand (no `toObject`) so R8 cannot break them,
@@ -98,6 +101,30 @@ class SilverRepository(
         }
     }
 
+    /**
+     * True when [phoneRaw] belongs to an approved subscriber
+     * (`silver_subscribers/{phoneHash}` with a granted access). This is
+     * what makes a paid phone recognised after an update, reinstall or
+     * Telegram account switch, without entering or paying again.
+     */
+    suspend fun isSubscriberPhone(phoneRaw: String): Boolean {
+        val hash = SilverLogic.phoneHash(SilverLogic.normalizePhone(phoneRaw))
+        if (hash.isBlank()) return false
+        val fs = firebaseRepo.firestoreOrNull() ?: return false
+        ensureActor()
+        return try {
+            val snap = fs.collection(SUBSCRIBERS).document(hash).get().await()
+            snap.exists() && SilverLogic.isAccessGranted(
+                SilverAccess.fromWire(snap.getString("access")), 0
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Log.w(TAG, "isSubscriberPhone failed", t)
+            false
+        }
+    }
+
     fun observeUser(tgId: Long): Flow<SilverUserDoc?> = flow {
         ensureActor()
         emitAll(callbackFlow<SilverUserDoc?> {
@@ -154,7 +181,14 @@ class SilverRepository(
         return try {
             val existing = userRef.get().await()
             if (existing.exists()) {
-                val current = parseUser(existing)
+                val parsed = parseUser(existing)
+                // A phone already registered as a paid subscriber keeps
+                // access forever, even if this user doc still says none
+                // (e.g. it was created before the payment was approved).
+                val current = if (!SilverLogic.isAccessGranted(
+                        parsed.access, parsed.referralCount
+                    ) && isSubscriberPhone(normalizedPhone)
+                ) parsed.copy(access = SilverAccess.PAID) else parsed
                 val updates = mutableMapOf<String, Any>(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -172,10 +206,15 @@ class SilverRepository(
                 )
             }
 
-            val access = if (grandfathered) {
-                SilverAccess.GRANDFATHERED
-            } else {
-                SilverAccess.NONE
+            val access = when {
+                grandfathered -> SilverAccess.GRANDFATHERED
+                // Phone entered at registration is already a paid
+                // subscriber: never ask this number to pay again.
+                // (Locally granted; the create rule only allows
+                // none/grandfathered on the server doc, and the
+                // subscriber check re-grants on every launch.)
+                isSubscriberPhone(normalizedPhone) -> SilverAccess.PAID
+                else -> SilverAccess.NONE
             }
             repeat(MAX_CODE_ATTEMPTS) {
                 val code = SilverLogic.generateCode(
@@ -190,7 +229,11 @@ class SilverRepository(
                     "phoneHash" to phoneHash,
                     "phoneMasked" to phoneMasked,
                     "referralCount" to 0,
-                    "access" to access.wire,
+                    "access" to if (access == SilverAccess.PAID) {
+                        SilverAccess.NONE.wire
+                    } else {
+                        access.wire
+                    },
                     "referredByCode" to "",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -621,6 +664,41 @@ class SilverRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
+                // Register the payer as a subscriber keyed by phone
+                // hash: the number entered at registration and the
+                // number the payment was sent from. From now on this
+                // phone is recognised on every entry/update/reinstall
+                // and is never asked to pay again.
+                val userSnap = fs.collection(USERS).document(tgId.toString())
+                    .get().await()
+                val hashes = linkedSetOf<String>()
+                userSnap.getString("phoneHash")?.takeIf { it.isNotBlank() }
+                    ?.let { hashes.add(it) }
+                val senderPhone = SilverLogic.normalizePhone(
+                    snap.getString("phone").orEmpty()
+                        .ifBlank { snap.getString("phoneMasked").orEmpty() }
+                )
+                SilverLogic.phoneHash(senderPhone).takeIf { it.isNotBlank() }
+                    ?.let { hashes.add(it) }
+                for (hash in hashes) {
+                    val subRef = fs.collection(SUBSCRIBERS).document(hash)
+                    val subExists = subRef.get().await().exists()
+                    val payload = mutableMapOf<String, Any>(
+                        "telegramUserId" to tgId,
+                        "phoneHash" to hash,
+                        "phoneMasked" to SilverLogic.maskPhone(senderPhone)
+                            .ifBlank {
+                                userSnap.getString("phoneMasked").orEmpty()
+                            },
+                        "access" to SilverAccess.PAID.wire,
+                        "paymentId" to payment.id,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (!subExists) {
+                        payload["createdAt"] = FieldValue.serverTimestamp()
+                    }
+                    batch.set(subRef, payload, com.google.firebase.firestore.SetOptions.merge())
+                }
             }
             batch.commit().await()
             Result.success(Unit)
@@ -720,6 +798,7 @@ class SilverRepository(
         private const val REFERRALS = "silver_referrals"
         private const val DEVICES = "silver_devices"
         private const val PAYMENTS = "silver_payments"
+        private const val SUBSCRIBERS = "silver_subscribers"
         private const val APP_CONFIG = "app_config"
         private const val SILVER_PAYMENT_DOC = "silver_payment"
     }

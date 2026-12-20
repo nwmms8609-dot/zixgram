@@ -2109,6 +2109,19 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun onGoogleAccountReady() {
         if (!isGoogleConnected()) return
+        // The admin must never see the silver gate: verify admin
+        // automatically on every entry (previously this only ran when
+        // opening the admin panel, so the admin was asked to pay/share
+        // on every launch and after every update). A previously
+        // verified admin uid still signed in is trusted immediately
+        // for the gate; server rules still guard every admin write.
+        val currentUid = firebaseRepo.currentFirebaseUser()?.uid.orEmpty()
+        if (currentUid.isNotBlank() &&
+            silverPrefs.getString("admin_uid", "") == currentUid
+        ) {
+            _isServerAdminVerified.value = true
+        }
+        verifyServerAdmin()
         val uid = firebaseRepo.currentFirebaseUser()?.uid.orEmpty()
         viewModelScope.launch {
             val email = firebaseRepo.currentFirebaseUser()?.email.orEmpty()
@@ -2238,8 +2251,45 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     private fun silverDecidedIds(): MutableSet<String> =
         (silverPrefs.getStringSet("decided_tg_ids", emptySet()) ?: emptySet()).toMutableSet()
 
+    /**
+     * Locally remembered grants, one per Telegram account. The old
+     * single-slot cache (granted_tg_id) was overwritten whenever
+     * another account was granted, and a server doc saying "none"
+     * revoked the cached grant in applySilverUser — together those
+     * made paid/existing users see the pay/share gate again after
+     * updates, restarts and account switches.
+     */
+    private fun silverGrantedIds(): MutableSet<String> {
+        val ids = (silverPrefs.getStringSet("granted_tg_ids", emptySet())
+            ?: emptySet()).toMutableSet()
+        // Migrate the legacy single-slot grant.
+        val legacy = silverPrefs.getLong("granted_tg_id", 0L)
+        if (legacy > 0L) ids.add(legacy.toString())
+        return ids
+    }
+
+    private fun silverCachedAccess(tgId: Long): SilverAccess {
+        val perAccount = silverPrefs.getString("granted_access_$tgId", null)
+        if (perAccount != null) return SilverAccess.fromWire(perAccount)
+        if (silverPrefs.getLong("granted_tg_id", 0L) == tgId) {
+            return SilverAccess.fromWire(
+                silverPrefs.getString("granted_access", null)
+            )
+        }
+        return SilverAccess.PAID
+    }
+
+    private fun silverHasCachedGrant(tgId: Long): Boolean =
+        tgId > 0L && silverGrantedIds().contains(tgId.toString())
+
     private fun silverCacheGrant(tgId: Long, access: SilverAccess) {
+        if (tgId <= 0L) return
+        val ids = silverGrantedIds()
+        ids.add(tgId.toString())
         silverPrefs.edit()
+            .putStringSet("granted_tg_ids", ids)
+            .putString("granted_access_$tgId", access.wire)
+            // Legacy keys kept for older builds.
             .putLong("granted_tg_id", tgId)
             .putString("granted_access", access.wire)
             .apply()
@@ -2254,19 +2304,28 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         // the silver gate wait until it is done.
         if (!isGoogleConnected() && !_isServerAdminVerified.value) return
         if (_isServerAdminVerified.value) {
+            silverCacheGrant(tgId, SilverAccess.ADMIN)
             _silverState.value = _silverState.value.copy(
                 loading = false, granted = true, access = SilverAccess.ADMIN,
                 displayName = profile.fullName
             )
             return
         }
-        // Cached grant: a paid/grandfathered user is never locked out by
-        // a network hiccup; we still refresh from Firestore below.
-        val cachedGrant = silverPrefs.getLong("granted_tg_id", 0L) == tgId
-        if (cachedGrant && !_silverState.value.granted) {
+        // Cached grant: a paid/grandfathered/referral user is never
+        // locked out again — not by an update, a restart, an account
+        // switch or a network hiccup. We still refresh from Firestore
+        // below, but a server "none" can no longer revoke this.
+        val cachedGrant = silverHasCachedGrant(tgId)
+        if (cachedGrant) {
             _silverState.value = _silverState.value.copy(
                 loading = false, granted = true,
-                access = SilverAccess.fromWire(silverPrefs.getString("granted_access", null))
+                access = silverCachedAccess(tgId)
+            )
+        } else if (silverHandledTgId != tgId) {
+            // Unknown account: show "checking", never the pay gate,
+            // until Firestore/subscriber lookup has answered.
+            _silverState.value = _silverState.value.copy(
+                loading = true, granted = false, error = null
             )
         }
         if (silverHandledTgId == tgId) return
@@ -2282,7 +2341,32 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             // Telegram login succeeded — never on share-button tap.
             countPendingSilverReferral(tgId, profile.fullName)
             val existing = runCatching { silverRepo.fetchUser(tgId) }.getOrNull()
-            if (existing != null) {
+            // Paid subscriber recognised by the phone on the Telegram
+            // profile: access opens without entering/paying again,
+            // even if this account's silver doc still says "none".
+            val subscriber = !cachedGrant &&
+                runCatching { silverRepo.isSubscriberPhone(profile.phone) }
+                    .getOrDefault(false)
+            if (subscriber) {
+                silverCacheGrant(tgId, SilverAccess.PAID)
+                if (existing != null) {
+                    applySilverUser(
+                        existing.copy(access = SilverAccess.PAID),
+                        profile.fullName
+                    )
+                } else {
+                    _silverState.value = _silverState.value.copy(
+                        loading = false, granted = true,
+                        access = SilverAccess.PAID,
+                        displayName = profile.fullName,
+                        message = "המספר שלך רשום כמנוי — הגישה פתוחה, בלי תשלום נוסף."
+                    )
+                }
+            } else if (existing != null &&
+                (SilverLogic.isAccessGranted(
+                    existing.access, existing.referralCount
+                ) || !grandfather)
+            ) {
                 applySilverUser(existing, profile.fullName)
             } else if (grandfather) {
                 // Existing user transition: grant immediately, register
@@ -2305,7 +2389,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 decided.add(tgId.toString())
                 silverPrefs.edit().putStringSet("decided_tg_ids", decided).apply()
-                if (!cachedGrant) {
+                if (!cachedGrant && !_isServerAdminVerified.value) {
                     _silverState.value = _silverState.value.copy(
                         loading = false, granted = false,
                         displayName = profile.fullName,
@@ -2327,13 +2411,23 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun applySilverUser(user: SilverUserDoc, fallbackName: String) {
-        val granted = SilverLogic.isAccessGranted(user.access, user.referralCount) ||
-            _isServerAdminVerified.value
-        if (granted) silverCacheGrant(user.telegramUserId, user.access)
+        val serverGranted =
+            SilverLogic.isAccessGranted(user.access, user.referralCount)
+        // A grant once given (paid / referrals / existing / admin) is
+        // permanent on this device: a stale server doc saying "none"
+        // must never bring the pay gate back.
+        val granted = serverGranted || _isServerAdminVerified.value ||
+            silverHasCachedGrant(user.telegramUserId)
+        if (serverGranted) silverCacheGrant(user.telegramUserId, user.access)
         _silverState.value = _silverState.value.copy(
             loading = false,
             granted = granted,
-            access = if (_isServerAdminVerified.value) SilverAccess.ADMIN else user.access,
+            access = when {
+                _isServerAdminVerified.value -> SilverAccess.ADMIN
+                serverGranted -> user.access
+                granted -> silverCachedAccess(user.telegramUserId)
+                else -> user.access
+            },
             code = user.code,
             referralCount = user.referralCount,
             phoneMasked = user.phoneMasked,
@@ -2502,6 +2596,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun verifyServerAdmin() {
+        if (_isAdminVerifying.value) return
         val uid = firebaseRepo.currentFirebaseUser()?.uid
         if (uid.isNullOrBlank()) {
             _isServerAdminVerified.value = false
@@ -2513,9 +2608,24 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             val res = firebaseRepo.checkIsServerAdmin(uid)
             _isAdminVerifying.value = false
             if (res.isSuccess) {
-                _isServerAdminVerified.value = res.getOrDefault(false)
+                val verified = res.getOrDefault(false)
+                _isServerAdminVerified.value = verified
+                if (verified) {
+                    silverPrefs.edit().putString("admin_uid", uid).apply()
+                    val tgId = uiState.value.profile.userId
+                    if (tgId > 0L) silverCacheGrant(tgId, SilverAccess.ADMIN)
+                    if (uiState.value.authState is AuthUiState.Ready) {
+                        evaluateSilverAccess()
+                    }
+                } else if (silverPrefs.getString("admin_uid", "") == uid) {
+                    silverPrefs.edit().remove("admin_uid").apply()
+                }
             } else {
-                _isServerAdminVerified.value = false
+                // Network hiccup: keep a previously verified admin
+                // (same uid) inside; server rules still guard writes.
+                if (silverPrefs.getString("admin_uid", "") != uid) {
+                    _isServerAdminVerified.value = false
+                }
                 _adminErrorMessage.value = res.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew)
                     ?: "שגיאה בבדיקת הרשאת מנהל בשרת"
             }
