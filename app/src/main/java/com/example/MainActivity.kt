@@ -660,10 +660,6 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onSearchChange = viewModel::setContactsSearchQuery,
                                         onContactClick = viewModel::openContactChat,
                                         onBackToChats = { viewModel.selectTab(ZixTab.CHATS) },
-                                        activeAccountSlot = viewModel.activeAccountSlot,
-                                        knownAccountSlots = viewModel.knownAccountSlots,
-                                        onAddAccount = viewModel::addAccount,
-                                        onSwitchAccount = viewModel::switchAccountSlot,
                                         animationsEnabled = state.prefs.animationsEnabled
                                     )
                                     ZixTab.SETTINGS -> SettingsScreen(
@@ -700,6 +696,10 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onToggleTheme = toggleThemeQuick,
                                         onLogOutClick = { showLogoutConfirm = true },
                                         onBackToChats = { viewModel.selectTab(ZixTab.CHATS) },
+                                        activeAccountSlot = viewModel.activeAccountSlot,
+                                        knownAccountSlots = viewModel.knownAccountSlots,
+                                        onAddAccount = viewModel::addAccount,
+                                        onSwitchAccount = viewModel::switchAccountSlot,
                                         animationsEnabled = state.prefs.animationsEnabled
                                     )
                                 }
