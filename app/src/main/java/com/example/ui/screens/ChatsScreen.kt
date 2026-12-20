@@ -170,6 +170,7 @@ fun ChatsScreen(
     val c = LocalZixColors.current
     var menuExpanded by remember { mutableStateOf(false) }
     var actionTargetChat by remember { mutableStateOf<ChatSummary?>(null) }
+    var actionMenuExpanded by remember { mutableStateOf(false) }
     var folderPickerChat by remember { mutableStateOf<ChatSummary?>(null) }
     var deleteConfirmChat by remember { mutableStateOf<ChatSummary?>(null) }
     var previewPublicChatId by remember { mutableStateOf<Long?>(null) }
@@ -315,7 +316,7 @@ fun ChatsScreen(
                     chat = chat,
                     showDivider = index < chats.lastIndex,
                     onClick = { onChatClick(chat.id) },
-                    onLongClick = { actionTargetChat = chat },
+                    onLongClick = { actionTargetChat = chat; actionMenuExpanded = true },
                     modifier = Modifier
                 )
             }
@@ -343,7 +344,7 @@ fun ChatsScreen(
                         chat = gChat,
                         showDivider = index < globalChatResults.lastIndex,
                         onClick = { onChatClick(gChat.id) },
-                        onLongClick = { actionTargetChat = gChat }
+                        onLongClick = { actionTargetChat = gChat; actionMenuExpanded = true }
                     )
                 }
             }
@@ -902,8 +903,9 @@ fun ChatsScreen(
         val isUnread = target.unreadCount > 0 || target.isMarkedAsUnread
         val targetLocked = target.id in lockedChatIds
         ZixGlassMenuOverlay(
-            expanded = true,
-            onDismiss = { actionTargetChat = null },
+            expanded = actionMenuExpanded,
+            onDismiss = { actionMenuExpanded = false },
+            onClosed = { actionTargetChat = null },
             backdrop = chatsBackdrop,
             alignment = Alignment.Center,
             topPadding = 0.dp,
@@ -922,45 +924,45 @@ fun ChatsScreen(
             ChatContextActionRow(
                 icon = Icons.Rounded.PushPin,
                 label = if (target.isPinned) "בטל נעיצת צ’אט" else "נעץ צ’אט",
-                onClick = { onPinChat(target); actionTargetChat = null }
+                onClick = { onPinChat(target); actionMenuExpanded = false }
             )
             ChatContextActionRow(
                 icon = if (target.isMuted) Icons.Rounded.NotificationsActive else Icons.AutoMirrored.Rounded.VolumeOff,
                 label = if (target.isMuted) "בטל השתקה" else "השתק התראות",
-                onClick = { onMuteChat(target); actionTargetChat = null }
+                onClick = { onMuteChat(target); actionMenuExpanded = false }
             )
             ChatContextActionRow(
                 icon = if (isUnread) Icons.Rounded.MarkChatRead else Icons.Rounded.MarkChatUnread,
                 label = if (isUnread) "סמן כנקרא" else "סמן כלא נקרא",
-                onClick = { onToggleReadChat(target); actionTargetChat = null }
+                onClick = { onToggleReadChat(target); actionMenuExpanded = false }
             )
             ChatContextActionRow(
                 icon = if (target.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
                 label = if (target.isArchived) "הוצא מהארכיון" else "העבר לארכיון",
-                onClick = { onArchiveChat(target); actionTargetChat = null }
+                onClick = { onArchiveChat(target); actionMenuExpanded = false }
             )
             ChatContextActionRow(
                 icon = if (targetLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
                 label = if (targetLocked) "בטל נעילת צ’אט" else "נעל צ’אט (קוד / טביעת אצבע)",
-                onClick = { onToggleChatLocked(target); actionTargetChat = null }
+                onClick = { onToggleChatLocked(target); actionMenuExpanded = false }
             )
             val targetHidden = target.id in hiddenChatIds ||
                 selectedFilter is ChatListFilter.Hidden
             ChatContextActionRow(
                 icon = if (targetHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                 label = if (targetHidden) "הצג צ’אט" else "הסתר צ’אט",
-                onClick = { onToggleHiddenChat(target); actionTargetChat = null }
+                onClick = { onToggleHiddenChat(target); actionMenuExpanded = false }
             )
             ChatContextActionRow(
                 icon = Icons.Rounded.CreateNewFolder,
                 label = "הוסף לתיקייה",
-                onClick = { actionTargetChat = null; folderPickerChat = target }
+                onClick = { actionMenuExpanded = false; folderPickerChat = target }
             )
             ChatContextActionRow(
                 icon = Icons.Rounded.DeleteOutline,
                 label = "מחק צ’אט",
                 tint = ZixDangerRed,
-                onClick = { actionTargetChat = null; deleteConfirmChat = target }
+                onClick = { actionMenuExpanded = false; deleteConfirmChat = target }
             )
         }
     }

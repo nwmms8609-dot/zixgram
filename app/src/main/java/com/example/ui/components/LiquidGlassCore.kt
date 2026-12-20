@@ -148,8 +148,21 @@ fun Modifier.zixGlass(
         .coerceIn(0f, 1f)
     // Over a real backdrop the tint stays light so refraction shows;
     // Clear variant keeps only a whisper.
+    // Large surfaces (menus/sheets) in light mode need a stronger
+    // white tint or the black text mixes with the light chats
+    // behind the glass and nothing is readable (Noam, 5.6 light
+    // mode long-press menu). The Kyant lens/blur recipe itself is
+    // unchanged — only the surface tint alpha rises, like iOS
+    // thickening bigger glass elements.
+    val isLargeLightSurface = !dark &&
+        (recipe == ZixGlassRecipe.Dialog || recipe == ZixGlassRecipe.Sheet)
+    val baseTintAlpha = if (isLargeLightSurface) {
+        maxOf(tint.alpha, 0.74f)
+    } else {
+        minOf(tint.alpha, 0.40f)
+    }
     val surfaceTint = tint.copy(
-        alpha = (minOf(tint.alpha, 0.40f) * if (settings.clear) 0.25f else 1f)
+        alpha = (baseTintAlpha * if (settings.clear) 0.45f else 1f)
     )
 
     if (main != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

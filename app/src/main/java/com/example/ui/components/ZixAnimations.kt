@@ -48,7 +48,7 @@ object ZixAnim {
     /** Slightly snappier curve Telegram uses for sheets and menus. */
     val SheetEasing: Easing = CubicBezierEasing(0.32f, 0.72f, 0.0f, 1.0f)
 
-    const val ScreenDurationMs = 280
+    const val ScreenDurationMs = 220
     const val TabDurationMs = 180
     const val SheetDurationMs = 300
     const val PopupDurationMs = 160
@@ -118,8 +118,7 @@ object ZixAnim {
         // Liquid-glass depth: the incoming opaque screen slides in and
         // settles from a slight scale, like a glass sheet coming
         // forward. No fade — screens never show through each other.
-        else slideInHorizontally(screenTween()) { -it } +
-            scaleIn(screenTween(), initialScale = 0.97f)
+        else slideInHorizontally(screenTween()) { -it }
 
     /**
      * Forward (push) exit: parallax drift right by 1/4, stays fully
@@ -128,20 +127,17 @@ object ZixAnim {
      */
     fun pushExit(enabled: Boolean): ExitTransition =
         if (!enabled) ExitTransition.None
-        else slideOutHorizontally(screenTween()) { it / 4 } +
-            scaleOut(screenTween(), targetScale = 0.98f)
+        else slideOutHorizontally(screenTween()) { it / 4 }
 
     /** Back (pop) enter: previous screen returns from its parallax spot, opaque. */
     fun popEnter(enabled: Boolean): EnterTransition =
         if (!enabled) EnterTransition.None
-        else slideInHorizontally(screenTween()) { it / 4 } +
-            scaleIn(screenTween(), initialScale = 0.98f)
+        else slideInHorizontally(screenTween()) { it / 4 }
 
     /** Back (pop) exit: current screen slides back out to the left. */
     fun popExit(enabled: Boolean): ExitTransition =
         if (!enabled) ExitTransition.None
-        else slideOutHorizontally(screenTween()) { -it } +
-            scaleOut(screenTween(), targetScale = 0.97f)
+        else slideOutHorizontally(screenTween()) { -it }
 
     /**
      * Bottom-tab switch: instant swap, exactly like Telegram. No fade,

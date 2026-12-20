@@ -182,6 +182,7 @@ import com.example.ui.components.ZixGlassMenuOverlay
 import com.example.ui.components.rememberZixBackdropState
 import com.example.ui.components.zixBackdropSource
 import com.example.ui.components.zixGlass
+import com.example.ui.components.ZixGlassRecipe
 import com.example.ui.components.zixGlassContainerColor
 import com.example.ui.components.ZixAvatar
 import com.example.ui.components.ZixAnim
@@ -1713,7 +1714,8 @@ fun ChatDetailScreen(
                                         icon = Icons.Rounded.DeleteOutline,
                                         contentDescription = "מחק הקלטה",
                                         tint = ZixDangerRed,
-                                        useBackdrop = false,
+                                        useBackdrop = true,
+                                        backdrop = chatBackdrop,
                                         onClick = {
                                             isRecordingVoice = false
                                             isRecordingLocked = false
@@ -1728,7 +1730,8 @@ fun ChatDetailScreen(
                                         icon = if (isRecordingPaused) Icons.Rounded.Mic else Icons.Rounded.Pause,
                                         contentDescription = if (isRecordingPaused) "המשך הקלטה" else "השהה הקלטה",
                                         tint = c.ink,
-                                        useBackdrop = false,
+                                        useBackdrop = true,
+                                        backdrop = chatBackdrop,
                                         onClick = {
                                             if (isRecordingPaused) {
                                                 if (voiceRecorder.resumeRecording()) isRecordingPaused = false
@@ -1743,7 +1746,8 @@ fun ChatDetailScreen(
                                         icon = Icons.Rounded.Stop,
                                         contentDescription = "עצור לתצוגה מקדימה",
                                         tint = c.ink,
-                                        useBackdrop = false,
+                                        useBackdrop = true,
+                                        backdrop = chatBackdrop,
                                         onClick = {
                                             isRecordingVoice = false
                                             isRecordingLocked = false
@@ -1762,8 +1766,14 @@ fun ChatDetailScreen(
                                     if (isPrivate) {
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(if (voiceViewOnce) c.ac else c.acs)
+                                                .zixGlass(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    tint = (if (voiceViewOnce) c.ac else c.acs).copy(alpha = 0.92f),
+                                                    useBackdrop = true,
+                                                    backdrop = chatBackdrop,
+                                                    recipe = ZixGlassRecipe.Button,
+                                                    dark = c.isDark
+                                                )
                                                 .clickable { voiceViewOnce = !voiceViewOnce }
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                                 .testTag("recording_view_once_toggle")
@@ -1792,8 +1802,14 @@ fun ChatDetailScreen(
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(if (slowModeBlocked) c.acs else c.ac)
+                                            .zixGlass(
+                                                shape = CircleShape,
+                                                tint = (if (slowModeBlocked) c.acs else c.ac).copy(alpha = 0.92f),
+                                                useBackdrop = true,
+                                                backdrop = chatBackdrop,
+                                                recipe = ZixGlassRecipe.Button,
+                                                dark = c.isDark
+                                            )
                                             .combinedClickable(
                                                 onClick = {
                                                     if (slowModeBlocked) {
@@ -1851,7 +1867,8 @@ fun ChatDetailScreen(
                                 icon = Icons.Rounded.DeleteOutline,
                                 contentDescription = "מחק תצוגה מקדימה",
                                 tint = ZixDangerRed,
-                                useBackdrop = false,
+                                useBackdrop = true,
+                                        backdrop = chatBackdrop,
                                 onClick = {
                                     onStopPreviewAudio()
                                     runCatching { File(currentPreview.filePath).delete() }
@@ -1865,8 +1882,14 @@ fun ChatDetailScreen(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(c.acs)
+                                    .zixGlass(
+                                        shape = CircleShape,
+                                        tint = c.acs.copy(alpha = 0.92f),
+                                        useBackdrop = true,
+                                        backdrop = chatBackdrop,
+                                        recipe = ZixGlassRecipe.Button,
+                                        dark = c.isDark
+                                    )
                                     .clickable { onTogglePreviewAudio(currentPreview.filePath) }
                                     .testTag("voice_preview_play_pause_button"),
                                 contentAlignment = Alignment.Center
@@ -2115,8 +2138,12 @@ fun ChatDetailScreen(
                                                 shape = CircleShape,
                                                 tint = (if (sendActive) activeThemePreset.accent else c.acs)
                                                     .copy(alpha = 0.92f),
+                                                useBackdrop = true,
+                                                backdrop = chatBackdrop,
+                                                recipe = ZixGlassRecipe.Button,
                                                 sheenAlpha = 0.35f,
-                                                rimAlpha = 0.55f
+                                                rimAlpha = 0.55f,
+                                                dark = c.isDark
                                             )
                                             .combinedClickable(
                                                 interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(Color.White.copy(alpha = 0.16f)),
@@ -2187,8 +2214,12 @@ fun ChatDetailScreen(
                                             .zixGlass(
                                                 shape = CircleShape,
                                                 tint = activeThemePreset.accent.copy(alpha = 0.92f),
+                                                useBackdrop = true,
+                                                backdrop = chatBackdrop,
+                                                recipe = ZixGlassRecipe.Button,
                                                 sheenAlpha = 0.35f,
-                                                rimAlpha = 0.55f
+                                                rimAlpha = 0.55f,
+                                                dark = c.isDark
                                             )
                                             .pointerInput(slowModeBlocked) {
                                                 awaitEachGesture {

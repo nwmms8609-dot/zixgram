@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
@@ -303,6 +304,10 @@ fun ZixAiChatScreen(
             listState.animateScrollToItem(totalItems - 1)
         }
     }
+
+    // System back / navigation gesture returns to the chat list
+    // instead of leaving the app (Noam, 5.6).
+    BackHandler { onBack() }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(
