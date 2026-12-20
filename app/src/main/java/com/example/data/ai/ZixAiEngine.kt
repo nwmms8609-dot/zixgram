@@ -219,7 +219,7 @@ internal class ZixAiChatEngineCore(
             if (merged.size >= level.size && level.size > 1) {
                 // No progress (e.g. every merge failed): join and stop
                 // instead of retrying the same failing calls.
-                level = listOf(merged.joinToString("\n\n"))
+                level = mutableListOf(merged.joinToString("\n\n"))
                 break
             }
             level = merged
