@@ -35,6 +35,39 @@ class UpdateVersionTest {
         assertFalse(ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(upd(450, mandatory = false), 440))
     }
 
+    @Test fun publishingCurrentVersionForOthersIsAllowed() {
+        // Admin on 4.4 (440) publishes 440: users below get mandatory,
+        // users already on 440 (admin included) see no prompt.
+        assertEquals(
+            ZixFirebaseRulesHelper.PublishUpdateCheck.OK,
+            ZixFirebaseRulesHelper.checkPublishUpdate(440, 440, 440)
+        )
+        assertTrue(ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(upd(440), 430))
+        assertFalse(ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(upd(440), 440))
+    }
+
+    @Test fun publishingOlderThanInstalledIsBlocked() {
+        assertEquals(
+            ZixFirebaseRulesHelper.PublishUpdateCheck.OLDER_THAN_INSTALLED,
+            ZixFirebaseRulesHelper.checkPublishUpdate(430, 440, 430)
+        )
+    }
+
+    @Test fun publishMismatchWithReadApkStaysBlocked() {
+        assertEquals(
+            ZixFirebaseRulesHelper.PublishUpdateCheck.APK_MISMATCH,
+            ZixFirebaseRulesHelper.checkPublishUpdate(441, 440, 440)
+        )
+        assertEquals(
+            ZixFirebaseRulesHelper.PublishUpdateCheck.INVALID_CODE,
+            ZixFirebaseRulesHelper.checkPublishUpdate(0, 440, null)
+        )
+        assertEquals(
+            ZixFirebaseRulesHelper.PublishUpdateCheck.OK,
+            ZixFirebaseRulesHelper.checkPublishUpdate(450, 440, null)
+        )
+    }
+
     @Test fun latestIsHighestVersionCode() {
         val latest = ZixFirebaseRulesHelper.selectLatestUpdate(
             listOf(upd(440), upd(450), upd(445))

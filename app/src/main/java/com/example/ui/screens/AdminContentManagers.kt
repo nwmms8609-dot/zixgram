@@ -53,6 +53,7 @@ import com.example.data.firebase.AnnouncementDoc
 import com.example.data.firebase.AppUpdateDoc
 import com.example.data.firebase.ContactLinkItem
 import com.example.data.firebase.UserReportDoc
+import com.example.data.firebase.ZixFirebaseRulesHelper
 import com.example.data.tdlib.TdMessageFormatter
 import com.example.ui.components.ZixGlassButton
 import com.example.ui.components.ZixGlassButtonStyle
@@ -562,8 +563,10 @@ fun AdminUpdatesManager(
 ) {
     val c = LocalZixColors.current
     val context = LocalContext.current
-    var versionCodeStr by remember { mutableStateOf((BuildConfig.VERSION_CODE + 1).toString()) }
-    var versionName by remember { mutableStateOf("1.2.0") }
+    // Default to the installed build: publishing the current release
+    // for other users is the normal case, not an error.
+    var versionCodeStr by remember { mutableStateOf(BuildConfig.VERSION_CODE.toString()) }
+    var versionName by remember { mutableStateOf(BuildConfig.VERSION_NAME) }
     var releaseNotes by remember { mutableStateOf("") }
     var fallbackApkUrl by remember { mutableStateOf("") }
     var mandatory by remember { mutableStateOf(false) }
@@ -623,7 +626,7 @@ fun AdminUpdatesManager(
             OutlinedTextField(
                 value = versionName,
                 onValueChange = { versionName = it },
-                label = { Text("שם גרסה (למשל 1.2.0)") },
+                label = { Text("שם גרסה (למשל ${BuildConfig.VERSION_NAME})") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -711,24 +714,36 @@ fun AdminUpdatesManager(
                 text = "פרסם גרסה",
                 onClick = {
                     val vc = versionCodeStr.toLongOrNull()
-                    if (vc == null || vc <= 0L) {
+                    if (vc == null) {
                         onShowMessage("יש להזין versionCode תקין")
                         return@ZixGlassButton
                     }
-                    if (vc <= BuildConfig.VERSION_CODE.toLong()) {
-                        onShowMessage(
-                            "קוד הגרסה ($vc) אינו גבוה מהמותקן (${BuildConfig.VERSION_CODE}) — " +
-                                "עדכון כזה לא יוצג למשתמשים. קרא פרטים אוטומטית מה-APK."
-                        )
-                        return@ZixGlassButton
-                    }
-                    val readCode = readApkVersionCode
-                    if (readCode != null && readCode != vc) {
-                        onShowMessage(
-                            "קוד הגרסה שהוזן ($vc) לא תואם ל-APK שנקרא ($readCode) — " +
-                                "אחרי התקנה בקשת העדכון תחזור. תקן ל-$readCode."
-                        )
-                        return@ZixGlassButton
+                    // Equal to the installed build is fine: users below
+                    // it get the prompt, users already on it (the admin
+                    // included) see nothing. Only older is blocked.
+                    when (ZixFirebaseRulesHelper.checkPublishUpdate(
+                        vc, BuildConfig.VERSION_CODE, readApkVersionCode
+                    )) {
+                        ZixFirebaseRulesHelper.PublishUpdateCheck.INVALID_CODE -> {
+                            onShowMessage("יש להזין versionCode תקין")
+                            return@ZixGlassButton
+                        }
+                        ZixFirebaseRulesHelper.PublishUpdateCheck.OLDER_THAN_INSTALLED -> {
+                            onShowMessage(
+                                "קוד הגרסה ($vc) נמוך מהמותקן אצלך (${BuildConfig.VERSION_CODE}) — " +
+                                    "עדכון ישן לא יוצג למשתמשים עדכניים ואי אפשר לשנמך. " +
+                                    "פרסם את הגרסה הנוכחית (${BuildConfig.VERSION_CODE}) או חדשה ממנה."
+                            )
+                            return@ZixGlassButton
+                        }
+                        ZixFirebaseRulesHelper.PublishUpdateCheck.APK_MISMATCH -> {
+                            onShowMessage(
+                                "קוד הגרסה שהוזן ($vc) לא תואם ל-APK שנקרא ($readApkVersionCode) — " +
+                                    "אחרי התקנה בקשת העדכון תחזור. תקן ל-$readApkVersionCode."
+                            )
+                            return@ZixGlassButton
+                        }
+                        ZixFirebaseRulesHelper.PublishUpdateCheck.OK -> Unit
                     }
                     onPublishUpdate(
                         pickedApkUri,
@@ -747,7 +762,7 @@ fun AdminUpdatesManager(
                             releaseNotes = ""
                             fallbackApkUrl = ""
                             readApkVersionCode = null
-                            versionCodeStr = (vc + 1).toString()
+                            versionCodeStr = vc.toString()
                         }
                     }
                 },

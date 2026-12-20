@@ -184,4 +184,31 @@ object ZixFirebaseRulesHelper {
     fun isMandatoryUpdateBlocked(update: AppUpdateDoc?, currentVersionCode: Int): Boolean =
         update != null && update.mandatory &&
             isNewerUpdateAvailable(update, currentVersionCode)
+
+    enum class PublishUpdateCheck { OK, INVALID_CODE, OLDER_THAN_INSTALLED, APK_MISMATCH }
+
+    /**
+     * Publishing from the admin panel. Equal to the admin's installed
+     * build is allowed: the admin is publishing the current release
+     * for everyone else — users below it get the (mandatory) prompt,
+     * users already on it see nothing (strictly-greater check above),
+     * so no loop. Lower than the admin's build is blocked: it would
+     * never be offered to current users, Android cannot downgrade,
+     * and a stale mandatory doc is exactly what caused the old
+     * stuck-update screen. A typed code that differs from the APK
+     * that was read stays blocked — that mismatch is what makes the
+     * prompt come back after installing.
+     */
+    fun checkPublishUpdate(
+        versionCode: Long,
+        installedVersionCode: Int,
+        readApkVersionCode: Long?
+    ): PublishUpdateCheck = when {
+        versionCode <= 0L -> PublishUpdateCheck.INVALID_CODE
+        readApkVersionCode != null && readApkVersionCode != versionCode ->
+            PublishUpdateCheck.APK_MISMATCH
+        versionCode < installedVersionCode.toLong() ->
+            PublishUpdateCheck.OLDER_THAN_INSTALLED
+        else -> PublishUpdateCheck.OK
+    }
 }
