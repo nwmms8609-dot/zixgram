@@ -49,7 +49,6 @@ fun AdminSilverManager(
     val c = LocalZixColors.current
     var amount by remember(config) { mutableStateOf(config.amountShekels.toString()) }
     var bitPhone by remember(config) { mutableStateOf(config.bitPhone) }
-    var payboxLink by remember(config) { mutableStateOf(config.payboxLink) }
     var note by remember(config) { mutableStateOf(config.note) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -66,18 +65,10 @@ fun AdminSilverManager(
             OutlinedTextField(
                 value = bitPhone,
                 onValueChange = { bitPhone = it },
-                label = { Text("טלפון לביט") },
+                label = { Text("מספר טלפון לתשלום (ביט ופייבוקס)") },
                 singleLine = true,
                 enabled = !isBusy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = payboxLink,
-                onValueChange = { payboxLink = it },
-                label = { Text("קישור פייבוקס") },
-                singleLine = true,
-                enabled = !isBusy,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
@@ -94,7 +85,6 @@ fun AdminSilverManager(
                         config.copy(
                             amountShekels = amount.toIntOrNull() ?: config.amountShekels,
                             bitPhone = bitPhone.trim(),
-                            payboxLink = payboxLink.trim(),
                             note = note.trim()
                         )
                     )
@@ -129,8 +119,18 @@ fun AdminSilverManager(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
+                        text = "טלפון ששילם: " + payment.senderPhone.ifBlank { payment.phoneMasked },
+                        color = c.ink,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "בדוק שהמספר הזה שלח לך את הכסף, ואז אשר.",
+                        color = c.mut,
+                        fontSize = 13.sp
+                    )
+                    Text(
                         text = listOf(
-                            payment.phoneMasked,
                             silverMethodLabel(payment.method),
                             "${payment.amountShekels} ש\"ח",
                             payment.status,

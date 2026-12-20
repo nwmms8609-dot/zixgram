@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,7 +63,7 @@ fun SilverGateScreen(
     onShare: () -> Unit,
     onCopyLink: () -> Unit,
     onEnterCode: (String) -> Unit,
-    onRequestPayment: (String) -> Unit,
+    onRequestPayment: (String, String) -> Unit,
     onRefresh: () -> Unit,
     onAdminSignIn: () -> Unit
 ) {
@@ -64,6 +71,9 @@ fun SilverGateScreen(
     var phone by remember(initialPhone) { mutableStateOf(initialPhone) }
     var friendCode by remember { mutableStateOf("") }
     var method by remember { mutableStateOf("bit") }
+    var senderPhone by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val enabled = !state.busy && !state.loading
 
     Column(
@@ -239,25 +249,60 @@ fun SilverGateScreen(
                     fontSize = 15.sp,
                     lineHeight = 21.sp
                 )
-                val bitPhone = state.paymentConfig.bitPhone
-                val payboxLink = state.paymentConfig.payboxLink
-                if (bitPhone.isNotBlank() || payboxLink.isNotBlank()) {
-                    if (bitPhone.isNotBlank()) {
-                        Text(
-                            text = "ביט: $bitPhone",
-                            color = c.ink,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
+                val payPhone = state.paymentConfig.bitPhone
+                if (payPhone.isNotBlank()) {
+                    Text(
+                        text = "לחץ על המספר כדי לשלם בביט או בפייבוקס:",
+                        color = c.mut,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = payPhone,
+                        color = c.ac,
+                        fontSize = 30.sp,
+                        lineHeight = 36.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = enabled) {
+                                openPaymentApp(context, clipboard, method, payPhone, state.paymentConfig.amountShekels)
+                            }
+                            .padding(vertical = 6.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ZixGlassChip(
+                            text = "ביט",
+                            selected = method == "bit",
+                            onClick = { method = "bit" },
+                            enabled = enabled,
+                            useBackdrop = false
+                        )
+                        ZixGlassChip(
+                            text = "פייבוקס",
+                            selected = method == "paybox",
+                            onClick = { method = "paybox" },
+                            enabled = enabled,
+                            useBackdrop = false
                         )
                     }
-                    if (payboxLink.isNotBlank()) {
-                        Text(
-                            text = "פייבוקס: $payboxLink",
-                            color = c.ink,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    ZixGlassButton(
+                        text = if (method == "paybox") "פתח פייבוקס לתשלום" else "פתח ביט לתשלום",
+                        onClick = {
+                            openPaymentApp(context, clipboard, method, payPhone, state.paymentConfig.amountShekels)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = enabled,
+                        style = ZixGlassButtonStyle.Accent,
+                        useBackdrop = false
+                    )
+                    Text(
+                        text = "המספר יועתק אוטומטית. באפליקציית התשלום הדבק אותו, " +
+                            "העבר ${state.paymentConfig.amountShekels} ש\"ח, וחזור לכאן לשלוח בקשת אישור.",
+                        color = c.mut,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
                     if (state.paymentConfig.note.isNotBlank()) {
                         Text(
                             text = state.paymentConfig.note,
@@ -282,27 +327,20 @@ fun SilverGateScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ZixGlassChip(
-                            text = "ביט",
-                            selected = method == "bit",
-                            onClick = { method = "bit" },
-                            enabled = enabled,
-                            useBackdrop = false
-                        )
-                        ZixGlassChip(
-                            text = "פייבוקס",
-                            selected = method == "paybox",
-                            onClick = { method = "paybox" },
-                            enabled = enabled,
-                            useBackdrop = false
-                        )
-                    }
+                    OutlinedTextField(
+                        value = senderPhone,
+                        onValueChange = { senderPhone = it },
+                        label = { Text("המספר שממנו שילמת") },
+                        singleLine = true,
+                        enabled = enabled,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     ZixGlassButton(
                         text = "שילמתי, שלח בקשת אישור",
-                        onClick = { onRequestPayment(method) },
+                        onClick = { onRequestPayment(method, senderPhone.trim()) },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = enabled,
+                        enabled = enabled && SilverLogic.isValidPhone(SilverLogic.normalizePhone(senderPhone)),
                         style = ZixGlassButtonStyle.Accent,
                         useBackdrop = false
                     )
@@ -372,6 +410,43 @@ fun SilverGateScreen(
                 enabled = !state.busy,
                 useBackdrop = false
             )
+        }
+    }
+}
+
+/**
+ * Bit/PayBox publish no deep link that pre-fills phone+amount, so: copy the
+ * number, open the chosen payment app, and fall back to its store page.
+ */
+private fun openPaymentApp(
+    context: android.content.Context,
+    clipboard: androidx.compose.ui.platform.ClipboardManager,
+    method: String,
+    phone: String,
+    amountShekels: Int
+) {
+    clipboard.setText(AnnotatedString(phone))
+    val pkg = SilverLogic.paymentPackage(method)
+    val appName = if (method == "paybox") "פייבוקס" else "ביט"
+    Toast.makeText(
+        context,
+        "המספר הועתק — הדבק ב$appName והעבר $amountShekels ש\"ח",
+        Toast.LENGTH_LONG
+    ).show()
+    val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+    val intent = launch ?: Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("market://details?id=$pkg")
+    )
+    try {
+        context.startActivity(intent)
+    } catch (e: Exception) {
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
+            )
+        } catch (ignored: Exception) {
+            Toast.makeText(context, "לא הצלחנו לפתוח את $appName", Toast.LENGTH_LONG).show()
         }
     }
 }

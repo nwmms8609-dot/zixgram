@@ -27,7 +27,7 @@ import kotlin.random.Random
  *  - `silver_referrals/{referrer}_{friend}`
  *  - `silver_devices/{deviceHash}`     one device claims one friend account
  *  - `silver_payments/{id}`            pending/approved/rejected payments
- *  - `app_config/silver_payment`       Bit phone / PayBox link for paying
+ *  - `app_config/silver_payment`       one phone number for Bit/PayBox
  *
  * Documents are parsed by hand (no `toObject`) so R8 cannot break them,
  * same as [ZixFirebaseRepository]. Failures come back as [Result.failure]
@@ -408,8 +408,13 @@ class SilverRepository(
      */
     suspend fun requestPayment(
         user: SilverUserDoc,
-        method: String
+        method: String,
+        senderPhoneRaw: String = ""
     ): Result<Unit> {
+        val senderPhone = SilverLogic.normalizePhone(senderPhoneRaw)
+        if (senderPhone.isBlank()) {
+            return failure("רשום את מספר הטלפון שממנו שילמת, כדי שנוכל לבדוק ולאשר")
+        }
         if (user.telegramUserId <= 0L) return failure("משתמש טלגרם לא תקין")
         val cleanMethod = when (val m = method.trim().lowercase()) {
             "", "bit" -> "bit"
@@ -445,7 +450,10 @@ class SilverRepository(
                 mapOf<String, Any>(
                     "telegramUserId" to user.telegramUserId,
                     "displayName" to user.displayName.trim().take(120),
-                    "phoneMasked" to user.phoneMasked,
+                    // Full sender number for the admin check. Stored in
+                    // phoneMasked so already-published Firestore rules
+                    // (exact field set, admin-only read) keep accepting it.
+                    "phoneMasked" to senderPhone,
                     "method" to cleanMethod,
                     "amountShekels" to SilverLogic.PRICE_SHEKELS,
                     "status" to "pending",
@@ -635,7 +643,7 @@ class SilverRepository(
                 mapOf<String, Any>(
                     "amountShekels" to config.amountShekels,
                     "bitPhone" to config.bitPhone.trim().take(20),
-                    "payboxLink" to config.payboxLink.trim().take(500),
+                    "payboxLink" to "", // legacy field, no longer used/shown
                     "note" to config.note.trim().take(300),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -669,6 +677,8 @@ class SilverRepository(
             telegramUserId = doc.getLong("telegramUserId") ?: 0L,
             displayName = doc.getString("displayName").orEmpty(),
             phoneMasked = doc.getString("phoneMasked").orEmpty(),
+            senderPhone = doc.getString("phone").orEmpty()
+                .ifBlank { doc.getString("phoneMasked").orEmpty() },
             method = doc.getString("method").orEmpty().ifBlank { "bit" },
             amountShekels = (doc.getLong("amountShekels")
                 ?: SilverLogic.PRICE_SHEKELS.toLong()).toInt(),

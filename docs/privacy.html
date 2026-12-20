@@ -45,13 +45,13 @@
   <p>האפליקציה משתמשת ב־Firebase של Google, כולל Firebase Authentication, Cloud Firestore ו־Firebase Cloud Messaging. ב־Firestore נשמר רישום משתמש הכולל מזהה Firebase, מזהה משתמש בטלגרם, שם תצוגה, שם משתמש בטלגרם, כתובת דואר אלקטרוני של Google, גרסת האפליקציה, זמן חיבור אחרון ואסימון התראות. המידע משמש לניהול משתמשים ועדכונים, שליחת הודעות מהאפליקציה, אבטחה ותמיכה.</p>
 
   <h3>מספר טלפון</h3>
-  <p>מספר הטלפון משמש להתחברות לטלגרם מול שירותי Telegram. לצורך גרסת הכסף, מספר שהמשתמש מזין נשמר ב־Firestore בצורה ממוסכת, למשל <span dir="ltr">05X-***-1234</span>, וכן כגיבוב SHA־256 לצורך זיהוי כפילויות. המספר המלא אינו נשמר במסמכי גרסת הכסף ב־Firestore.</p>
+  <p>מספר הטלפון משמש להתחברות לטלגרם מול שירותי Telegram. לצורך גרסת הכסף, מספר שהמשתמש מזין נשמר ב־Firestore בצורה ממוסכת, למשל <span dir="ltr">05X-***-1234</span>, וכן כגיבוב SHA־256 לצורך זיהוי כפילויות. המספר המלא נשמר רק בבקשת אישור תשלום שהמשתמש שולח, כדי שהמנהל יבדוק את ההעברה; בקשות תשלום נגישות למנהל בלבד.</p>
 
   <h3>הפניות ושיתוף</h3>
   <p>לכל משתמש בגרסת הכסף עשוי להיות קישור וקוד הפניה אישיים. כאשר חבר מתחבר דרך הקישור, נשמרים מזהי המשתמשים בטלגרם של המפנה והחבר, שם התצוגה של החבר, קוד ההפניה, מונה החברים וזמן ההפניה. כדי למנוע ספירה כפולה מאותו מכשיר עשוי להישמר גם גיבוב של מזהה המכשיר. לחיצה על כפתור שיתוף לבדה אינה נספרת; הספירה נעשית לאחר התחברות מוצלחת של חבר שונה.</p>
 
   <h3>תשלום ידני</h3>
-  <p>הכניסה לגרסת הכסף יכולה להיפתח בתשלום ידני, למשל באמצעות Bit או PayBox, או בהפניית שלושה חברים שהתחברו. התשלום עצמו מתבצע מחוץ לאפליקציה אצל ספק התשלום. האפליקציה שומרת בקשת אישור הכוללת מזהה משתמש בטלגרם, שם תצוגה, מספר טלפון ממוסך, אמצעי תשלום, סכום, סטטוס וזמן הבקשה, כדי שמנהל יוכל לבדוק ולאשר או לדחות את הגישה. האפליקציה אינה אוספת מספר כרטיס אשראי או פרטי חשבון בנק.</p>
+  <p>הכניסה לגרסת הכסף יכולה להיפתח בתשלום ידני, למשל באמצעות Bit או PayBox, או בהפניית שלושה חברים שהתחברו. התשלום עצמו מתבצע מחוץ לאפליקציה אצל ספק התשלום. האפליקציה שומרת בקשת אישור הכוללת מזהה משתמש בטלגרם, שם תצוגה, מספר הטלפון המלא שממנו שולם (כדי שהמנהל יבדוק את ההעברה, נגיש למנהל בלבד), אמצעי תשלום, סכום, סטטוס וזמן הבקשה, כדי שמנהל יוכל לבדוק ולאשר או לדחות את הגישה. האפליקציה אינה אוספת מספר כרטיס אשראי או פרטי חשבון בנק.</p>
 
   <h3>Zix AI</h3>
   <p>כאשר המשתמש מפעיל את Zix AI, הטקסט שהוא שולח, או תוכן הצ׳אט שהוא בוחר לסכם או לתרגם, נשלח לספק AI חיצוני כדי לקבל תשובה. יש להשתמש בתכונה זו רק עם תוכן שהמשתמש מוכן לשלוח לספק חיצוני. אין לשלוח באמצעותה סיסמאות, קודי אימות או מידע רגיש אחר.</p>
@@ -93,13 +93,13 @@
     <p>The app uses Google Firebase, including Firebase Authentication, Cloud Firestore, and Firebase Cloud Messaging. Firestore stores a user record containing the Firebase user ID, Telegram user ID, display name, Telegram username, Google email address, app version, last-seen time, and push-notification token. This information is used for user and update management, app notifications, security, and support.</p>
 
     <h3>Phone number</h3>
-    <p>The phone number is used to sign in to Telegram through Telegram services. For the Silver version, a phone number entered by the user is stored in Firestore in masked form, for example <span dir="ltr">05X-***-1234</span>, together with a SHA-256 hash used to detect duplicates. The full number is not stored in the Silver Firestore records.</p>
+    <p>The phone number is used to sign in to Telegram through Telegram services. For the Silver version, a phone number entered by the user is stored in Firestore in masked form, for example <span dir="ltr">05X-***-1234</span>, together with a SHA-256 hash used to detect duplicates. The full number is stored only in a payment approval request the user submits, so the administrator can verify the transfer; payment requests are readable by the administrator only.</p>
 
     <h3>Referrals and sharing</h3>
     <p>A Silver user may receive a personal referral link and code. When a friend signs in through that link, the app stores the referrer's and friend's Telegram user IDs, the friend's display name, the referral code, the referral count, and the referral time. A hash of a device identifier may also be stored to prevent duplicate counting from the same device. Tapping a share button alone is not counted; a referral is counted only after a different friend successfully signs in.</p>
 
     <h3>Manual payment</h3>
-    <p>Access to the Silver version may be unlocked by a manual payment, for example through Bit or PayBox, or by referring three friends who sign in. Payment itself takes place outside the app with the payment provider. The app stores an approval request containing the Telegram user ID, display name, masked phone number, payment method, amount, status, and request time so an administrator can review and approve or reject access. The app does not collect credit-card numbers or bank-account details.</p>
+    <p>Access to the Silver version may be unlocked by a manual payment, for example through Bit or PayBox, or by referring three friends who sign in. Payment itself takes place outside the app with the payment provider. The app stores an approval request containing the Telegram user ID, display name, the full phone number the payment was sent from (so the administrator can verify the transfer; administrator-only access), payment method, amount, status, and request time so an administrator can review and approve or reject access. The app does not collect credit-card numbers or bank-account details.</p>
 
     <h3>Zix AI</h3>
     <p>When the user runs Zix AI, the text they send, or the chat content they choose to summarize or translate, is sent to an external AI provider to generate a response. Use this feature only with content you are willing to send to an external provider. Do not send passwords, verification codes, or other sensitive information through it.</p>

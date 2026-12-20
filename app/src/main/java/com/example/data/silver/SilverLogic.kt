@@ -19,6 +19,14 @@ object SilverLogic {
     const val PRICE_SHEKELS = 4
     const val SITE_URL = "https://nwmms8609-dot.github.io/zixgram/"
 
+    // No public Bit/PayBox deep link accepts a phone+amount, so the gate
+    // copies the number and opens the payment app itself (store fallback).
+    const val BIT_PACKAGE = "com.bnhp.payments.paymentsapp"
+    const val PAYBOX_PACKAGE = "com.payboxapp"
+
+    fun paymentPackage(method: String): String =
+        if (method.trim().lowercase() == "paybox") PAYBOX_PACKAGE else BIT_PACKAGE
+
     /** Unambiguous alphabet: no 0/O, 1/I/L. */
     const val CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
     const val CODE_LENGTH = 8

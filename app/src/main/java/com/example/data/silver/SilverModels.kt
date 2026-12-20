@@ -38,6 +38,8 @@ data class SilverPaymentDoc(
     val telegramUserId: Long = 0,
     val displayName: String = "",
     val phoneMasked: String = "",
+    /** Full number the payer sent from, shown only in the admin panel. */
+    val senderPhone: String = "",
     val method: String = "bit",
     val amountShekels: Int = 4,
     val status: String = "pending",
@@ -53,7 +55,8 @@ data class SilverReferralDoc(
     val createdAtMs: Long = 0
 )
 
-/** `app_config/silver_payment` — where/how a user pays the 4 shekels. */
+/** `app_config/silver_payment` — one phone number pays via Bit or PayBox.
+ * [payboxLink] is legacy: kept empty for old Firestore rules, never shown. */
 data class SilverPaymentConfig(
     val amountShekels: Int = 4,
     val bitPhone: String = "",

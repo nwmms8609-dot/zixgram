@@ -2271,7 +2271,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun requestSilverPayment(method: String) {
+    fun requestSilverPayment(method: String, senderPhone: String = "") {
         val profile = uiState.value.profile
         val st = _silverState.value
         if (profile.userId <= 0L) return
@@ -2291,7 +2291,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
                 referralCount = st.referralCount,
                 access = st.access
             )
-            val res = silverRepo.requestPayment(user, method)
+            val res = silverRepo.requestPayment(user, method, senderPhone)
             _silverState.value = _silverState.value.copy(busy = false)
             res.onSuccess {
                 _silverState.value = _silverState.value.copy(

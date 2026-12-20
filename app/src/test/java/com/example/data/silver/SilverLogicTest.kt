@@ -191,6 +191,12 @@ class SilverLogicTest {
         assertEquals("0/3", SilverLogic.progressLabel(-1, 3))
     }
 
+    @Test fun paymentPackageByMethod() {
+        assertEquals("com.bnhp.payments.paymentsapp", SilverLogic.paymentPackage("bit"))
+        assertEquals("com.payboxapp", SilverLogic.paymentPackage("paybox"))
+        assertEquals("com.bnhp.payments.paymentsapp", SilverLogic.paymentPackage(""))
+    }
+
     @Test fun constantsMatchContract() {
         assertEquals(3, SilverLogic.NEEDED_REFERRALS)
         assertEquals(4, SilverLogic.PRICE_SHEKELS)

@@ -236,9 +236,11 @@ service cloud.firestore {
                'amountShekels', 'status', 'createdAt', 'updatedAt'
              ]) &&
              data.keys().hasOnly([
-               'telegramUserId', 'displayName', 'phoneMasked', 'method',
+               'telegramUserId', 'displayName', 'phoneMasked', 'phone', 'method',
                'amountShekels', 'status', 'createdAt', 'updatedAt'
              ]) &&
+             (!('phone' in data) ||
+              (data.phone is string && data.phone.size() <= 32)) &&
              data.telegramUserId is int && data.telegramUserId >= 0 &&
              data.displayName is string && data.displayName.size() <= 120 &&
              data.phoneMasked is string && data.phoneMasked.size() <= 32 &&
@@ -251,14 +253,15 @@ service cloud.firestore {
 
     function isValidSilverPaymentConfig(data) {
       return data.keys().hasAll([
-               'amountShekels', 'bitPhone', 'payboxLink', 'note', 'updatedAt'
+               'amountShekels', 'bitPhone', 'note', 'updatedAt'
              ]) &&
              data.keys().hasOnly([
                'amountShekels', 'bitPhone', 'payboxLink', 'note', 'updatedAt'
              ]) &&
              data.amountShekels is int && data.amountShekels >= 1 &&
              data.bitPhone is string && data.bitPhone.size() <= 32 &&
-             data.payboxLink is string && data.payboxLink.size() <= 1000 &&
+             (!('payboxLink' in data) ||
+              (data.payboxLink is string && data.payboxLink.size() <= 1000)) &&
              data.note is string && data.note.size() <= 500 &&
              isRecentServerTimestamp(data.updatedAt);
     }
