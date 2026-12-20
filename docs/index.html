@@ -35,6 +35,9 @@
   #saveBtn{background:#2aabee;color:#fff}
   #resetBtn{background:rgba(255,255,255,.12);color:#fff}
   #closeBtn{background:transparent;color:#7fc7f2}
+  #unlockBtn{background:#2aabee;color:#fff}
+  #lockBtn{background:rgba(255,255,255,.12);color:#fff}
+  #codeError{color:#ff8a8a;font-size:14px;display:none;margin-top:10px}
 </style>
 </head>
 <body>
@@ -53,6 +56,17 @@
 <div id="adminPanel" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
   <div class="panel">
     <h2 id="adminTitle">ניהול קישורים</h2>
+    <div id="lockSection">
+      <p class="note">הכנס את קוד הניהול. הקוד נדרש פעם אחת בלבד במכשיר הזה — בפעם הבאה הפאנל ייפתח בלי קוד.</p>
+      <label for="codeInput">קוד ניהול</label>
+      <input id="codeInput" type="password" autocomplete="current-password">
+      <p id="codeError">הקוד שגוי, נסה שוב.</p>
+      <div class="actions">
+        <button id="unlockBtn" type="button">פתח</button>
+        <button id="closeLockBtn" type="button" style="background:transparent;color:#7fc7f2">סגור</button>
+      </div>
+    </div>
+    <div id="adminSection" style="display:none">
     <p class="note">השינויים כאן נשמרים במכשיר הזה בלבד. כדי לעדכן את הקישורים לכל המבקרים, בקש משושי לעדכן את האתר — קישור ההורדה כבר מצביע תמיד על הקובץ המעודכן ביותר.</p>
     <label for="downloadInput">קישור הורדת APK</label>
     <input id="downloadInput" type="url" inputmode="url">
@@ -63,7 +77,9 @@
     <div class="actions">
       <button id="saveBtn" type="button">שמור</button>
       <button id="resetBtn" type="button">איפוס לברירות מחדל</button>
+      <button id="lockBtn" type="button">נעילה / יציאה</button>
       <button id="closeBtn" type="button">סגור</button>
+    </div>
     </div>
   </div>
 </div>
@@ -76,6 +92,28 @@
     tiktok: "https://www.tiktok.com/@.zix36"
   };
   var KEY = "zixgram-site-links";
+  var UNLOCK_KEY = "zixgram-admin-unlocked";
+  var CODE_HASH = "0e3b24651a8795a721d389bedd0e0d443ed776abea67cdd83ea331e970143f84";
+  function isUnlocked(){
+    try { return localStorage.getItem(UNLOCK_KEY) === "1"; } catch(e){ return false; }
+  }
+  function showAdmin(){
+    document.getElementById("lockSection").style.display = "none";
+    document.getElementById("adminSection").style.display = "block";
+  }
+  function showLock(){
+    document.getElementById("adminSection").style.display = "none";
+    document.getElementById("lockSection").style.display = "block";
+    document.getElementById("codeError").style.display = "none";
+    document.getElementById("codeInput").value = "";
+  }
+  function sha256Hex(text){
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(function(buf){
+      return Array.prototype.map.call(new Uint8Array(buf), function(b){
+        return ("0" + b.toString(16)).slice(-2);
+      }).join("");
+    });
+  }
   function load(){
     try {
       var saved = JSON.parse(localStorage.getItem(KEY) || "{}");
@@ -98,7 +136,31 @@
   apply(load());
   document.getElementById("settingsBtn").addEventListener("click", function(){
     apply(load());
+    if(isUnlocked()){ showAdmin(); } else { showLock(); }
     panel.classList.add("open");
+    if(!isUnlocked()) document.getElementById("codeInput").focus();
+  });
+  function tryUnlock(){
+    var code = document.getElementById("codeInput").value;
+    sha256Hex(code).then(function(hash){
+      if(hash === CODE_HASH){
+        try { localStorage.setItem(UNLOCK_KEY, "1"); } catch(e){}
+        showAdmin();
+      } else {
+        document.getElementById("codeError").style.display = "block";
+      }
+    });
+  }
+  document.getElementById("unlockBtn").addEventListener("click", tryUnlock);
+  document.getElementById("codeInput").addEventListener("keydown", function(e){
+    if(e.key === "Enter") tryUnlock();
+  });
+  document.getElementById("closeLockBtn").addEventListener("click", function(){
+    panel.classList.remove("open");
+  });
+  document.getElementById("lockBtn").addEventListener("click", function(){
+    try { localStorage.removeItem(UNLOCK_KEY); } catch(e){}
+    panel.classList.remove("open");
   });
   document.getElementById("closeBtn").addEventListener("click", function(){
     panel.classList.remove("open");
