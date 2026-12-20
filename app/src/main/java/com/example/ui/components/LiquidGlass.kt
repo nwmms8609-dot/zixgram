@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -517,23 +518,44 @@ object ZixNavGeometry {
      */
     fun displayTarget(activeIndex: Int, dragIndex: Float?): Float =
         dragIndex ?: activeIndex.toFloat()
+
+    /**
+     * Liquid stretch of the travelling pill, ported from the regular
+     * version's nav: the faster the pill moves (tabs per second) the
+     * wider it stretches, capped so it never swallows a neighbour,
+     * and it squashes vertically in proportion (constant-ish area).
+     * At rest both are exactly 1 — the pill is a plain capsule.
+     */
+    fun stretchForVelocity(tabsPerSecond: Float): Float =
+        1f + (abs(tabsPerSecond) * 0.06f).coerceAtMost(0.28f)
+
+    fun squashForStretch(stretch: Float): Float =
+        1f - (stretch - 1f) * 0.45f
+}
+
+/**
+ * Bottom-nav metrics from the regular version (StyleGuard): a 68dp
+ * floating capsule, 4dp inner padding, and a selection pill a touch
+ * wider than its tab (tab + 7.55dp) so the glass lens overlaps the
+ * neighbouring tabs' edges like iOS instead of ending flush.
+ */
+object ZixNavMetrics {
+    val barHeight = 68.dp
+    val innerPadding = 4.dp
+    val pillExtraWidth = 7.55.dp
+    val horizontalMargin = 14.dp
 }
 
 /**
  * iOS liquid-glass bottom navigation.
  *
  * The bar itself is real glass: backdrop blur of the screen behind it,
- * translucent tint, rim highlight. The selection is a glass pill that
- * becomes a clear lens while held: it grows past the bar (74dp tall
- * against the bar's 68dp, tab width + 7.55dp wide), trails the finger
- * on a critically damped spring instead of snapping to it, squashes
- * with its own velocity, and magnifies + recolours the icons under it
- * (a selected-colour copy of the tab row, clipped to the lens bounds,
- * over the regular row — so a half-covered icon is half selected).
- * Dragging past either end rubber-bands; release projects the finger
- * velocity and springs to the nearest tab, ticking haptically as the
- * lens crosses each tab. A plain tap lifts the pill ~7dp, glides it
- * over and lands it on the tapped tab.
+ * translucent tint, rim highlight. The selection pill is a real AGSL
+ * lens (Indicator recipe) at the regular version's metrics — 68dp
+ * capsule bar, 4dp inner padding, pill tab + 7.55dp wide — and it
+ * stretches/squashes with its own travel velocity like liquid.
+ * Position stays DERIVED from the active tab (the 4.4 reliability
+ * fix): tap selects, no drag state, nothing to strand the pill.
  */
 @Composable
 fun ZixLiquidBottomBar(
@@ -556,38 +578,76 @@ fun ZixLiquidBottomBar(
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
         label = "navPillIndex"
     )
+    // Velocity of the travelling pill (tabs/second), derived from the
+    // animated index itself — no second animation to cancel. It only
+    // stretches the lens; it can never move where the pill rests.
+    var pillVelocity by remember { mutableStateOf(0f) }
+    var lastPillIndex by remember { mutableStateOf(pillIndex) }
+    var lastPillTimeMs by remember { mutableStateOf(0L) }
+    LaunchedEffect(pillIndex) {
+        val nowMs = System.nanoTime() / 1_000_000L
+        val dtMs = nowMs - lastPillTimeMs
+        if (lastPillTimeMs != 0L && dtMs in 1..250) {
+            pillVelocity = (pillIndex - lastPillIndex) * 1000f / dtMs
+        }
+        lastPillIndex = pillIndex
+        lastPillTimeMs = nowMs
+        // Each new frame cancels this; once the pill settles the
+        // velocity decays and the lens relaxes back to a capsule.
+        delay(90)
+        pillVelocity = 0f
+    }
+    val pillStretch by animateFloatAsState(
+        targetValue = ZixNavGeometry.stretchForVelocity(pillVelocity),
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 250f),
+        label = "navPillStretch"
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = ZixNavMetrics.horizontalMargin)
             .padding(bottom = if (floatingEnabled) 12.dp else 8.dp),
         contentAlignment = Alignment.Center
     ) {
         LiquidGlassSurface(
-            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().height(64.dp),
-            shape = RoundedCornerShape(32.dp),
+            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
+                .height(ZixNavMetrics.barHeight),
+            shape = RoundedCornerShape(percent = 50),
             glassEnabled = glassEnabled,
             translucent = true,
             recipe = ZixGlassRecipe.TabBar
         ) {
-            BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(ZixNavMetrics.innerPadding)) {
                 val tabWidth = maxWidth / zixNavTabs.size
                 val density = LocalDensity.current
                 val barWidthPx = with(density) { maxWidth.toPx() }
                 val tabWidthPx = with(density) { tabWidth.toPx() }
+                val pillWidth = tabWidth + ZixNavMetrics.pillExtraWidth
+                val pillWidthPx = with(density) { pillWidth.toPx() }
                 val centreXPx = ZixNavGeometry.tabCentreX(pillIndex, barWidthPx, zixNavTabs.size, isRtl)
-                Box(
-                    Modifier
-                        .absoluteOffset { IntOffset((centreXPx - tabWidthPx / 2f).roundToInt(), 0) }
-                        .width(tabWidth)
+                // The selection lens: real AGSL glass (Indicator recipe)
+                // sampling the backdrop through the local engine, with the engine's
+                // own fallback (blur on API 31-32, tint+rim below).
+                // Glass off / performance mode -> flat capsule tint.
+                LiquidGlassSurface(
+                    modifier = Modifier
+                        .absoluteOffset {
+                            IntOffset((centreXPx - pillWidthPx / 2f).roundToInt(), 0)
+                        }
+                        .width(pillWidth)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(
-                            if (c.isDark) Color.White.copy(alpha = 0.22f)
-                            else Color.Black.copy(alpha = 0.14f)
-                        )
-                )
+                        .graphicsLayer {
+                            scaleX = pillStretch
+                            scaleY = ZixNavGeometry.squashForStretch(pillStretch)
+                        },
+                    shape = RoundedCornerShape(percent = 50),
+                    glassEnabled = glassEnabled,
+                    translucent = true,
+                    recipe = ZixGlassRecipe.Indicator,
+                    chromaticAberration =
+                        if (abs(pillVelocity) > 0.5f) 1f else 0f
+                ) {}
                 ZixNavTabRow(
                     accent = false,
                     activeIndex = activeIndex,

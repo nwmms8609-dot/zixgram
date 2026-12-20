@@ -43,6 +43,22 @@ class ZixNavGeometryTest {
         assertEquals(1.5f, ZixNavGeometry.displayTarget(3, 1.5f), 0.01f)
         assertEquals(0f, ZixNavGeometry.displayTarget(0, null), 0.01f)
     }
+    @Test fun pillStretchGrowsWithVelocityAndCaps() {
+        assertEquals(1f, ZixNavGeometry.stretchForVelocity(0f), 0.001f)
+        assertTrue(ZixNavGeometry.stretchForVelocity(2f) > 1f)
+        // Direction does not matter, only speed.
+        assertEquals(
+            ZixNavGeometry.stretchForVelocity(2f),
+            ZixNavGeometry.stretchForVelocity(-2f), 0.001f
+        )
+        assertEquals(1.28f, ZixNavGeometry.stretchForVelocity(100f), 0.001f)
+    }
+    @Test fun pillSquashKeepsAreaAndRestsAtOne() {
+        assertEquals(1f, ZixNavGeometry.squashForStretch(1f), 0.001f)
+        val stretch = ZixNavGeometry.stretchForVelocity(3f)
+        assertTrue(ZixNavGeometry.squashForStretch(stretch) < 1f)
+        assertTrue(ZixNavGeometry.squashForStretch(stretch) > 0.8f)
+    }
     @Test fun indexAndCentreRoundTrip() {
         for (rtl in listOf(true, false)) for (i in 0..3) {
             val x = ZixNavGeometry.tabCentreX(i.toFloat(), 400f, 4, rtl)
