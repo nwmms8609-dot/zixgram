@@ -955,7 +955,7 @@ fun ChatDetailScreen(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (selectedMessageIds.isNotEmpty()) {
@@ -973,6 +973,7 @@ fun ChatDetailScreen(
                         onClick = { selectedMessageIds = emptySet() },
                         glassEnabled = glassEnabled,
                         backdrop = chatBackdrop,
+                        buttonSize = 34.dp,
                         modifier = Modifier.testTag("multiselect_close_button")
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -1033,9 +1034,9 @@ fun ChatDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = c.sh, spotColor = c.sh)
+                        .shadow(12.dp, RoundedCornerShape(22.dp), ambientColor = c.sh, spotColor = c.sh)
                         .zixGlass(
-                            shape = RoundedCornerShape(26.dp),
+                            shape = RoundedCornerShape(22.dp),
                             tint = zixGlassContainerColor(c.isDark),
                             useBackdrop = true,
                             backdrop = chatBackdrop,
@@ -1043,7 +1044,7 @@ fun ChatDetailScreen(
                             rimAlpha = if (c.isDark) 0.62f else 0.75f,
                             scrimAlpha = 0f
                         )
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     GlassCircleButton(
@@ -1052,6 +1053,7 @@ fun ChatDetailScreen(
                         onClick = onBack,
                         glassEnabled = glassEnabled,
                         backdrop = chatBackdrop,
+                        buttonSize = 34.dp,
                         modifier = Modifier.testTag("chat_back_button")
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -1069,15 +1071,15 @@ fun ChatDetailScreen(
                             initials = chatSummary?.initials ?: title.take(1).ifBlank { "ז" },
                             avatarPath = chatSummary?.avatarPath,
                             colorIndex = chatSummary?.avatarColorIndex ?: 0,
-                            size = 40.dp,
-                            fontSizeSp = 16
+                            size = 34.dp,
+                            fontSizeSp = 14
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = title,
                                 color = c.ink,
-                                fontSize = 17.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1158,7 +1160,8 @@ fun ChatDetailScreen(
                             onClick = onOpenForumTopics,
                             glassEnabled = glassEnabled,
                         backdrop = chatBackdrop,
-                            modifier = Modifier.testTag("chat_forum_topics_button")
+                            buttonSize = 34.dp,
+                        modifier = Modifier.testTag("chat_forum_topics_button")
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                     }
@@ -1181,7 +1184,8 @@ fun ChatDetailScreen(
                             },
                             glassEnabled = glassEnabled,
                         backdrop = chatBackdrop,
-                            modifier = Modifier.testTag("chat_call_button")
+                            buttonSize = 34.dp,
+                        modifier = Modifier.testTag("chat_call_button")
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                     }
@@ -1197,6 +1201,7 @@ fun ChatDetailScreen(
                         },
                         glassEnabled = glassEnabled,
                         backdrop = chatBackdrop,
+                        buttonSize = 34.dp,
                         modifier = Modifier.testTag("chat_search_toggle")
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1207,7 +1212,8 @@ fun ChatDetailScreen(
                             onClick = { showChatMenu = true },
                             glassEnabled = glassEnabled,
                         backdrop = chatBackdrop,
-                            modifier = Modifier.testTag("chat_header_menu_button")
+                            buttonSize = 34.dp,
+                        modifier = Modifier.testTag("chat_header_menu_button")
                         )
                     }
                 }

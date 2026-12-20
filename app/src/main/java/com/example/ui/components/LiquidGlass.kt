@@ -280,7 +280,8 @@ fun GlassCircleButton(
     glassEnabled: Boolean = true,
     tint: Color = LocalZixColors.current.ink,
     showBackground: Boolean = true,
-    backdrop: ZixBackdropState? = null
+    backdrop: ZixBackdropState? = null,
+    buttonSize: androidx.compose.ui.unit.Dp = 40.dp
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val buttonPressed by interactionSource.collectIsPressedAsState()
@@ -293,8 +294,7 @@ fun GlassCircleButton(
         // Bare white icon, like the Telegram chat-list header.
         Box(
             modifier = modifier
-                .minimumInteractiveComponentSize()
-                .size(40.dp)
+                .size(buttonSize)
                 .zixPressScale(interactionSource)
                 .clip(CircleShape)
                 .clickable(
@@ -308,15 +308,14 @@ fun GlassCircleButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(buttonSize * 0.58f)
             )
         }
         return
     }
     LiquidGlassSurface(
         modifier = modifier
-            .minimumInteractiveComponentSize()
-            .size(40.dp)
+            .size(buttonSize)
             .zixPressScale(interactionSource)
             .clickable(
                 interactionSource = interactionSource,
@@ -337,7 +336,7 @@ fun GlassCircleButton(
             contentDescription = contentDescription,
             tint = tint,
             modifier = Modifier
-                .size(22.dp)
+                .size(buttonSize * 0.55f)
                 .align(Alignment.Center)
         )
     }

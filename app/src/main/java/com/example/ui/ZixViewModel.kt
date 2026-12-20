@@ -14,6 +14,7 @@ import com.example.data.firebase.AppUpdateDoc
 import com.example.data.firebase.ContactLinkItem
 import com.example.data.firebase.FirebaseConnectionStatus
 import com.example.data.firebase.UserReportDoc
+import com.example.data.firebase.ZixAiBotProfile
 import com.example.data.firebase.ZixFirebaseRepository
 import com.example.data.firebase.ZixFirebaseRulesHelper
 import com.example.data.firebase.friendlyFirestoreErrorHebrew
@@ -348,6 +349,106 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             .apply()
         _dismissedOptionalUpdateVersionCode.value = versionCode
     }
+    // Per-chat lock (5.5): locked ids persist in prefs; a chat opened
+    // after unlocking stays open for this app session only.
+    private val unlockedChatIds = mutableSetOf<Long>()
+    private val _pendingLockedChatId = MutableStateFlow<Long?>(null)
+    val pendingLockedChatId: StateFlow<Long?> = _pendingLockedChatId
+    private var pendingLockedTargetMessageId: Long? = null
+
+    fun toggleChatLocked(chat: ChatSummary) {
+        val prefs = uiState.value.prefs
+        val currentlyLocked = chat.id in prefs.lockedChatIds
+        if (!currentlyLocked && !prefs.hasPasscode) {
+            snackbarMessage.value =
+                "קודם הגדירו קוד נעילה בהגדרות ← פרטיות ואבטחה, ואז אפשר לנעול צ’אט"
+            return
+        }
+        viewModelScope.launch { prefsRepo.setChatLocked(chat.id, !currentlyLocked) }
+        if (!currentlyLocked) unlockedChatIds.remove(chat.id)
+        snackbarMessage.value = if (!currentlyLocked) {
+            "הצ’אט ננעל — ייפתח עם קוד או טביעת אצבע"
+        } else {
+            "נעילת הצ’אט בוטלה"
+        }
+    }
+
+    private fun chatNeedsUnlock(chatId: Long): Boolean =
+        chatId in uiState.value.prefs.lockedChatIds && chatId !in unlockedChatIds
+
+    fun cancelLockedChatOpen() {
+        _pendingLockedChatId.value = null
+        pendingLockedTargetMessageId = null
+    }
+
+    fun verifyLockedChatPin(
+        enteredPin: String,
+        onResult: (success: Boolean, errorMessage: String?) -> Unit
+    ) {
+        verifyPasscodeAttempt(enteredPin) { success, err ->
+            if (success) finishLockedChatOpen()
+            onResult(success, err)
+        }
+    }
+
+    fun unlockLockedChatViaBiometric() {
+        unlockViaBiometric()
+        finishLockedChatOpen()
+    }
+
+    private fun finishLockedChatOpen() {
+        val chatId = _pendingLockedChatId.value ?: return
+        val target = pendingLockedTargetMessageId
+        _pendingLockedChatId.value = null
+        pendingLockedTargetMessageId = null
+        unlockedChatIds.add(chatId)
+        openChat(chatId, target)
+    }
+
+    // Multi-account (5.5): each account slot has its own TDLib
+    // database directory (slot 1 keeps the legacy "tdlib" dir).
+    // Switching restarts the process so TDLib opens the other
+    // account's database cleanly; the previous account stays signed
+    // in on its slot.
+    private val accountPrefs =
+        application.getSharedPreferences("zix_accounts", Context.MODE_PRIVATE)
+    val activeAccountSlot: Int
+        get() = accountPrefs.getInt("active_slot", 1).coerceIn(1, 3)
+    val knownAccountSlots: List<Int>
+        get() = (1..3).filter { slot ->
+            slot == activeAccountSlot || accountPrefs.getBoolean("slot_${slot}_used", slot == 1)
+        }
+
+    fun addAccount() {
+        val free = (1..3).firstOrNull { it !in knownAccountSlots }
+        if (free == null) {
+            snackbarMessage.value = "אפשר עד 3 חשבונות במכשיר"
+            return
+        }
+        switchAccountSlot(free)
+    }
+
+    fun switchAccountSlot(slot: Int) {
+        if (slot == activeAccountSlot) return
+        accountPrefs.edit()
+            .putBoolean("slot_${activeAccountSlot}_used", true)
+            .putBoolean("slot_${slot}_used", true)
+            .putInt("active_slot", slot)
+            .commit()
+        restartAppProcess()
+    }
+
+    private fun restartAppProcess() {
+        val context = getApplication<Application>()
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        intent?.addFlags(
+            android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
+        )
+        if (intent != null) context.startActivity(intent)
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
+
     private val translationManager = ZixTranslationManager(
         DefaultTranslationBackend(
             serverMessageTranslator = tdRepo::translateMessageWithTdLib,
@@ -393,6 +494,22 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val zixAiBotProfile: StateFlow<ZixAiBotProfile> = firebaseRepo.observeZixAiBotProfile()
+        .catch { emit(ZixAiBotProfile()) }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ZixAiBotProfile())
+
+    fun saveZixAiBotProfile(profile: ZixAiBotProfile) {
+        viewModelScope.launch {
+            val result = firebaseRepo.saveZixAiBotProfile(profile)
+            snackbarMessage.value = if (result.isSuccess) {
+                "פרופיל הבוט נשמר"
+            } else {
+                "שמירת פרופיל הבוט נכשלה — בדוק הרשאת מנהל"
+            }
+        }
+    }
 
     private val _updatesLoadError = MutableStateFlow(false)
     val updatesLoadError: StateFlow<Boolean> = _updatesLoadError
@@ -1008,6 +1125,11 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openChat(chatId: Long, targetMessageId: Long? = null) {
+        if (chatNeedsUnlock(chatId)) {
+            pendingLockedTargetMessageId = targetMessageId
+            _pendingLockedChatId.value = chatId
+            return
+        }
         if (tdRepo.isChatForum(chatId)) {
             tdRepo.loadChatForumTopics(chatId)
             currentScreen.value = ZixScreen.ForumTopics(chatId)

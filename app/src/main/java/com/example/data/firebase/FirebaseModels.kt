@@ -116,6 +116,26 @@ data class AdminAlertDoc(
     val createdAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+@Immutable
+data class ZixAiBotProfile(
+    val name: String = "Zix AI",
+    val bio: String = "העוזר החכם של 2ixgram — סיכום, תרגום, כתיבה ושאלות.",
+    val personality: String = "",
+    val buttonLabel: String = "",
+    val buttonUrl: String = ""
+) {
+    fun toFirestoreMap(): Map<String, Any> = mapOf(
+        "name" to name.trim().ifBlank { "Zix AI" }.take(60),
+        "bio" to bio.trim().take(500),
+        "personality" to personality.trim().take(2000),
+        "buttonLabel" to buttonLabel.trim().take(60),
+        "buttonUrl" to buttonUrl.trim().take(1000),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}
+
 @Immutable
 data class FirebaseConnectionStatus(
     val isConnected: Boolean = false,

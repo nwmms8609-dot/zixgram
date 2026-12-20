@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
@@ -97,6 +99,10 @@ fun ProfileScreen(
     onToggleTheme: () -> Unit,
     onLogOutClick: () -> Unit,
     onBackToChats: () -> Unit,
+    activeAccountSlot: Int = 1,
+    knownAccountSlots: List<Int> = listOf(1),
+    onAddAccount: () -> Unit = {},
+    onSwitchAccount: (Int) -> Unit = {},
     @Suppress("UNUSED_PARAMETER") animationsEnabled: Boolean = true
 ) {
     BackHandler { onBackToChats() }
@@ -413,6 +419,73 @@ fun ProfileScreen(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     }
+                )
+            }
+        }
+
+        // Accounts: add another Telegram account (own TDLib slot)
+        // and switch between signed-in accounts.
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.card)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "חשבונות",
+                    color = c.ink,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                knownAccountSlots.forEach { slot ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = null,
+                            tint = if (slot == activeAccountSlot) c.ac else c.mut,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = if (slot == activeAccountSlot) {
+                                "חשבון $slot — פעיל עכשיו"
+                            } else {
+                                "חשבון $slot"
+                            },
+                            color = c.ink,
+                            fontSize = 14.5.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (slot != activeAccountSlot) {
+                            ZixGlassButton(
+                                text = "החלף",
+                                onClick = { onSwitchAccount(slot) },
+                                useBackdrop = false,
+                                modifier = Modifier.testTag("profile_switch_account_$slot")
+                            )
+                        }
+                    }
+                }
+                ZixGlassButton(
+                    text = "הוסף חשבון נוסף",
+                    onClick = onAddAccount,
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_add_account_btn")
+                )
+                Text(
+                    text = "החשבון הנוכחי נשאר מחובר. ההחלפה מפעילה את האפליקציה מחדש.",
+                    color = c.mut,
+                    fontSize = 12.sp
                 )
             }
         }

@@ -96,6 +96,17 @@ service cloud.firestore {
              isRecentServerTimestamp(data.updatedAt);
     }
 
+    function isValidZixAiBotConfig(data) {
+      return data.keys().hasAll(['name', 'bio', 'personality', 'buttonLabel', 'buttonUrl', 'updatedAt']) &&
+             data.keys().hasOnly(['name', 'bio', 'personality', 'buttonLabel', 'buttonUrl', 'updatedAt']) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.bio is string && data.bio.size() <= 500 &&
+             data.personality is string && data.personality.size() <= 2000 &&
+             data.buttonLabel is string && data.buttonLabel.size() <= 60 &&
+             data.buttonUrl is string && data.buttonUrl.size() <= 1000 &&
+             isRecentServerTimestamp(data.updatedAt);
+    }
+
     function isValidAppUpdate(data) {
       return data.keys().hasAll([
                'versionCode', 'versionName', 'releaseNotes',
@@ -308,7 +319,10 @@ service cloud.firestore {
                                 isValidContactLinksConfig(request.resource.data)) ||
                                (docId == 'silver_payment' &&
                                 isAdmin() &&
-                                isValidSilverPaymentConfig(request.resource.data));
+                                isValidSilverPaymentConfig(request.resource.data)) ||
+                               (docId == 'zix_ai_bot' &&
+                                isAdmin() &&
+                                isValidZixAiBotConfig(request.resource.data));
       allow delete: if isAdmin();
     }
 

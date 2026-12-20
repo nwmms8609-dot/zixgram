@@ -171,6 +171,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     val callState by viewModel.callState.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val chatAiState by viewModel.chatAiState.collectAsStateWithLifecycle()
+    val pendingLockedChatId by viewModel.pendingLockedChatId.collectAsStateWithLifecycle()
+    val zixAiBotProfile by viewModel.zixAiBotProfile.collectAsStateWithLifecycle()
 
     val chatInfo by viewModel.chatInfo.collectAsStateWithLifecycle()
     val chatMembers by viewModel.chatMembers.collectAsStateWithLifecycle()
@@ -645,6 +647,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         hiddenCount = state.hiddenChatCount,
                                         hiddenChatIds = state.prefs.hiddenChatIds,
                                         onToggleHiddenChat = viewModel::toggleHiddenChat,
+                                        lockedChatIds = state.prefs.lockedChatIds,
+                                        onToggleChatLocked = viewModel::toggleChatLocked,
                                         animationsEnabled = state.prefs.animationsEnabled
                                     )
                                     ZixTab.CONTACTS -> ContactsScreen(
@@ -656,6 +660,10 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onSearchChange = viewModel::setContactsSearchQuery,
                                         onContactClick = viewModel::openContactChat,
                                         onBackToChats = { viewModel.selectTab(ZixTab.CHATS) },
+                                        activeAccountSlot = viewModel.activeAccountSlot,
+                                        knownAccountSlots = viewModel.knownAccountSlots,
+                                        onAddAccount = viewModel::addAccount,
+                                        onSwitchAccount = viewModel::switchAccountSlot,
                                         animationsEnabled = state.prefs.animationsEnabled
                                     )
                                     ZixTab.SETTINGS -> SettingsScreen(
@@ -697,7 +705,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                 }
 
                                 ZixScreen.ZixAi -> ZixAiChatScreen(
-                                    onBack = viewModel::closeZixAi
+                                    onBack = viewModel::closeZixAi,
+                                    botProfile = zixAiBotProfile
                                 )
 
                                 ZixScreen.Downloads -> DownloadsScreen(
@@ -934,7 +943,9 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         silverUsers = adminSilverUsers,
                                         silverPaymentConfig = silverPaymentConfig,
                                         onDecideSilverPayment = viewModel::decideSilverPayment,
-                                        onSaveSilverPaymentConfig = viewModel::saveSilverPaymentConfig
+                                        onSaveSilverPaymentConfig = viewModel::saveSilverPaymentConfig,
+                                        zixAiBotProfile = zixAiBotProfile,
+                                        onSaveZixAiBotProfile = viewModel::saveZixAiBotProfile
                                     )
                                 }
 
@@ -1299,7 +1310,16 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         onConfirmQrLink = viewModel::confirmDesktopQr
                     )
                 }
-                if (state.prefs.hasPasscode && !passcodeUnlocked) {
+                if (pendingLockedChatId != null && state.prefs.hasPasscode) {
+                    AppLockOverlay(
+                        biometricEnabled = true,
+                        lockoutUntilMs = state.prefs.pinLockoutUntilMs,
+                        onVerifyPin = viewModel::verifyLockedChatPin,
+                        onBiometricUnlocked = viewModel::unlockLockedChatViaBiometric,
+                        title = "הצ’אט נעול",
+                        onCancel = viewModel::cancelLockedChatOpen
+                    )
+                } else if (state.prefs.hasPasscode && !passcodeUnlocked) {
                     AppLockOverlay(
                         biometricEnabled = state.prefs.biometricLockEnabled,
                         lockoutUntilMs = state.prefs.pinLockoutUntilMs,

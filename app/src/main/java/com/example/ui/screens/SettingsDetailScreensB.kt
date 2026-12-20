@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.prefs.ZixFeaturesCatalog
 import com.example.data.prefs.ZixPrefsState
@@ -786,7 +787,7 @@ fun StickersPowerHelpSubScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "גרסה 1.0 • מהיר ומאובטח",
+                                    text = "גרסה ${BuildConfig.VERSION_NAME} • מהיר ומאובטח",
                                     color = c.ac,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium

@@ -561,22 +561,46 @@ class TdSettingsRepository(private val tdRepo: TdLibRepository) {
     }
 
     fun saveFolder(detail: FolderDetailUi, onDone: (String?) -> Unit) {
+        // Telegram rejects a folder identical to the main chat list
+        // ("Folder must be different from the main chat list"): a new
+        // folder saved with only a name has no criteria at all. Give
+        // it a real, narrower scope instead of failing.
+        val includesEverything = detail.includeContacts && detail.includeNonContacts &&
+            detail.includeGroups && detail.includeChannels && detail.includeBots &&
+            !detail.excludeMuted && !detail.excludeRead &&
+            detail.includedChatIds.isEmpty() && detail.excludedChatIds.isEmpty()
+        val hasCriteria = detail.includeContacts || detail.includeNonContacts ||
+            detail.includeGroups || detail.includeChannels || detail.includeBots ||
+            detail.excludeMuted || detail.excludeRead ||
+            detail.includedChatIds.isNotEmpty() || detail.excludedChatIds.isNotEmpty()
+        val effective = when {
+            includesEverything -> detail.copy(
+                includeNonContacts = false,
+                includeBots = false
+            )
+            !hasCriteria -> detail.copy(
+                includeContacts = true,
+                includeGroups = true,
+                includeChannels = true
+            )
+            else -> detail
+        }
         val tdFolder = TdApi.ChatFolder(
-            TdApi.ChatFolderName(TdApi.FormattedText(detail.title.trim().take(12), null), true),
+            TdApi.ChatFolderName(TdApi.FormattedText(effective.title.trim().take(12), null), true),
             TdApi.ChatFolderIcon(""),
             -1,
             false,
             longArrayOf(),
-            detail.includedChatIds.toLongArray(),
-            detail.excludedChatIds.toLongArray(),
-            detail.excludeMuted,
-            detail.excludeRead,
-            detail.excludeArchived,
-            detail.includeContacts,
-            detail.includeNonContacts,
-            detail.includeBots,
-            detail.includeGroups,
-            detail.includeChannels
+            effective.includedChatIds.toLongArray(),
+            effective.excludedChatIds.toLongArray(),
+            effective.excludeMuted,
+            effective.excludeRead,
+            effective.excludeArchived,
+            effective.includeContacts,
+            effective.includeNonContacts,
+            effective.includeBots,
+            effective.includeGroups,
+            effective.includeChannels
         )
         val fn: TdApi.Function<*> = if (detail.id <= 0) {
             TdApi.CreateChatFolder(tdFolder)
@@ -585,7 +609,15 @@ class TdSettingsRepository(private val tdRepo: TdLibRepository) {
         }
         tdRepo.sendTd(fn) { res ->
             tdRepo.scope.launch(Dispatchers.Main) {
-                onDone(if (res is TdApi.Error) tdRepo.formatTdError(res) else null)
+                onDone(
+                    if (res is TdApi.Error) {
+                        if (res.message?.contains("different from the main chat list") == true) {
+                            "התיקייה זהה לרשימת הצ’אטים הראשית — בחרו לפחות סוג צ’אט אחד או צ’אטים לכלול"
+                        } else {
+                            tdRepo.formatTdError(res)
+                        }
+                    } else null
+                )
             }
         }
     }

@@ -22,14 +22,17 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +47,7 @@ import com.example.data.firebase.AppUpdateDoc
 import com.example.data.firebase.ContactLinkItem
 import com.example.data.firebase.FirebaseConnectionStatus
 import com.example.data.firebase.UserReportDoc
+import com.example.data.firebase.ZixAiBotProfile
 import com.example.data.firebase.ZixFirebaseRulesHelper
 import com.example.ui.components.ZixGlassButton
 import com.example.ui.components.ZixGlassButtonStyle
@@ -110,7 +114,9 @@ fun AdminPanelSubScreen(
     silverPaymentConfig: com.example.data.silver.SilverPaymentConfig =
         com.example.data.silver.SilverPaymentConfig(),
     onDecideSilverPayment: (com.example.data.silver.SilverPaymentDoc, Boolean) -> Unit = { _, _ -> },
-    onSaveSilverPaymentConfig: (com.example.data.silver.SilverPaymentConfig) -> Unit = {}
+    onSaveSilverPaymentConfig: (com.example.data.silver.SilverPaymentConfig) -> Unit = {},
+    zixAiBotProfile: ZixAiBotProfile = ZixAiBotProfile(),
+    onSaveZixAiBotProfile: (ZixAiBotProfile) -> Unit = {}
 ) {
     val c = LocalZixColors.current
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -265,7 +271,8 @@ fun AdminPanelSubScreen(
                             5,
                             "כסף (${silverPayments.count { it.status == "pending" }})",
                             Icons.Rounded.VerifiedUser
-                        )
+                        ),
+                        Triple(6, "בוט Zix AI", Icons.Rounded.AutoAwesome)
                     )
                     tabs.forEach { (idx, label, icon) ->
                         ZixGlassChip(
@@ -326,6 +333,13 @@ fun AdminPanelSubScreen(
                         onDeleteUpdate = onDeleteUpdate,
                         onEditUpdate = onEditUpdate,
                         onShowMessage = onShowMessage
+                    )
+                }
+                6 -> item {
+                    AdminBotProfileManager(
+                        profile = zixAiBotProfile,
+                        isBusy = isBusy,
+                        onSave = onSaveZixAiBotProfile
                     )
                 }
                 5 -> item {
@@ -408,5 +422,81 @@ private fun AdminUsersListCard(users: List<UserReportDoc>) {
                 if (idx < users.lastIndex) HorizontalDivider(color = c.line)
             }
         }
+    }
+}
+
+
+@Composable
+private fun AdminBotProfileManager(
+    profile: ZixAiBotProfile,
+    isBusy: Boolean,
+    onSave: (ZixAiBotProfile) -> Unit
+) {
+    val c = LocalZixColors.current
+    var name by remember(profile) { mutableStateOf(profile.name) }
+    var bio by remember(profile) { mutableStateOf(profile.bio) }
+    var personality by remember(profile) { mutableStateOf(profile.personality) }
+    var buttonLabel by remember(profile) { mutableStateOf(profile.buttonLabel) }
+    var buttonUrl by remember(profile) { mutableStateOf(profile.buttonUrl) }
+
+    SettingsGroupCard(title = "פרופיל בוט Zix AI") {
+        Text(
+            text = "השם והתיאור מופיעים בפרופיל הבוט בצ'אט. האישיות מתווספת להוראות הבוט בכל תשובה. הכפתור מופיע בפרופיל ופותח את הקישור.",
+            color = c.mut,
+            fontSize = 12.5.sp
+        )
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it.take(60) },
+            label = { Text("שם הבוט") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = bio,
+            onValueChange = { bio = it.take(500) },
+            label = { Text("תיאור בפרופיל") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = personality,
+            onValueChange = { personality = it.take(2000) },
+            label = { Text("אישיות הבוט (איך יענה)") },
+            placeholder = { Text("למשל: ענה בקצרה ועם הומור, כמו חבר") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = buttonLabel,
+            onValueChange = { buttonLabel = it.take(60) },
+            label = { Text("טקסט כפתור בפרופיל") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = buttonUrl,
+            onValueChange = { buttonUrl = it.take(1000) },
+            label = { Text("קישור הכפתור (https://…)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        ZixGlassButton(
+            text = "שמור פרופיל בוט",
+            onClick = {
+                onSave(
+                    ZixAiBotProfile(
+                        name = name.trim().ifBlank { "Zix AI" },
+                        bio = bio.trim(),
+                        personality = personality.trim(),
+                        buttonLabel = buttonLabel.trim(),
+                        buttonUrl = buttonUrl.trim()
+                    )
+                )
+            },
+            enabled = !isBusy,
+            style = ZixGlassButtonStyle.Accent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("admin_bot_profile_save")
+        )
     }
 }

@@ -74,7 +74,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import com.example.data.ai.ZixStopWords
+import com.example.data.firebase.ZixAiBotProfile
+import com.example.ui.components.ZixGlassButton
+import com.example.ui.components.ZixGlassButtonStyle
+import com.example.ui.components.ZixGlassDialog
 import com.example.data.ai.zixAiRemoteReply
 import com.example.data.ai.zixDictionaryTranslate
 import com.example.ui.components.GlassCircleButton
@@ -200,16 +208,27 @@ private val ZixSystemPrompt =
 
 // The provider chain itself lives in data/ai/ZixAiProviders.kt and is
 // shared with ZixAiEngine (whole-chat summarize / translate).
-private fun zixRemoteReply(history: List<ZixAiMessage>): String? =
+private fun zixRemoteReply(
+    history: List<ZixAiMessage>,
+    personality: String = ""
+): String? =
     zixAiRemoteReply(
-        systemPrompt = ZixSystemPrompt,
+        systemPrompt = if (personality.isBlank()) {
+            ZixSystemPrompt
+        } else {
+            ZixSystemPrompt + "\nאישיות שהמנהל הגדיר לך: " + personality
+        },
         turns = history.map { message ->
             (if (message.fromUser) "user" else "assistant") to message.text
         }
     )
 
 @Composable
-fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun ZixAiChatScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    botProfile: ZixAiBotProfile = ZixAiBotProfile()
+) {
     val c = LocalZixColors.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -218,6 +237,8 @@ fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         mutableStateOf(listOf(zixEncodeMessage(false, zixNowTime(), zixGreetingText())))
     }
     var draft by rememberSaveable { mutableStateOf("") }
+    var showBotProfile by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     var rotation by rememberSaveable { mutableIntStateOf(0) }
     var pendingReplies by remember { mutableIntStateOf(0) }
     val isTyping = pendingReplies > 0
@@ -254,7 +275,7 @@ fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         // the real network wait.
         scope.launch {
             try {
-                val reply = withContext(Dispatchers.IO) { zixRemoteReply(history) }
+                val reply = withContext(Dispatchers.IO) { zixRemoteReply(history, botProfile.personality) }
                     ?: zixLocalReply(text, rotationSnapshot)
                 encodedMessages =
                     encodedMessages + zixEncodeMessage(false, zixNowTime(), reply)
@@ -314,11 +335,23 @@ fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             onClick = onBack
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        ZixAiAvatar(sizeDp = 44)
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { showBotProfile = true }
+                                .testTag("zix_ai_profile_button")
+                        ) {
+                            ZixAiAvatar(sizeDp = 40)
+                        }
                         Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showBotProfile = true }
+                        ) {
                             Text(
-                                text = "Zix AI",
+                                text = botProfile.name.ifBlank { "Zix AI" },
                                 color = c.ink,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
@@ -513,6 +546,57 @@ fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         }
                     }
                 }
+            }
+        }
+    }
+    if (showBotProfile) {
+        ZixGlassDialog(onDismiss = { showBotProfile = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ZixAiAvatar(sizeDp = 72)
+                Text(
+                    text = botProfile.name.ifBlank { "Zix AI" },
+                    color = c.ink,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (botProfile.bio.isNotBlank()) {
+                    Text(
+                        text = botProfile.bio,
+                        color = c.mut,
+                        fontSize = 14.sp
+                    )
+                }
+                if (botProfile.buttonLabel.isNotBlank() && botProfile.buttonUrl.isNotBlank()) {
+                    ZixGlassButton(
+                        text = botProfile.buttonLabel,
+                        onClick = {
+                            val url = botProfile.buttonUrl.trim()
+                            val full = if (url.startsWith("http://") || url.startsWith("https://")) {
+                                url
+                            } else {
+                                "https://$url"
+                            }
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(full)))
+                            }
+                        },
+                        style = ZixGlassButtonStyle.Accent,
+                        useBackdrop = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("zix_ai_profile_link_button")
+                    )
+                }
+                ZixGlassButton(
+                    text = "סגור",
+                    onClick = { showBotProfile = false },
+                    useBackdrop = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

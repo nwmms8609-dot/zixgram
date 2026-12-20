@@ -55,6 +55,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -92,6 +94,8 @@ import com.example.data.tdlib.GlobalSearchMessageUi
 import com.example.data.tdlib.PublicChatSearchResultUi
 import com.example.ui.ChatListFilter
 import com.example.ui.components.GlassCircleButton
+import com.example.ui.components.LiquidGlassSurface
+import com.kyant.capsule.ContinuousCapsule
 import com.example.ui.components.ZixGlassButton
 import com.example.ui.components.ZixGlassButtonStyle
 import com.example.ui.components.ZixGlassCheckbox
@@ -159,7 +163,9 @@ fun ChatsScreen(
     // long-press menu labels its action הסתר/הצג by membership in the set.
     hiddenCount: Int = 0,
     hiddenChatIds: Set<Long> = emptySet(),
-    onToggleHiddenChat: (ChatSummary) -> Unit = {}
+    onToggleHiddenChat: (ChatSummary) -> Unit = {},
+    lockedChatIds: Set<Long> = emptySet(),
+    onToggleChatLocked: (ChatSummary) -> Unit = {}
 ) {
     val c = LocalZixColors.current
     var menuExpanded by remember { mutableStateOf(false) }
@@ -812,26 +818,25 @@ fun ChatsScreen(
                     )
                 }
             }
-            Box(
+            // Exactly like the bottom navigation: one real Kyant
+            // glass capsule (TabBar recipe) refracting the chats
+            // underneath, with only the selected tab carrying the
+            // lens bubble. No glass-on-glass chips.
+            LiquidGlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 8.dp)
-                    .zixGlass(
-                        shape = RoundedCornerShape(22.dp),
-                        useBackdrop = true,
-                        backdrop = chatsBackdrop,
-                        recipe = ZixGlassRecipe.NavBar,
-                        tint = zixGlassContainerColor(c.isDark),
-                        sheenAlpha = if (c.isDark) 0.20f else 0.36f,
-                        rimAlpha = if (c.isDark) 0.55f else 0.70f,
-                        dark = c.isDark
-                    )
+                    .padding(horizontal = 14.dp)
+                    .padding(bottom = 8.dp),
+                shape = ContinuousCapsule,
+                glassEnabled = glassEnabled,
+                translucent = true,
+                backdrop = chatsBackdrop,
+                recipe = ZixGlassRecipe.TabBar
             ) {
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(4.dp),
+                        .padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     items(tabs, key = { it.key }, contentType = { "filter_chip" }) { tab ->
@@ -891,93 +896,73 @@ fun ChatsScreen(
         }
     }
 
-    // Long-press action dialog for a chat
+    // Long-press menu: in-window Kyant glass overlay (real
+    // refraction of the chats behind it), not a flat AlertDialog.
     actionTargetChat?.let { target ->
         val isUnread = target.unreadCount > 0 || target.isMarkedAsUnread
-        AlertDialog(
-            onDismissRequest = { actionTargetChat = null },
-            containerColor = c.card,
-            shape = RoundedCornerShape(28.dp),
-            title = {
-                Text(
-                    text = target.title,
-                    color = c.ink,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ChatContextActionRow(
-                        icon = Icons.Rounded.PushPin,
-                        label = if (target.isPinned) "בטל נעיצת צ’אט" else "נעץ צ’אט",
-                        onClick = {
-                            onPinChat(target)
-                            actionTargetChat = null
-                        }
-                    )
-                    ChatContextActionRow(
-                        icon = if (target.isMuted) Icons.Rounded.NotificationsActive else Icons.AutoMirrored.Rounded.VolumeOff,
-                        label = if (target.isMuted) "בטל השתקה" else "השתק התראות",
-                        onClick = {
-                            onMuteChat(target)
-                            actionTargetChat = null
-                        }
-                    )
-                    ChatContextActionRow(
-                        icon = if (isUnread) Icons.Rounded.MarkChatRead else Icons.Rounded.MarkChatUnread,
-                        label = if (isUnread) "סמן כנקרא" else "סמן כלא נקרא",
-                        onClick = {
-                            onToggleReadChat(target)
-                            actionTargetChat = null
-                        }
-                    )
-                    ChatContextActionRow(
-                        icon = if (target.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
-                        label = if (target.isArchived) "הוצא מהארכיון" else "העבר לארכיון",
-                        onClick = {
-                            onArchiveChat(target)
-                            actionTargetChat = null
-                        }
-                    )
-                    val targetHidden = target.id in hiddenChatIds ||
-                        selectedFilter is ChatListFilter.Hidden
-                    ChatContextActionRow(
-                        icon = if (targetHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        label = if (targetHidden) "הצג צ’אט" else "הסתר צ’אט",
-                        onClick = {
-                            onToggleHiddenChat(target)
-                            actionTargetChat = null
-                        }
-                    )
-                    ChatContextActionRow(
-                        icon = Icons.Rounded.CreateNewFolder,
-                        label = "הוסף לתיקייה",
-                        onClick = {
-                            actionTargetChat = null
-                            folderPickerChat = target
-                        }
-                    )
-                    ChatContextActionRow(
-                        icon = Icons.Rounded.DeleteOutline,
-                        label = "מחק צ’אט",
-                        tint = ZixDangerRed,
-                        onClick = {
-                            actionTargetChat = null
-                            deleteConfirmChat = target
-                        }
-                    )
-                }
-            },
-            confirmButton = {
-                ZixGlassButton(
-                    text = "סגור",
-                    onClick = { actionTargetChat = null },
-                    useBackdrop = false
-                )
-            }
-        )
+        val targetLocked = target.id in lockedChatIds
+        ZixGlassMenuOverlay(
+            expanded = true,
+            onDismiss = { actionTargetChat = null },
+            backdrop = chatsBackdrop,
+            alignment = Alignment.Center,
+            topPadding = 0.dp,
+            minWidth = 300.dp,
+            maxWidth = 360.dp
+        ) {
+            Text(
+                text = target.title,
+                color = c.ink,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+            )
+            ChatContextActionRow(
+                icon = Icons.Rounded.PushPin,
+                label = if (target.isPinned) "בטל נעיצת צ’אט" else "נעץ צ’אט",
+                onClick = { onPinChat(target); actionTargetChat = null }
+            )
+            ChatContextActionRow(
+                icon = if (target.isMuted) Icons.Rounded.NotificationsActive else Icons.AutoMirrored.Rounded.VolumeOff,
+                label = if (target.isMuted) "בטל השתקה" else "השתק התראות",
+                onClick = { onMuteChat(target); actionTargetChat = null }
+            )
+            ChatContextActionRow(
+                icon = if (isUnread) Icons.Rounded.MarkChatRead else Icons.Rounded.MarkChatUnread,
+                label = if (isUnread) "סמן כנקרא" else "סמן כלא נקרא",
+                onClick = { onToggleReadChat(target); actionTargetChat = null }
+            )
+            ChatContextActionRow(
+                icon = if (target.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                label = if (target.isArchived) "הוצא מהארכיון" else "העבר לארכיון",
+                onClick = { onArchiveChat(target); actionTargetChat = null }
+            )
+            ChatContextActionRow(
+                icon = if (targetLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                label = if (targetLocked) "בטל נעילת צ’אט" else "נעל צ’אט (קוד / טביעת אצבע)",
+                onClick = { onToggleChatLocked(target); actionTargetChat = null }
+            )
+            val targetHidden = target.id in hiddenChatIds ||
+                selectedFilter is ChatListFilter.Hidden
+            ChatContextActionRow(
+                icon = if (targetHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                label = if (targetHidden) "הצג צ’אט" else "הסתר צ’אט",
+                onClick = { onToggleHiddenChat(target); actionTargetChat = null }
+            )
+            ChatContextActionRow(
+                icon = Icons.Rounded.CreateNewFolder,
+                label = "הוסף לתיקייה",
+                onClick = { actionTargetChat = null; folderPickerChat = target }
+            )
+            ChatContextActionRow(
+                icon = Icons.Rounded.DeleteOutline,
+                label = "מחק צ’אט",
+                tint = ZixDangerRed,
+                onClick = { actionTargetChat = null; deleteConfirmChat = target }
+            )
+        }
     }
 
     // Folder picker dialog
@@ -1225,15 +1210,11 @@ private fun FilterChipTab(
 ) {
     val c = LocalZixColors.current
     val chipInteraction = remember(title) { MutableInteractionSource() }
-    // Every chip is real Kyant glass over the chat list (the
-    // backdrop is provided by the floating header composition):
-    // unselected chips refract with the button recipe, the
-    // selected one gets the stronger indicator lens + accent
-    // tint. Before, unselected chips had useBackdrop=false and a
-    // transparent tint, which the flat fallback rendered as
-    // near-opaque black pills — not glass at all.
+    // Like the bottom nav: the capsule is the glass, unselected
+    // tabs are plain text on it, the selected tab is the lens
+    // bubble. Glass-on-glass chips read as fake grey pills.
     val textColor by animateColorAsState(
-        targetValue = if (selected) (if (c.isDark) ZixSelectedTextDark else c.ac) else c.mut,
+        targetValue = if (selected) c.ac else c.ink,
         animationSpec = if (animationsEnabled) {
             tween(ZixAnim.TabDurationMs, easing = ZixAnim.Decelerate)
         } else {
@@ -1243,27 +1224,27 @@ private fun FilterChipTab(
     )
     Box(
         modifier = modifier
-            .height(32.dp)
+            .height(34.dp)
             .zixPressScale(chipInteraction)
-            .zixGlass(
-                shape = RoundedCornerShape(16.dp),
-                useBackdrop = true,
-                recipe = if (selected) ZixGlassRecipe.Indicator else ZixGlassRecipe.Button,
-                tint = if (selected) {
-                    c.ac.copy(alpha = if (c.isDark) 0.22f else 0.16f)
+            .then(
+                if (selected) {
+                    Modifier.zixGlass(
+                        shape = ContinuousCapsule,
+                        useBackdrop = true,
+                        recipe = ZixGlassRecipe.Indicator,
+                        tint = c.ac.copy(alpha = if (c.isDark) 0.14f else 0.10f),
+                        sheenAlpha = 0.30f,
+                        rimAlpha = 0.55f,
+                        scrimAlpha = if (c.isDark) 0.24f else 0.08f,
+                        dark = c.isDark
+                    )
                 } else {
-                    zixGlassContainerColor(c.isDark)
-                },
-                sheenAlpha = if (selected) 0.30f else 0.18f,
-                rimAlpha = if (selected) 0.65f else 0.40f,
-                scrimAlpha = if (c.isDark) 0.10f else 0.03f,
-                dark = c.isDark
+                    Modifier
+                }
             )
             .clickable(
                 interactionSource = chipInteraction,
-                indication = zixRipple(
-                    if (c.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
-                ),
+                indication = null,
                 onClick = onClick
             )
             .padding(horizontal = 13.dp),

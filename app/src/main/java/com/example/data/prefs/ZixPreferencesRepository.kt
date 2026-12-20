@@ -100,7 +100,8 @@ data class ZixPrefsState(
     // of the chat list by the UI layer (ids only, nothing is deleted or
     // archived on Telegram's side).
     val ghostReadMode: Boolean = false,
-    val hiddenChatIds: Set<Long> = emptySet()
+    val hiddenChatIds: Set<Long> = emptySet(),
+    val lockedChatIds: Set<Long> = emptySet()
 ) {
     val hasPasscode: Boolean get() = pinSaltBase64.isNotBlank() && pinHashBase64.isNotBlank()
 }
@@ -163,6 +164,7 @@ class ZixPreferencesRepository(private val context: Context) {
         val GLASS_PERFORMANCE = booleanPreferencesKey("zix_glass_performance")
         val GHOST_READ_MODE = booleanPreferencesKey("zix_ghost_read_mode")
         val HIDDEN_CHAT_IDS = stringPreferencesKey("zix_hidden_chat_ids")
+        val LOCKED_CHAT_IDS = stringPreferencesKey("zix_locked_chat_ids")
         fun featureKey(index: Int) = if (index == ZixFeaturesCatalog.IDX_SNOW) {
             booleanPreferencesKey("feature_3_snow")
         } else {
@@ -242,7 +244,8 @@ class ZixPreferencesRepository(private val context: Context) {
             glassClear = prefs[Keys.GLASS_CLEAR] ?: false,
             glassPerformance = prefs[Keys.GLASS_PERFORMANCE] ?: false,
             ghostReadMode = prefs[Keys.GHOST_READ_MODE] ?: false,
-            hiddenChatIds = parseChatIdSet(prefs[Keys.HIDDEN_CHAT_IDS].orEmpty())
+            hiddenChatIds = parseChatIdSet(prefs[Keys.HIDDEN_CHAT_IDS].orEmpty()),
+            lockedChatIds = parseChatIdSet(prefs[Keys.LOCKED_CHAT_IDS].orEmpty())
         )
     }
 
@@ -571,6 +574,15 @@ class ZixPreferencesRepository(private val context: Context) {
             val set = parseChatIdSet(prefs[Keys.HIDDEN_CHAT_IDS].orEmpty()).toMutableSet()
             if (hidden) set.add(chatId) else set.remove(chatId)
             prefs[Keys.HIDDEN_CHAT_IDS] = set.sorted().joinToString(",")
+        }
+    }
+
+    suspend fun setChatLocked(chatId: Long, locked: Boolean) {
+        if (chatId == 0L) return
+        context.zixDataStore.edit { prefs ->
+            val set = parseChatIdSet(prefs[Keys.LOCKED_CHAT_IDS].orEmpty()).toMutableSet()
+            if (locked) set.add(chatId) else set.remove(chatId)
+            prefs[Keys.LOCKED_CHAT_IDS] = set.sorted().joinToString(",")
         }
     }
 

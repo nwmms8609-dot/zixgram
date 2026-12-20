@@ -387,7 +387,14 @@ class TdLibRepository private constructor(
         updateDiagnostics { it.copy(authLogs = snapshot) }
     }
 
-    private fun tdlibBaseDir(): File = File(appContext.filesDir, "tdlib")
+    private fun tdlibBaseDir(): File {
+        // Multi-account: slot 1 keeps the legacy "tdlib" database so
+        // existing installs stay signed in; slots 2/3 get their own.
+        val slot = appContext
+            .getSharedPreferences("zix_accounts", android.content.Context.MODE_PRIVATE)
+            .getInt("active_slot", 1).coerceIn(1, 3)
+        return File(appContext.filesDir, if (slot == 1) "tdlib" else "tdlib_account$slot")
+    }
 
     private fun initClient() {
         tdAuthState = null

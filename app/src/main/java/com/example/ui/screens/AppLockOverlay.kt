@@ -61,10 +61,13 @@ fun AppLockOverlay(
     biometricEnabled: Boolean,
     lockoutUntilMs: Long,
     onVerifyPin: (String, (Boolean, String?) -> Unit) -> Unit,
-    onBiometricUnlocked: () -> Unit
+    onBiometricUnlocked: () -> Unit,
+    title: String = "2ixgram נעול",
+    onCancel: (() -> Unit)? = null
 ) {
-    // Prevent system back from bypassing lock screen
-    BackHandler(enabled = true) {}
+    // Prevent system back from bypassing lock screen; a per-chat
+    // lock can be cancelled back to the chat list instead.
+    BackHandler(enabled = true) { onCancel?.invoke() }
 
     val c = LocalZixColors.current
     val context = LocalContext.current
@@ -175,7 +178,7 @@ fun AppLockOverlay(
             }
 
             Text(
-                text = "2ixgram נעול",
+                text = title,
                 color = c.ink,
                 fontSize = 21.sp,
                 fontWeight = FontWeight.Bold
@@ -302,6 +305,13 @@ fun AppLockOverlay(
                 }
             }
 
+            if (onCancel != null) {
+                ZixGlassButton(
+                    text = "ביטול",
+                    onClick = onCancel,
+                    modifier = Modifier.testTag("chat_lock_cancel_button")
+                )
+            }
             if (canUseBiometric && !isLockedOut) {
                 ZixGlassButton(
                     onClick = { launchBiometric() },

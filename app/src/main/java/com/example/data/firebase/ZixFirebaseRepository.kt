@@ -672,6 +672,50 @@ class ZixFirebaseRepository(context: Context) {
         }
     }
 
+    fun observeZixAiBotProfile(): Flow<ZixAiBotProfile> = callbackFlow {
+        val fs = firestore
+        if (fs == null) {
+            trySend(ZixAiBotProfile())
+            awaitClose { }
+            return@callbackFlow
+        }
+        val reg = fs.collection("app_config").document("zix_ai_bot")
+            .addSnapshotListener { snap, err ->
+                if (err != null) {
+                    trySend(ZixAiBotProfile())
+                    return@addSnapshotListener
+                }
+                if (snap != null && snap.exists()) {
+                    trySend(
+                        ZixAiBotProfile(
+                            name = snap.getString("name").orEmpty().ifBlank { "Zix AI" },
+                            bio = snap.getString("bio").orEmpty(),
+                            personality = snap.getString("personality").orEmpty(),
+                            buttonLabel = snap.getString("buttonLabel").orEmpty(),
+                            buttonUrl = snap.getString("buttonUrl").orEmpty()
+                        )
+                    )
+                } else {
+                    trySend(ZixAiBotProfile())
+                }
+            }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun saveZixAiBotProfile(profile: ZixAiBotProfile): Result<Unit> {
+        val fs = firestore ?: return Result.failure(IllegalStateException("Firestore אינו זמין"))
+        return try {
+            fs.collection("app_config").document("zix_ai_bot")
+                .set(profile.toFirestoreMap()).await()
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            handleFirestoreError(t, OperationType.WRITE, "app_config/zix_ai_bot")
+            Result.failure(t)
+        }
+    }
+
     suspend fun publishAppUpdate(
         versionCode: Long,
         versionName: String,
