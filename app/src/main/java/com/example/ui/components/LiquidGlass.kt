@@ -1,12 +1,10 @@
 package com.example.ui.components
 
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import android.graphics.Bitmap
@@ -28,6 +26,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -45,7 +44,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -89,17 +87,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -113,8 +106,6 @@ import coil.compose.AsyncImage
 import com.example.ZixImageRequests
 import com.example.ui.ZixTab
 import com.example.ui.theme.LocalZixColors
-import com.example.ui.theme.ZixSelectedTextDark
-import com.example.ui.theme.ZixUnreadBadge
 import com.example.ui.theme.ZixAvatarPalette
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -475,8 +466,13 @@ private data class NavTabSpec(
     val testTag: String
 )
 
-// RTL row: first tab sits at the right, like Telegram in Hebrew —
-// chats, contacts, settings, profile (right to left).
+// Silver tab order (right to left in Hebrew RTL): chats, contacts,
+// settings, profile. The bar code below is copied from the regular
+// version (StyleGuard / zixgram-regular, ZixLiquidBottomBar) at
+// Noam's request: same Animatable, same spring, same logical-offset
+// geometry, same stretch math, same metrics and tab row. Only the
+// tab order is the silver one, and the Kyant drawBackdrop lens is
+// rendered through the silver AGSL engine (see note in the bar).
 private val zixNavTabs = listOf(
     NavTabSpec(ZixTab.CHATS, "צ’אטים", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_chats"),
     NavTabSpec(ZixTab.CONTACTS, "אנשי קשר", Icons.Rounded.Group, Icons.Outlined.Group, "nav_contacts"),
@@ -485,77 +481,67 @@ private val zixNavTabs = listOf(
 )
 
 /**
- * Physical-pixel geometry for the tab lens. Pointer coordinates in
- * Compose are always physical (origin top-left), even in RTL, so all
- * lens math is done in physical x: dragging the finger left must move
- * the lens left on screen. In RTL tab 0 (chats) sits at the right, so
- * a smaller physical x means a larger tab index.
+ * The regular version's pill geometry, extracted verbatim as pure
+ * functions so it is unit-testable. All values are in dp in LOGICAL
+ * coordinates (distance from the start edge): Modifier.offset(x)
+ * and the tab Row share the same layout-direction-aware coordinate
+ * system, so the pill and the tabs can never disagree about
+ * direction — in RTL a positive offset moves the pill left, exactly
+ * like the Row lays out later tabs further left. This is why the
+ * regular version's bubble never strands on the wrong tab.
  */
 object ZixNavGeometry {
-    fun tabCentreX(index: Float, barWidthPx: Float, tabCount: Int, isRtl: Boolean): Float {
-        val tabWidthPx = barWidthPx / tabCount
-        return if (isRtl) barWidthPx - (index + 0.5f) * tabWidthPx
-        else (index + 0.5f) * tabWidthPx
+    /** Liquid stretch from travel distance + animation velocity. */
+    fun stretchRatio(
+        activeIndex: Int,
+        currentPos: Float,
+        velocity: Float,
+        reduceMotion: Boolean
+    ): Float {
+        val travelDelta = abs(activeIndex - currentPos).coerceIn(0f, 1.5f)
+        val velocityStretch = (abs(velocity) * 0.045f).coerceIn(0f, 0.36f)
+        return if (reduceMotion) 0f else maxOf(travelDelta * 0.24f, velocityStretch)
     }
 
-    fun indexForX(xPx: Float, barWidthPx: Float, tabCount: Int, isRtl: Boolean): Float {
-        val fraction = xPx / barWidthPx
-        return if (isRtl) (1f - fraction) * tabCount - 0.5f
-        else fraction * tabCount - 0.5f
+    fun pillWidth(tabWidth: Float, stretchRatio: Float): Float =
+        tabWidth * (1f + stretchRatio)
+
+    /** Logical offset of the pill's start edge, clamped inside the bar. */
+    fun pillOffset(
+        maxWidth: Float,
+        tabCount: Int,
+        currentPos: Float,
+        pillWidth: Float
+    ): Float {
+        val tabWidth = maxWidth / tabCount
+        val pillCenter = tabWidth * (currentPos + 0.5f)
+        return (pillCenter - pillWidth / 2f)
+            .coerceIn(0f, (maxWidth - pillWidth).coerceAtLeast(0f))
     }
-
-    /** Tab the pill must rest on after a tap/drag ending at [rawIndex]. */
-    fun settleTarget(rawIndex: Float, tabCount: Int): Int =
-        rawIndex.roundToInt().coerceIn(0, tabCount - 1)
-
-    /**
-     * Where the pill must head on every recomposition: the finger
-     * while dragging, otherwise the active tab itself. Deriving the
-     * target directly from [activeIndex] (instead of syncing an
-     * Animatable from a LaunchedEffect) means the pill can never be
-     * stranded on the previous tab when an effect is skipped or an
-     * animation job is cancelled.
-     */
-    fun displayTarget(activeIndex: Int, dragIndex: Float?): Float =
-        dragIndex ?: activeIndex.toFloat()
-
-    /**
-     * Liquid stretch of the travelling pill, ported from the regular
-     * version's nav: the faster the pill moves (tabs per second) the
-     * wider it stretches, capped so it never swallows a neighbour,
-     * and it squashes vertically in proportion (constant-ish area).
-     * At rest both are exactly 1 — the pill is a plain capsule.
-     */
-    fun stretchForVelocity(tabsPerSecond: Float): Float =
-        1f + (abs(tabsPerSecond) * 0.06f).coerceAtMost(0.28f)
-
-    fun squashForStretch(stretch: Float): Float =
-        1f - (stretch - 1f) * 0.45f
 }
 
 /**
- * Bottom-nav metrics from the regular version (StyleGuard): a 68dp
- * floating capsule, 4dp inner padding, and a selection pill a touch
- * wider than its tab (tab + 7.55dp) so the glass lens overlaps the
- * neighbouring tabs' edges like iOS instead of ending flush.
- */
-object ZixNavMetrics {
-    val barHeight = 68.dp
-    val innerPadding = 4.dp
-    val pillExtraWidth = 7.55.dp
-    val horizontalMargin = 14.dp
-}
-
-/**
- * iOS liquid-glass bottom navigation.
+ * Bottom navigation copied from the regular version
+ * (zixgram-regular `ZixLiquidBottomBar`), line for line in logic,
+ * geometry, animation and tab row.
  *
- * The bar itself is real glass: backdrop blur of the screen behind it,
- * translucent tint, rim highlight. The selection pill is a real AGSL
- * lens (Indicator recipe) at the regular version's metrics — 68dp
- * capsule bar, 4dp inner padding, pill tab + 7.55dp wide — and it
- * stretches/squashes with its own travel velocity like liquid.
- * Position stays DERIVED from the active tab (the 4.4 reliability
- * fix): tap selects, no drag state, nothing to strand the pill.
+ * Two minimal adaptations, both forced:
+ * 1. Tab order stays the silver one (chats at the right in RTL).
+ *    The regular list is reversed, which would flip the tabs; the
+ *    geometry is index-based logical, so it works unchanged with
+ *    either order.
+ * 2. The regular lens is Kyant `drawBackdrop`
+ *    (io.github.kyant0:backdrop:1.0.6 + capsule:2.1.3), which
+ *    requires Compose UI 1.10.3; the silver app is on Compose BOM
+ *    2024.09 (UI 1.7) and upgrading the whole app's Compose for the
+ *    nav bar is exactly the risk rejected before. The pill lens is
+ *    therefore rendered by the silver AGSL engine (zixGlass +
+ *    Indicator recipe, backdrop sampling, chromatic aberration)
+ *    with the regular version's tint alphas and its exact fallback
+ *    (accent-soft fill + white gradient border) when the lens is
+ *    unavailable. ContinuousCapsule becomes
+ *    RoundedCornerShape(percent = 50), and the regular
+ *    reduceMotion flag maps to the silver performance setting.
  */
 @Composable
 fun ZixLiquidBottomBar(
@@ -564,216 +550,186 @@ fun ZixLiquidBottomBar(
     glassEnabled: Boolean,
     floatingEnabled: Boolean,
     onSelectTab: (ZixTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    backdrop: ZixBackdropState? = LocalZixBackdrop.current
 ) {
-    // Simple, reliable pill (4.4 fix): position is DERIVED from the
-    // active tab only. No drag state, no gesture detector, no second
-    // source of truth — the lens/drag machinery kept stranding the
-    // pill under chats while another tab was selected. Tap selects.
     val c = LocalZixColors.current
+    val glassSettings = LocalZixGlassSettings.current
+    val reduceMotion = glassSettings.performance
     val activeIndex = zixNavTabs.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val pillIndex by animateFloatAsState(
-        targetValue = activeIndex.toFloat(),
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-        label = "navPillIndex"
-    )
-    // Velocity of the travelling pill (tabs/second), derived from the
-    // animated index itself — no second animation to cancel. It only
-    // stretches the lens; it can never move where the pill rests.
-    var pillVelocity by remember { mutableStateOf(0f) }
-    var lastPillIndex by remember { mutableStateOf(pillIndex) }
-    var lastPillTimeMs by remember { mutableStateOf(0L) }
-    LaunchedEffect(pillIndex) {
-        val nowMs = System.nanoTime() / 1_000_000L
-        val dtMs = nowMs - lastPillTimeMs
-        if (lastPillTimeMs != 0L && dtMs in 1..250) {
-            pillVelocity = (pillIndex - lastPillIndex) * 1000f / dtMs
+
+    val horizontalMargin = 14.dp
+    val bottomLift = if (floatingEnabled) 14.dp else 10.dp
+
+    val animatedIndex = remember { Animatable(activeIndex.toFloat()) }
+    LaunchedEffect(activeIndex, reduceMotion) {
+        if (reduceMotion) {
+            animatedIndex.snapTo(activeIndex.toFloat())
+        } else {
+            animatedIndex.animateTo(
+                targetValue = activeIndex.toFloat(),
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = 380f
+                )
+            )
         }
-        lastPillIndex = pillIndex
-        lastPillTimeMs = nowMs
-        // Each new frame cancels this; once the pill settles the
-        // velocity decays and the lens relaxes back to a capsule.
-        delay(90)
-        pillVelocity = 0f
     }
-    val pillStretch by animateFloatAsState(
-        targetValue = ZixNavGeometry.stretchForVelocity(pillVelocity),
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 250f),
-        label = "navPillStretch"
-    )
+
+    val canBubbleLens = glassEnabled &&
+        backdrop != null &&
+        !glassSettings.performance &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = ZixNavMetrics.horizontalMargin)
-            .padding(bottom = if (floatingEnabled) 12.dp else 8.dp),
+            .padding(horizontal = horizontalMargin)
+            .padding(bottom = bottomLift),
         contentAlignment = Alignment.Center
     ) {
         LiquidGlassSurface(
-            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
-                .height(ZixNavMetrics.barHeight),
+            modifier = Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .height(68.dp),
             shape = RoundedCornerShape(percent = 50),
             glassEnabled = glassEnabled,
             translucent = true,
+            backdrop = backdrop,
             recipe = ZixGlassRecipe.TabBar
         ) {
-            BoxWithConstraints(Modifier.fillMaxSize().padding(ZixNavMetrics.innerPadding)) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(6.dp)
+            ) {
                 val tabWidth = maxWidth / zixNavTabs.size
-                val density = LocalDensity.current
-                val barWidthPx = with(density) { maxWidth.toPx() }
-                val tabWidthPx = with(density) { tabWidth.toPx() }
-                val pillWidth = tabWidth + ZixNavMetrics.pillExtraWidth
-                val pillWidthPx = with(density) { pillWidth.toPx() }
-                val centreXPx = ZixNavGeometry.tabCentreX(pillIndex, barWidthPx, zixNavTabs.size, isRtl)
-                // The selection lens: real AGSL glass (Indicator recipe)
-                // sampling the backdrop through the local engine, with the engine's
-                // own fallback (blur on API 31-32, tint+rim below).
-                // Glass off / performance mode -> flat capsule tint.
-                LiquidGlassSurface(
+                val currentPos = animatedIndex.value.coerceIn(0f, zixNavTabs.lastIndex.toFloat())
+                val stretchRatio = ZixNavGeometry.stretchRatio(
+                    activeIndex = activeIndex,
+                    currentPos = currentPos,
+                    velocity = animatedIndex.velocity,
+                    reduceMotion = reduceMotion
+                )
+                val pillWidth = tabWidth * (1f + stretchRatio)
+                val pillOffset = ZixNavGeometry.pillOffset(
+                    maxWidth = maxWidth.value,
+                    tabCount = zixNavTabs.size,
+                    currentPos = currentPos,
+                    pillWidth = pillWidth.value
+                ).dp
+
+                // Morphing Apple iOS 26 Liquid Glass lens bubble sliding beneath sharp tab icons
+                Box(
                     modifier = Modifier
-                        .absoluteOffset {
-                            IntOffset((centreXPx - pillWidthPx / 2f).roundToInt(), 0)
-                        }
+                        .offset(x = pillOffset)
                         .width(pillWidth)
                         .fillMaxHeight()
-                        .graphicsLayer {
-                            scaleX = pillStretch
-                            scaleY = ZixNavGeometry.squashForStretch(pillStretch)
-                        },
-                    shape = RoundedCornerShape(percent = 50),
-                    glassEnabled = glassEnabled,
-                    translucent = true,
-                    recipe = ZixGlassRecipe.Indicator,
-                    chromaticAberration =
-                        if (abs(pillVelocity) > 0.5f) 1f else 0f
-                ) {}
-                ZixNavTabRow(
-                    accent = false,
-                    activeIndex = activeIndex,
-                    unreadCount = unreadCount,
-                    isRtl = isRtl,
-                    mutedColor = c.mut,
-                    selectedColor = if (c.isDark) ZixSelectedTextDark else c.ac,
-                    badgeColor = if (c.isDark) ZixUnreadBadge else c.ac,
-                    pressProgress = 0f,
-                    pillIndexValue = pillIndex,
-                    tabWidthPx = tabWidthPx,
-                    onSelectTab = onSelectTab
+                        .testTag("bottom_bar_sliding_pill")
+                        .then(
+                            if (canBubbleLens) {
+                                Modifier.zixGlass(
+                                    shape = RoundedCornerShape(percent = 50),
+                                    tint = c.ac.copy(alpha = if (c.isDark) 0.20f else 0.14f),
+                                    useBackdrop = true,
+                                    backdrop = backdrop,
+                                    recipe = ZixGlassRecipe.Indicator,
+                                    chromaticAberration = 1f,
+                                    rimAlpha = 0.55f,
+                                    dark = c.isDark
+                                )
+                            } else {
+                                Modifier
+                                    .clip(RoundedCornerShape(percent = 50))
+                                    .background(
+                                        c.acs.copy(alpha = if (c.isDark) 0.72f else 0.62f)
+                                    )
+                                    .border(
+                                        width = 0.85.dp,
+                                        brush = Brush.linearGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = if (c.isDark) 0.42f else 0.88f),
+                                                Color.White.copy(alpha = if (c.isDark) 0.12f else 0.28f)
+                                            )
+                                        ),
+                                        shape = RoundedCornerShape(percent = 50)
+                                    )
+                            }
+                        )
                 )
-            }
-        }
-    }
-}
 
-/**
- * One copy of the bottom-bar tab row. The regular copy ([accent] =
- * false) carries the testTags/semantics and muted inactive icons;
- * the accent copy draws selected-colour active icons magnified up
- * to 1.2x under the held lens (Kyant tab scale) and is recorded
- * invisibly for the lens's combined backdrop. It clears its
- * semantics so the tabs are
- * announced once, from the regular copy.
- */
-@Composable
-private fun ZixNavTabRow(
-    accent: Boolean,
-    activeIndex: Int = -1,
-    unreadCount: Int,
-    isRtl: Boolean,
-    mutedColor: Color,
-    selectedColor: Color,
-    badgeColor: Color,
-    pressProgress: Float,
-    pillIndexValue: Float,
-    tabWidthPx: Float,
-    onSelectTab: (ZixTab) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = (if (accent) modifier.clearAndSetSemantics {} else modifier)
-            .fillMaxSize(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        zixNavTabs.forEachIndexed { index, spec ->
-            // How fully the lens covers this tab right now.
-            val coverage = (1f - abs(pillIndexValue - index)).coerceIn(0f, 1f)
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .graphicsLayer {
-                        if (accent) {
-                            val magnify = 1f + 0.2f * pressProgress * coverage
-                            scaleX = magnify
-                            scaleY = magnify
-                        }
-                    }
-                    .then(
-                        if (accent) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .clickable { onSelectTab(spec.tab) }
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    zixNavTabs.forEach { spec ->
+                        val isSelected = spec.tab == activeTab
+                        val itemColor by animateColorAsState(
+                            targetValue = if (isSelected) c.ac else c.ink,
+                            animationSpec = tween(150),
+                            label = "navItemColor"
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(percent = 50))
                                 .testTag(spec.testTag)
-                                .semantics {
-                                    contentDescription = spec.label
-                                    onClick {
-                                        onSelectTab(spec.tab)
-                                        true
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { onSelectTab(spec.tab) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(60.dp)
+                                    .height(28.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isSelected) spec.activeIcon else spec.inactiveIcon,
+                                    contentDescription = spec.label,
+                                    tint = itemColor,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                if (spec.tab == ZixTab.CHATS && unreadCount > 0) {
+                                    val badgeText = if (unreadCount > 99) "\u200E99+" else "\u200E$unreadCount"
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = (-1).dp, y = (-2).dp)
+                                            .clip(RoundedCornerShape(percent = 50))
+                                            .background(c.ac)
+                                            .border(1.dp, Color.White.copy(alpha = 0.78f), RoundedCornerShape(percent = 50))
+                                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            color = Color.White,
+                                            fontSize = 9.sp,
+                                            lineHeight = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
-                        }
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Box(
-                    modifier = Modifier.size(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (index == activeIndex) spec.activeIcon else spec.inactiveIcon,
-                        contentDescription = null,
-                        tint = if (index == activeIndex) selectedColor else mutedColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    if (spec.tab == ZixTab.CHATS && unreadCount > 0) {
-                        val badgeText =
-                            if (unreadCount > 99) "\u200E99+" else "\u200E$unreadCount"
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 0.dp, y = (-4).dp)
-                                .height(16.dp)
-                                .widthIn(min = 16.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(badgeColor)
-                                .padding(horizontal = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                            }
                             Text(
-                                text = badgeText,
-                                color = Color.White,
-                                fontSize = 10.sp,
-                                lineHeight = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                                text = spec.label,
+                                color = itemColor,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
-                Text(
-                    text = spec.label,
-                    color = if (index == activeIndex) selectedColor else mutedColor,
-                    fontSize = 11.5.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = if (index == activeIndex) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
             }
         }
     }
