@@ -506,6 +506,17 @@ object ZixNavGeometry {
     /** Tab the pill must rest on after a tap/drag ending at [rawIndex]. */
     fun settleTarget(rawIndex: Float, tabCount: Int): Int =
         rawIndex.roundToInt().coerceIn(0, tabCount - 1)
+
+    /**
+     * Where the pill must head on every recomposition: the finger
+     * while dragging, otherwise the active tab itself. Deriving the
+     * target directly from [activeIndex] (instead of syncing an
+     * Animatable from a LaunchedEffect) means the pill can never be
+     * stranded on the previous tab when an effect is skipped or an
+     * animation job is cancelled.
+     */
+    fun displayTarget(activeIndex: Int, dragIndex: Float?): Float =
+        dragIndex ?: activeIndex.toFloat()
 }
 
 /**
@@ -538,27 +549,35 @@ fun ZixLiquidBottomBar(
     val horizontalMargin = 14.dp
     val bottomLift = if (floatingEnabled) 12.dp else 8.dp
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val currentOnSelect by rememberUpdatedState(onSelectTab)
 
-    // Continuous pill position in tab units (0 = first tab, at the right
-    // in RTL). Every move retargets the same spring, preserving
-    // velocity, so the lens trails the finger with a slight lag.
-    val pillIndex = remember { Animatable(activeIndex.toFloat()) }
-    // Tap-travel lift in dp: the pill rises ~7dp while gliding to a
-    // tapped tab and lands on arrival.
-    val lift = remember { Animatable(0f) }
+    // Pill target is DERIVED from the active tab on every
+    // recomposition (finger position while dragging, the active tab
+    // otherwise) and animated by animateFloatAsState. The previous
+    // design kept a free Animatable synced by a LaunchedEffect that
+    // was gated on `interacting`, while every pointer event
+    // cancelled and relaunched the animation job; when the settle
+    // job was cancelled its onDone never ran, `interacting` stayed
+    // true forever, the sync effect skipped every later tab change,
+    // and the pill stayed stranded under chats while profile was
+    // selected (Noam's 4.4 screenshot). With a derived target there
+    // is no job to cancel and no gate to get stuck behind.
+    var dragIndex by remember { mutableStateOf<Float?>(null) }
+    val pillIndex by animateFloatAsState(
+        targetValue = ZixNavGeometry.displayTarget(activeIndex, dragIndex),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = 1000f),
+        label = "navPillIndex"
+    )
     var pressed by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
-    var settling by remember { mutableStateOf(false) }
-    // True from finger-down until the settle finishes; gates the
-    // tab-crossing haptic so programmatic tab changes stay silent.
+    // True from finger-down until release; gates the tab-crossing
+    // haptic so programmatic tab changes stay silent. It no longer
+    // gates pill position.
     var interacting by remember { mutableStateOf(false) }
     var lastTargetIndex by remember { mutableStateOf(activeIndex.toFloat()) }
     var lastDragPosition by remember { mutableStateOf<Offset?>(null) }
     val velocityTracker = remember { VelocityTracker() }
-    var pillJob by remember { mutableStateOf<Job?>(null) }
     val held = pressed || dragging
 
     // Held lens growth, 0 = resting pill, 1 = full lens.
@@ -568,40 +587,10 @@ fun ZixLiquidBottomBar(
         label = "navLensPress"
     )
 
-    // Single owner for pill animation: every retarget cancels the
-    // previous job first, so tap/drag/settle/external changes can
-    // never fight over the Animatable and strand the pill on the
-    // wrong tab (the 4.2 bug: profile selected, pill under chats).
-    fun animatePillTo(target: Float, onDone: () -> Unit = {}) {
-        pillJob?.cancel()
-        pillJob = scope.launch {
-            try {
-                pillIndex.animateTo(target, spring(dampingRatio = 1.0f, stiffness = 1000f))
-                onDone()
-            } finally {
-                if (lift.value > 0.01f && !pressed && !dragging) {
-                    lift.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 250f))
-                }
-            }
-        }
-    }
-
-    // Glide to the active tab whenever it changes from outside a
-    // gesture. During a gesture the gesture itself owns the pill and
-    // settles it on the tab it selects, so this must not interfere.
-    LaunchedEffect(activeIndex) {
-        if (!interacting && abs(pillIndex.value - activeIndex) > 0.01f) {
-            if (abs(pillIndex.value - activeIndex) > 0.6f) {
-                scope.launch { lift.animateTo(7f, spring(dampingRatio = 0.7f, stiffness = 250f)) }
-            }
-            animatePillTo(activeIndex.toFloat())
-        }
-    }
-
     // Selection tick as the lens centre crosses each tab.
     LaunchedEffect(Unit) {
-        var lastCrossed = pillIndex.value.roundToInt().coerceIn(0, zixNavTabs.lastIndex)
-        snapshotFlow { pillIndex.value }.collect { value ->
+        var lastCrossed = pillIndex.roundToInt().coerceIn(0, zixNavTabs.lastIndex)
+        snapshotFlow { pillIndex }.collect { value ->
             val nearest = value.roundToInt().coerceIn(0, zixNavTabs.lastIndex)
             if (nearest != lastCrossed) {
                 lastCrossed = nearest
@@ -641,7 +630,7 @@ fun ZixLiquidBottomBar(
                 val tabWidthPx = with(density) { tabWidth.toPx() }
                 val innerHeightPx = with(density) { maxHeight.toPx() }
 
-                val pillValue = pillIndex.value
+                val pillValue = pillIndex
 
                 // Lens geometry (Kyant LiquidBottomTabs): the pill is
                 // exactly tab-sized (56dp tall inside the 64dp bar);
@@ -654,10 +643,6 @@ fun ZixLiquidBottomBar(
                 val lensCentreXPx = ZixNavGeometry.tabCentreX(
                     pillValue, barWidthPx, zixNavTabs.size, isRtl
                 )
-                // The lift belongs to tap travel; while the finger is
-                // still down the lens growth carries the effect, so a
-                // held lens doesn't also float 7dp above the bar.
-                val effectiveLiftDp = 0f
                 val lensCentreYPx = innerHeightPx / 2f
 
                 // Jelly squash from the lens's own velocity: fast
@@ -666,7 +651,7 @@ fun ZixLiquidBottomBar(
                 // back on landing. X is bouncier than Y.
                 val pressedScale = 78f / 56f
                 val baseScale = 1f + (pressedScale - 1f) * pressProgress
-                val velocitySquash = (pillIndex.velocity / 10f).coerceIn(-0.27f, 0.27f)
+                val velocitySquash = ((ZixNavGeometry.displayTarget(activeIndex, dragIndex) - pillValue) / 4f).coerceIn(-0.27f, 0.27f)
                 val lensScaleX by animateFloatAsState(
                     targetValue = baseScale / (1f - (velocitySquash * 0.75f).coerceIn(-0.2f, 0.2f)),
                     animationSpec = spring(dampingRatio = 0.6f, stiffness = 250f),
@@ -695,15 +680,16 @@ fun ZixLiquidBottomBar(
                 }
 
                 fun settleAndSelect(baseIndex: Float) {
-                    settling = true
                     pressed = false
                     dragging = false
+                    interacting = false
                     val target = ZixNavGeometry.settleTarget(baseIndex, zixNavTabs.size)
+                    // Select first, then release the drag override:
+                    // the derived target becomes the newly active
+                    // tab in the same recomposition, so the pill
+                    // springs onto it and rests there.
                     currentOnSelect(zixNavTabs[target].tab)
-                    animatePillTo(target.toFloat()) {
-                        settling = false
-                        interacting = false
-                    }
+                    dragIndex = null
                 }
 
                 val selectedColor = if (c.isDark) ZixSelectedTextDark else c.ac
@@ -726,12 +712,7 @@ fun ZixLiquidBottomBar(
                                 velocityTracker.addPosition(down.uptimeMillis, down.position)
                                 lastDragPosition = down.position
                                 lastTargetIndex = rubberBanded(logicalIndexRaw(down.position.x))
-                                animatePillTo(lastTargetIndex)
-                                if (abs(lastTargetIndex - pillIndex.value) > 0.6f) {
-                                    scope.launch {
-                                        lift.animateTo(7f, spring(dampingRatio = 0.7f, stiffness = 250f))
-                                    }
-                                }
+                                dragIndex = lastTargetIndex
                                 val cancelled = false
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -743,7 +724,7 @@ fun ZixLiquidBottomBar(
                                     velocityTracker.addPosition(change.uptimeMillis, change.position)
                                     lastDragPosition = change.position
                                     lastTargetIndex = rubberBanded(logicalIndexRaw(change.position.x))
-                                    animatePillTo(lastTargetIndex)
+                                    dragIndex = lastTargetIndex
                                 }
                                 if (cancelled) {
                                     settleAndSelect(activeIndex.toFloat())

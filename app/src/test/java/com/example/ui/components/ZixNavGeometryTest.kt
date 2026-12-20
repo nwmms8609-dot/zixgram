@@ -32,6 +32,17 @@ class ZixNavGeometryTest {
         assertEquals(3, target)
         assertEquals(50f, ZixNavGeometry.tabCentreX(target.toFloat(), 400f, 4, true), 0.01f)
     }
+    @Test fun restingTargetIsDerivedFromActiveTabProfileLeftInRtl() {
+        // No drag: the pill target IS the active tab (profile = 3),
+        // whose centre is the leftmost in RTL — never chats (0).
+        val target = ZixNavGeometry.displayTarget(activeIndex = 3, dragIndex = null)
+        assertEquals(3f, target, 0.01f)
+        assertEquals(50f, ZixNavGeometry.tabCentreX(target, 400f, 4, true), 0.01f)
+        // While dragging, the finger wins; on release it is cleared
+        // and the target falls back to the newly active tab.
+        assertEquals(1.5f, ZixNavGeometry.displayTarget(3, 1.5f), 0.01f)
+        assertEquals(0f, ZixNavGeometry.displayTarget(0, null), 0.01f)
+    }
     @Test fun indexAndCentreRoundTrip() {
         for (rtl in listOf(true, false)) for (i in 0..3) {
             val x = ZixNavGeometry.tabCentreX(i.toFloat(), 400f, 4, rtl)
