@@ -99,6 +99,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import com.example.data.ai.ZixAiEngine
 import com.example.data.downloads.ManagedDownload
 import com.example.data.silver.SilverAccess
@@ -393,7 +394,11 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val _updatesLoadError = MutableStateFlow(false)
+    val updatesLoadError: StateFlow<Boolean> = _updatesLoadError
+
     val appUpdates: StateFlow<List<AppUpdateDoc>> = firebaseRepo.observeUpdates()
+        .onEach { _updatesLoadError.value = false }
         .retryWhen { err, attempt ->
             if (err is CancellationException || attempt >= 5) false
             else { delay(2_000L * (attempt + 1)); true }
@@ -402,6 +407,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             val fsErr = generateSequence(err) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
             if (fsErr == null && err is CancellationException) throw err
             Log.w("ZixFirebase", "Error observing updates", fsErr ?: err)
+            _updatesLoadError.value = true
             emit(emptyList())
         }
         .flowOn(Dispatchers.IO)

@@ -792,13 +792,15 @@ class ZixFirebaseRepository(context: Context) {
         val est = DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
         return AppUpdateDoc(
             id = doc.id,
-            versionCode = doc.getLong("versionCode") ?: 0L,
+            versionCode = (doc.get("versionCode") as? Number)?.toLong()
+                ?: (doc.get("versionCode") as? String)?.toLongOrNull() ?: 0L,
             versionName = doc.getString("versionName").orEmpty(),
             releaseNotes = doc.getString("releaseNotes").orEmpty(),
             apkUrl = doc.getString("apkUrl").orEmpty(),
             storagePath = doc.getString("storagePath").orEmpty(),
             fileSizeBytes = doc.getLong("fileSizeBytes") ?: 0L,
-            mandatory = doc.getBoolean("mandatory") ?: false,
+            mandatory = (doc.get("mandatory") as? Boolean)
+                ?: ((doc.get("mandatory") as? String)?.toBooleanStrictOrNull() ?: false),
             createdAt = doc.getTimestamp("createdAt", est),
             updatedAt = doc.getTimestamp("updatedAt", est)
         )

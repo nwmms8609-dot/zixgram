@@ -197,6 +197,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
     val contactLinks by viewModel.contactLinks.collectAsStateWithLifecycle()
     val appUpdates by viewModel.appUpdates.collectAsStateWithLifecycle()
+    val updatesLoadError by viewModel.updatesLoadError.collectAsStateWithLifecycle()
     val activeAlerts by viewModel.activeAlerts.collectAsStateWithLifecycle()
     val isServerAdminVerified by viewModel.isServerAdminVerified.collectAsStateWithLifecycle()
     val isAdminVerifying by viewModel.isAdminVerifying.collectAsStateWithLifecycle()
@@ -887,6 +888,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         glassEnabled = glassEnabled,
                                         contactLinks = contactLinks,
                                         latestUpdate = latestUpdate,
+                                        updatesLoadError = updatesLoadError,
                                         aboutAnnouncements = aboutAnnouncements,
                                         updateDownloadState = updateDownloadState,
                                         onStartUpdateDownload = viewModel::downloadAndInstallUpdate,

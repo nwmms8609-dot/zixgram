@@ -168,6 +168,7 @@ fun AboutZixgramSubScreen(
     glassEnabled: Boolean,
     contactLinks: List<ContactLinkItem> = emptyList(),
     latestUpdate: AppUpdateDoc? = null,
+    updatesLoadError: Boolean = false,
     aboutAnnouncements: List<AnnouncementDoc> = emptyList(),
     updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     onStartUpdateDownload: (AppUpdateDoc) -> Unit = {},
@@ -344,7 +345,8 @@ fun AboutZixgramSubScreen(
                     subtitle = if (hasNewerUpdate && latestUpdate != null) {
                         "זמינה גרסה חדשה: v${latestUpdate.versionName}"
                     } else {
-                        "גרסה נוכחית: ${BuildConfig.VERSION_NAME} (האפליקציה מעודכנת)"
+                        if (updatesLoadError) "גרסה נוכחית: ${BuildConfig.VERSION_NAME} (לא הצלחנו לבדוק עדכונים)"
+                        else "גרסה נוכחית: ${BuildConfig.VERSION_NAME} (האפליקציה מעודכנת)"
                     },
                     testTag = "about_check_updates_button",
                     onClick = { showUpdateDialog = true }
@@ -633,8 +635,11 @@ fun AboutZixgramSubScreen(
                         }
                     } else {
                         Text(
-                            text = "האפליקציה מעודכנת\nגרסה מותקנת: ${BuildConfig.VERSION_NAME} (בנייה ${BuildConfig.VERSION_CODE})",
-                            color = ZixSuccessGreen,
+                            text = if (updatesLoadError)
+                                "לא הצלחנו לבדוק עדכונים מול השרת. נסה שוב בעוד רגע.\nגרסה מותקנת: ${BuildConfig.VERSION_NAME} (בנייה ${BuildConfig.VERSION_CODE})"
+                            else
+                                "האפליקציה מעודכנת\nגרסה מותקנת: ${BuildConfig.VERSION_NAME} (בנייה ${BuildConfig.VERSION_CODE})",
+                            color = if (updatesLoadError) ZixDangerRed else ZixSuccessGreen,
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             lineHeight = 21.sp,
