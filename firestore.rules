@@ -400,6 +400,28 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Website visitor counter: a single public document holding only a
+    // number. Anyone may read it; a write may only create it at 1 or
+    // increment the count by exactly 1, with no other fields. The site
+    // counts each browser once (localStorage flag set only after a
+    // successful increment). Honest limitation: like the silver writes,
+    // this is unauthenticated, so a technical attacker could inflate the
+    // number one request at a time; it cannot be lowered or reset
+    // except by admin.
+    match /site_stats/{docId} {
+      allow get: if docId == 'visitors';
+      allow list: if false;
+      allow create: if docId == 'visitors' &&
+                       request.resource.data.keys().hasOnly(['count']) &&
+                       request.resource.data.count is int &&
+                       request.resource.data.count == 1;
+      allow update: if docId == 'visitors' &&
+                       request.resource.data.keys().hasOnly(['count']) &&
+                       request.resource.data.count is int &&
+                       request.resource.data.count == resource.data.count + 1;
+      allow delete: if isAdmin();
+    }
+
     // Server-managed admin UID allowlist
     match /admins/{adminUid} {
       allow get: if isValidDocId(adminUid) && isSignedIn() && (request.auth.uid == adminUid || isAdmin());

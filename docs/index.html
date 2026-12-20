@@ -51,6 +51,10 @@
   .ref-saved .ref-code{font-size:15px;padding:4px 10px;border-radius:10px}
   .ref-clear{border:0;background:transparent;color:#7fc7f2;font-size:14px;font-weight:700;cursor:pointer;padding:4px 6px}
   .silver-note{margin:18px 0 2px;padding:14px 16px;border-radius:18px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);color:#c7d5e4;font-size:15px;line-height:1.65}
+  .stats-box{margin:4px 0 18px;padding:16px;border-radius:18px;background:rgba(42,171,238,.12);border:1px solid rgba(127,199,242,.45);text-align:center}
+  .stats-box .num{font-size:40px;font-weight:800;line-height:1.1}
+  .stats-box .lbl{font-size:15px;color:#c7d5e4;margin-top:2px}
+  #refreshStatsBtn{background:rgba(255,255,255,.12);color:#fff;margin-top:12px}
 </style>
 </head>
 <body>
@@ -94,6 +98,12 @@
       </div>
     </div>
     <div id="adminSection" style="display:none">
+    <div class="stats-box">
+      <div class="num" id="visitorCount">…</div>
+      <div class="lbl">מבקרים באתר מההתחלה</div>
+      <button id="refreshStatsBtn" type="button">רענון</button>
+      <p class="note" id="visitorNote"></p>
+    </div>
     <p class="note">השינויים כאן נשמרים במכשיר הזה בלבד. כדי לעדכן את הקישורים לכל המבקרים, בקש משושי לעדכן את האתר — קישור ההורדה כבר מצביע תמיד על הקובץ המעודכן ביותר.</p>
     <label for="downloadInput">קישור הורדת APK</label>
     <input id="downloadInput" type="url" inputmode="url">
@@ -273,6 +283,89 @@
       });
     }
   }
+})();
+</script>
+<script>
+(function(){
+  // Visitor counter: each browser is counted once (localStorage flag,
+  // set only after the increment succeeds, so a blocked write is
+  // retried on the next visit). The total lives in Firestore at
+  // site_stats/visitors and is shown in the admin panel after the code.
+  var PROJECT = "gen-lang-client-0185136916";
+  var DATABASE = "ai-studio-android-stylegua-784e2f90-f7ef-46fd-9230-e61708f549a5";
+  var API_KEY = "AIzaSyB-REg48yqrXmgzuaUC59UIYsYue1DdjeU";
+  var DOC_NAME = "projects/" + PROJECT + "/databases/" + DATABASE + "/documents/site_stats/visitors";
+  var DOC_URL = "https://firestore.googleapis.com/v1/" + DOC_NAME + "?key=" + API_KEY;
+  var COMMIT_URL = "https://firestore.googleapis.com/v1/projects/" + PROJECT +
+    "/databases/" + DATABASE + "/documents:commit?key=" + API_KEY;
+  var COUNTED_KEY = "zixgram-visitor-counted";
+
+  function fetchCount(){
+    return fetch(DOC_URL).then(function(res){
+      if(res.status === 404) return {count: 0, updateTime: null};
+      if(!res.ok) throw new Error("read " + res.status);
+      return res.json().then(function(doc){
+        var raw = doc.fields && doc.fields.count && doc.fields.count.integerValue;
+        return {count: parseInt(raw || "0", 10) || 0, updateTime: doc.updateTime || null};
+      });
+    });
+  }
+
+  function increment(attempt){
+    fetchCount().then(function(cur){
+      var write = {
+        update: {
+          name: DOC_NAME,
+          fields: {count: {integerValue: String(cur.count + 1)}}
+        },
+        currentDocument: cur.updateTime ? {updateTime: cur.updateTime} : {exists: false}
+      };
+      return fetch(COMMIT_URL, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({writes: [write]})
+      });
+    }).then(function(res){
+      if(res.ok){
+        try { localStorage.setItem(COUNTED_KEY, "1"); } catch(e){}
+      } else if(attempt < 3){
+        // Someone else incremented first; re-read and retry.
+        setTimeout(function(){ increment(attempt + 1); }, 400 * attempt);
+      }
+      // On failure the flag stays unset and the next visit retries.
+    }).catch(function(){});
+  }
+
+  var alreadyCounted = false;
+  try { alreadyCounted = localStorage.getItem(COUNTED_KEY) === "1"; } catch(e){}
+  if(!alreadyCounted) increment(1);
+
+  function loadVisitors(){
+    var num = document.getElementById("visitorCount");
+    var note = document.getElementById("visitorNote");
+    if(!num) return;
+    num.textContent = "…";
+    note.textContent = "";
+    fetchCount().then(function(cur){
+      num.textContent = cur.count.toLocaleString("he-IL");
+      note.textContent = "כל דפדפן נספר פעם אחת בלבד, מהרגע שהמונה הופעל.";
+    }).catch(function(){
+      num.textContent = "—";
+      note.textContent = "לא הצלחתי לקרוא את המונה. ייתכן שכללי Firestore של המונה טרם פורסמו בקונסולה.";
+    });
+  }
+
+  function maybeLoad(){
+    setTimeout(function(){
+      var section = document.getElementById("adminSection");
+      if(section && section.style.display !== "none") loadVisitors();
+    }, 60);
+  }
+  document.getElementById("settingsBtn").addEventListener("click", maybeLoad);
+  document.getElementById("unlockBtn").addEventListener("click", function(){
+    setTimeout(maybeLoad, 400);
+  });
+  document.getElementById("refreshStatsBtn").addEventListener("click", loadVisitors);
 })();
 </script>
 </body>
