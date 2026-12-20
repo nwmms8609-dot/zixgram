@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.kyant.capsule.ContinuousCapsule
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Group
@@ -530,18 +531,10 @@ object ZixNavGeometry {
  *    The regular list is reversed, which would flip the tabs; the
  *    geometry is index-based logical, so it works unchanged with
  *    either order.
- * 2. The regular lens is Kyant `drawBackdrop`
- *    (io.github.kyant0:backdrop:1.0.6 + capsule:2.1.3), which
- *    requires Compose UI 1.10.3; the silver app is on Compose BOM
- *    2024.09 (UI 1.7) and upgrading the whole app's Compose for the
- *    nav bar is exactly the risk rejected before. The pill lens is
- *    therefore rendered by the silver AGSL engine (zixGlass +
- *    Indicator recipe, backdrop sampling, chromatic aberration)
- *    with the regular version's tint alphas and its exact fallback
- *    (accent-soft fill + white gradient border) when the lens is
- *    unavailable. ContinuousCapsule becomes
- *    RoundedCornerShape(percent = 50), and the regular
- *    reduceMotion flag maps to the silver performance setting.
+ * 2. The lens is now the real Kyant drawBackdrop engine
+ *    (backdrop 1.0.6 + capsule 2.1.3, ContinuousCapsule), same
+ *    as the regular version, after upgrading Compose BOM to
+ *    2026.02.01. reduceMotion maps to the performance setting.
  */
 @Composable
 fun ZixLiquidBottomBar(
@@ -594,7 +587,7 @@ fun ZixLiquidBottomBar(
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
                 .height(68.dp),
-            shape = RoundedCornerShape(percent = 50),
+            shape = ContinuousCapsule,
             glassEnabled = glassEnabled,
             translucent = true,
             backdrop = backdrop,
@@ -631,7 +624,7 @@ fun ZixLiquidBottomBar(
                         .then(
                             if (canBubbleLens) {
                                 Modifier.zixGlass(
-                                    shape = RoundedCornerShape(percent = 50),
+                                    shape = ContinuousCapsule,
                                     tint = c.ac.copy(alpha = if (c.isDark) 0.20f else 0.14f),
                                     useBackdrop = true,
                                     backdrop = backdrop,
@@ -642,7 +635,7 @@ fun ZixLiquidBottomBar(
                                 )
                             } else {
                                 Modifier
-                                    .clip(RoundedCornerShape(percent = 50))
+                                    .clip(ContinuousCapsule)
                                     .background(
                                         c.acs.copy(alpha = if (c.isDark) 0.72f else 0.62f)
                                     )
@@ -654,7 +647,7 @@ fun ZixLiquidBottomBar(
                                                 Color.White.copy(alpha = if (c.isDark) 0.12f else 0.28f)
                                             )
                                         ),
-                                        shape = RoundedCornerShape(percent = 50)
+                                        shape = ContinuousCapsule
                                     )
                             }
                         )
@@ -675,7 +668,7 @@ fun ZixLiquidBottomBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(percent = 50))
+                                .clip(ContinuousCapsule)
                                 .testTag(spec.testTag)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -702,9 +695,9 @@ fun ZixLiquidBottomBar(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .offset(x = (-1).dp, y = (-2).dp)
-                                            .clip(RoundedCornerShape(percent = 50))
+                                            .clip(ContinuousCapsule)
                                             .background(c.ac)
-                                            .border(1.dp, Color.White.copy(alpha = 0.78f), RoundedCornerShape(percent = 50))
+                                            .border(1.dp, Color.White.copy(alpha = 0.78f), ContinuousCapsule)
                                             .padding(horizontal = 4.dp, vertical = 0.5.dp),
                                         contentAlignment = Alignment.Center
                                     ) {

@@ -196,6 +196,8 @@ dependencies {
   implementation(libs.androidx.biometric)
   // Installs the Baseline Profiles that ship inside Compose/AndroidX, so
   // startup and scrolling code is AOT-compiled on first install.
+  implementation(libs.kyant.backdrop)
+  implementation(libs.kyant.capsule)
   implementation(libs.androidx.profileinstaller)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
