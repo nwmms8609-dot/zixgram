@@ -18,6 +18,20 @@ class ZixNavGeometryTest {
                 ZixNavGeometry.tabCentreX(right, 400f, 4, true)
         )
     }
+    @Test fun settleTargetPicksNearestTabAndClamps() {
+        assertEquals(3, ZixNavGeometry.settleTarget(2.6f, 4))
+        assertEquals(0, ZixNavGeometry.settleTarget(-0.4f, 4))
+        assertEquals(3, ZixNavGeometry.settleTarget(3.4f, 4))
+        assertEquals(1, ZixNavGeometry.settleTarget(1.2f, 4))
+    }
+    @Test fun afterSelectingProfilePillRestsUnderProfileInRtl() {
+        // Tap on the leftmost tab (profile, index 3 in RTL): the
+        // settled pill centre must be the leftmost centre, not chats.
+        val raw = ZixNavGeometry.indexForX(50f, 400f, 4, isRtl = true)
+        val target = ZixNavGeometry.settleTarget(raw, 4)
+        assertEquals(3, target)
+        assertEquals(50f, ZixNavGeometry.tabCentreX(target.toFloat(), 400f, 4, true), 0.01f)
+    }
     @Test fun indexAndCentreRoundTrip() {
         for (rtl in listOf(true, false)) for (i in 0..3) {
             val x = ZixNavGeometry.tabCentreX(i.toFloat(), 400f, 4, rtl)

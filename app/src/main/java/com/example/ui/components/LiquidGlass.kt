@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -21,8 +22,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -501,6 +502,10 @@ object ZixNavGeometry {
         return if (isRtl) (1f - fraction) * tabCount - 0.5f
         else fraction * tabCount - 0.5f
     }
+
+    /** Tab the pill must rest on after a tap/drag ending at [rawIndex]. */
+    fun settleTarget(rawIndex: Float, tabCount: Int): Int =
+        rawIndex.roundToInt().coerceIn(0, tabCount - 1)
 }
 
 /**
@@ -553,6 +558,7 @@ fun ZixLiquidBottomBar(
     var lastTargetIndex by remember { mutableStateOf(activeIndex.toFloat()) }
     var lastDragPosition by remember { mutableStateOf<Offset?>(null) }
     val velocityTracker = remember { VelocityTracker() }
+    var pillJob by remember { mutableStateOf<Job?>(null) }
     val held = pressed || dragging
 
     // Held lens growth, 0 = resting pill, 1 = full lens.
@@ -562,23 +568,33 @@ fun ZixLiquidBottomBar(
         label = "navLensPress"
     )
 
-    // Glide to the active tab when it changes from outside (or a press
-    // was cancelled mid-travel): lift, travel, land. Skipped while the
-    // finger or a settle animation owns the pill.
-    LaunchedEffect(activeIndex, settling, held) {
-        if (!held && !settling && abs(pillIndex.value - activeIndex) > 0.01f) {
-            coroutineScope {
-                if (abs(pillIndex.value - activeIndex) > 0.6f) {
-                    launch { lift.animateTo(7f, spring(dampingRatio = 0.7f, stiffness = 250f)) }
-                }
-                pillIndex.animateTo(
-                    activeIndex.toFloat(),
-                    spring(dampingRatio = 1.0f, stiffness = 1000f)
-                )
-                if (lift.value > 0.01f) {
+    // Single owner for pill animation: every retarget cancels the
+    // previous job first, so tap/drag/settle/external changes can
+    // never fight over the Animatable and strand the pill on the
+    // wrong tab (the 4.2 bug: profile selected, pill under chats).
+    fun animatePillTo(target: Float, onDone: () -> Unit = {}) {
+        pillJob?.cancel()
+        pillJob = scope.launch {
+            try {
+                pillIndex.animateTo(target, spring(dampingRatio = 1.0f, stiffness = 1000f))
+                onDone()
+            } finally {
+                if (lift.value > 0.01f && !pressed && !dragging) {
                     lift.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 250f))
                 }
             }
+        }
+    }
+
+    // Glide to the active tab whenever it changes from outside a
+    // gesture. During a gesture the gesture itself owns the pill and
+    // settles it on the tab it selects, so this must not interfere.
+    LaunchedEffect(activeIndex) {
+        if (!interacting && abs(pillIndex.value - activeIndex) > 0.01f) {
+            if (abs(pillIndex.value - activeIndex) > 0.6f) {
+                scope.launch { lift.animateTo(7f, spring(dampingRatio = 0.7f, stiffness = 250f)) }
+            }
+            animatePillTo(activeIndex.toFloat())
         }
     }
 
@@ -682,26 +698,11 @@ fun ZixLiquidBottomBar(
                     settling = true
                     pressed = false
                     dragging = false
-                    val target = baseIndex.roundToInt()
-                        .coerceIn(0, zixNavTabs.lastIndex)
+                    val target = ZixNavGeometry.settleTarget(baseIndex, zixNavTabs.size)
                     currentOnSelect(zixNavTabs[target].tab)
-                    scope.launch {
-                        try {
-                            pillIndex.animateTo(
-                                target.toFloat(),
-                                spring(dampingRatio = 1.0f, stiffness = 1000f)
-                            )
-                            // Land the tap-travel lift after arrival.
-                            if (lift.value > 0.01f) {
-                                lift.animateTo(
-                                    0f,
-                                    spring(dampingRatio = 0.6f, stiffness = 250f)
-                                )
-                            }
-                        } finally {
-                            settling = false
-                            if (!pressed && !dragging) interacting = false
-                        }
+                    animatePillTo(target.toFloat()) {
+                        settling = false
+                        interacting = false
                     }
                 }
 
@@ -711,109 +712,55 @@ fun ZixLiquidBottomBar(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        // Tap: pill lifts, glides to the touched tab
-                        // and lands, selecting it.
+                        // ONE gesture owner for tap and drag alike.
+                        // Two competing detectors (tap + drag) used to
+                        // launch rival pill animations that cancelled
+                        // each other, stranding the pill on chats while
+                        // another tab was selected.
                         .pointerInput(barWidthPx, isRtl) {
-                            detectTapGestures(
-                                onPress = { offset ->
-                                    pressed = true
-                                    interacting = true
-                                    lastTargetIndex =
-                                        rubberBanded(logicalIndexRaw(offset.x))
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                pressed = true
+                                interacting = true
+                                velocityTracker.resetTracking()
+                                velocityTracker.addPosition(down.uptimeMillis, down.position)
+                                lastDragPosition = down.position
+                                lastTargetIndex = rubberBanded(logicalIndexRaw(down.position.x))
+                                animatePillTo(lastTargetIndex)
+                                if (abs(lastTargetIndex - pillIndex.value) > 0.6f) {
                                     scope.launch {
-                                        pillIndex.animateTo(
-                                            lastTargetIndex,
-                                            spring(dampingRatio = 1.0f, stiffness = 1000f)
-                                        )
-                                    }
-                                    if (abs(lastTargetIndex - pillIndex.value) > 0.6f) {
-                                        scope.launch {
-                                            lift.animateTo(
-                                                7f,
-                                                spring(dampingRatio = 0.7f, stiffness = 250f)
-                                            )
-                                        }
-                                    }
-                                    val released = tryAwaitRelease()
-                                    if (released && !dragging) {
-                                        settleAndSelect(lastTargetIndex)
-                                    } else {
-                                        pressed = false
+                                        lift.animateTo(7f, spring(dampingRatio = 0.7f, stiffness = 250f))
                                     }
                                 }
-                            )
-                        }
-                        // Drag: grab the lens and slide it; it trails
-                        // the finger on its spring (never snaps), and
-                        // on release the finger velocity is projected
-                        // ~200ms ahead to pick the landing tab.
-                        .pointerInput(barWidthPx, isRtl) {
-                            detectDragGestures(
-                                onDragStart = { offset ->
+                                val cancelled = false
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                        ?: break
+                                    if (!change.pressed) break
                                     dragging = true
-                                    interacting = true
-                                    velocityTracker.resetTracking()
-                                    velocityTracker.addPosition(
-                                        android.os.SystemClock.uptimeMillis(),
-                                        offset
-                                    )
-                                    lastDragPosition = offset
-                                    lastTargetIndex =
-                                        rubberBanded(logicalIndexRaw(offset.x))
-                                    scope.launch {
-                                        pillIndex.animateTo(
-                                            lastTargetIndex,
-                                            spring(dampingRatio = 1.0f, stiffness = 1000f)
-                                        )
-                                    }
-                                    if (lift.value > 0.01f) {
-                                        scope.launch {
-                                            lift.animateTo(
-                                                0f,
-                                                spring(dampingRatio = 0.7f, stiffness = 250f)
-                                            )
-                                        }
-                                    }
-                                },
-                                onDrag = { change, _ ->
                                     change.consume()
-                                    velocityTracker.addPosition(
-                                        change.uptimeMillis,
-                                        change.position
-                                    )
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
                                     lastDragPosition = change.position
-                                    lastTargetIndex = rubberBanded(
-                                        logicalIndexRaw(change.position.x)
-                                    )
-                                    scope.launch {
-                                        pillIndex.animateTo(
-                                            lastTargetIndex,
-                                            spring(dampingRatio = 1.0f, stiffness = 1000f)
-                                        )
-                                    }
-                                },
-                                onDragEnd = {
-                                    // Final sample at release time so a
-                                    // finger held still before lifting
-                                    // reads as zero velocity.
+                                    lastTargetIndex = rubberBanded(logicalIndexRaw(change.position.x))
+                                    animatePillTo(lastTargetIndex)
+                                }
+                                if (cancelled) {
+                                    settleAndSelect(activeIndex.toFloat())
+                                } else {
                                     lastDragPosition?.let { position ->
                                         velocityTracker.addPosition(
-                                            android.os.SystemClock.uptimeMillis(),
-                                            position
+                                            android.os.SystemClock.uptimeMillis(), position
                                         )
                                     }
-                                    val velocityXPxPerSec =
-                                        velocityTracker.calculateVelocity().x
+                                    val velocityXPxPerSec = velocityTracker.calculateVelocity().x
                                     val velocityTabs = (
                                         (if (isRtl) -velocityXPxPerSec else velocityXPxPerSec) /
                                             tabWidthPx
                                         ).coerceIn(-9f, 9f)
-                                    settleAndSelect(
-                                        lastTargetIndex + velocityTabs * 0.20f
-                                    )
-                                },
-                                onDragCancel = { settleAndSelect(lastTargetIndex) }
-                            )
+                                    settleAndSelect(lastTargetIndex + velocityTabs * 0.20f)
+                                }
+                            }
                         }
                 ) {
                     // Regular tab row: muted inactive icons. This is
@@ -837,8 +784,8 @@ fun ZixLiquidBottomBar(
                     // highlight/shadow only while held, surface white
                     // 10% at rest fading to black 3% pressed (dark).
                     val lensTint = lerp(
-                        if (c.isDark) Color.White.copy(alpha = 0.10f)
-                        else Color.Black.copy(alpha = 0.10f),
+                        if (c.isDark) Color.White.copy(alpha = 0.22f)
+                        else Color.Black.copy(alpha = 0.16f),
                         Color.Black.copy(alpha = 0.03f),
                         pressProgress
                     )
