@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "902529977330-obh7qgj8dj6pqpchpj1s2ldvk3d2rmlj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.zix.ycqcqb",
+            "certificate_hash": "4a37a7b1157db8ffeef920eca6dd3acffe14f583"
+          }
+        },
+        {
           "client_id": "902529977330-ie9e7dd5e3igg7gqmk1qqpmkc91i30vc.apps.googleusercontent.com",
           "client_type": 3
         }
