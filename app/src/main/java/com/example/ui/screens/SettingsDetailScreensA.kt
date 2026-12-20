@@ -1013,17 +1013,12 @@ fun PrivacySecuritySubScreen(
         }
 
         item {
-            SettingsGroupCard(title = "דיווח שימוש ועדכונים ל-Zix") {
-                SettingsToggleRow(
-                    title = "שתף מידע בסיסי עם צוות Zix",
-                    subtitle = "שולח רק מזהה טלגרם, שם, שם משתמש, גרסת אפליקציה, זמן חיבור אחרון ואסימון התראות. הודעות, אנשי קשר ומספרי טלפון לא נשלחים לעולם.",
-                    checked = reportingConsentEnabled,
-                    onCheckedChange = { enabled ->
-                        if (!isReportingBusy) {
-                            onToggleReportingConsent(enabled, reportingEmailDraft)
-                        }
-                    },
-                    modifier = Modifier.testTag("privacy_reporting_toggle")
+            SettingsGroupCard(title = "חיבור גוגל ועדכונים ל-Zix") {
+                Text(
+                    text = "חיבור גוגל מהיר הוא חובה לשימוש באפליקציה, כדי שנוכל לתת עדכונים, לשפר את האפליקציה ולהתקשר איתכם כמו שצריך. נשלחים רק מזהה טלגרם, שם, שם משתמש, מייל Google, גרסת אפליקציה, זמן חיבור אחרון ואסימון התראות. הודעות, אנשי קשר ומספרי טלפון לא נשלחים לעולם.",
+                    color = c.mut,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp
                 )
                 if (!firebaseSignedInEmail.isNullOrBlank()) {
                     Text(

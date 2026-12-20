@@ -706,6 +706,47 @@ class ZixFirebaseRepository(context: Context) {
         }
     }
 
+    /**
+     * Edits an already-published update in place: description
+     * (releaseNotes), mandatory flag and download link. versionCode,
+     * versionName, storagePath, fileSizeBytes and createdAt are kept
+     * exactly as published, so the mandatory-update logic (strictly
+     * greater versionCode) cannot start looping from an edit.
+     */
+    suspend fun updateAppUpdate(
+        update: AppUpdateDoc,
+        releaseNotes: String,
+        mandatory: Boolean,
+        apkUrl: String
+    ): Result<Unit> {
+        val fs = firestore ?: return Result.failure(IllegalStateException("Firestore אינו זמין"))
+        if (update.id.isBlank()) {
+            return Result.failure(IllegalStateException("לעדכון אין מזהה לעריכה"))
+        }
+        if (apkUrl.isBlank()) {
+            return Result.failure(IllegalStateException("קישור ההורדה לא יכול להיות ריק"))
+        }
+        val path = "updates/${update.id}"
+        return try {
+            fs.collection("updates").document(update.id)
+                .update(
+                    mapOf(
+                        "releaseNotes" to releaseNotes.trim().take(2000),
+                        "mandatory" to mandatory,
+                        "apkUrl" to apkUrl.trim().take(1000),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            handleFirestoreError(t, OperationType.UPDATE, path)
+            Result.failure(t)
+        }
+    }
+
     suspend fun deleteAppUpdate(update: AppUpdateDoc): Result<Unit> {
         val fs = firestore ?: return Result.failure(IllegalStateException("Firestore אינו זמין"))
         val path = "updates/${update.id}"

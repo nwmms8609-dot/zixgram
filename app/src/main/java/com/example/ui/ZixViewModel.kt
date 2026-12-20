@@ -15,6 +15,7 @@ import com.example.data.firebase.ContactLinkItem
 import com.example.data.firebase.FirebaseConnectionStatus
 import com.example.data.firebase.UserReportDoc
 import com.example.data.firebase.ZixFirebaseRepository
+import com.example.data.firebase.ZixFirebaseRulesHelper
 import com.example.data.firebase.friendlyFirestoreErrorHebrew
 import com.example.data.prefs.ZixBackgroundScope
 import com.example.data.prefs.ZixBackgroundType
@@ -411,6 +412,15 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _consentActionError = MutableStateFlow<String?>(null)
     val consentActionError: StateFlow<String?> = _consentActionError
+
+    // Mandatory quick Google connection (4.7): busy/error for the gate
+    // screen. The gate itself is derived from the Firebase user in the
+    // UI (real Google account with email, never anonymous).
+    private val _googleGateBusy = MutableStateFlow(false)
+    val googleGateBusy: StateFlow<Boolean> = _googleGateBusy
+    private val _googleGateError = MutableStateFlow<String?>(null)
+    val googleGateError: StateFlow<String?> = _googleGateError
+    private var googleRegisteredUid: String = ""
 
     private val _isServerAdminVerified = MutableStateFlow(false)
     val isServerAdminVerified: StateFlow<Boolean> = _isServerAdminVerified
@@ -873,19 +883,19 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
-            // Try silent Google Sign-In ONLY when user previously consented
-            var attemptedSilentForConsent = false
+            // Mandatory Google connection (4.7): once a real Google
+            // account is connected, register/heartbeat the user in
+            // Firestore with their email so they appear in the admin
+            // panel. No silent sign-in here: connecting is the user's
+            // explicit tap on the gate screen.
             while (isActive) {
                 val state = uiState.value
-                val prefs = state.prefs
-                if (state.authState is AuthUiState.Ready && prefs.reportingConsentEnabled) {
-                    if (firebaseRepo.currentFirebaseUser() == null && !attemptedSilentForConsent) {
-                        attemptedSilentForConsent = true
-                        firebaseRepo.trySilentGoogleSignIn()
-                    }
-                    if (_isForeground.value && firebaseRepo.currentFirebaseUser() != null && state.profile.userId > 0L) {
-                        sendUserHeartbeatInternal()
-                    }
+                if (state.authState is AuthUiState.Ready &&
+                    _isForeground.value &&
+                    isGoogleConnected() &&
+                    state.profile.userId > 0L
+                ) {
+                    sendUserHeartbeatInternal()
                 }
                 delay(60_000L)
             }
@@ -1877,7 +1887,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         _isForeground.value = true
         viewModelScope.launch {
             val st = uiState.value
-            if (st.authState is AuthUiState.Ready && st.prefs.reportingConsentEnabled && firebaseRepo.currentFirebaseUser() != null) {
+            if (st.authState is AuthUiState.Ready && isGoogleConnected()) {
                 sendUserHeartbeatInternal()
             }
         }
@@ -1902,8 +1912,73 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             displayName = profile.fullName.ifBlank { "משתמש 2ixgram" },
             username = profile.username,
             pushToken = token,
-            emailForUpdates = state.prefs.reportingEmail
+            emailForUpdates = firebaseRepo.currentFirebaseUser()?.email
+                ?.takeIf { it.isNotBlank() } ?: state.prefs.reportingEmail
         )
+    }
+
+    fun isGoogleConnected(): Boolean {
+        val user = firebaseRepo.currentFirebaseUser() ?: return false
+        return ZixFirebaseRulesHelper.isGoogleAccountConnected(user.email, user.isAnonymous)
+    }
+
+    /**
+     * The mandatory quick Google connection. Signs in interactively
+     * (replacing any anonymous silver session), then registers the
+     * user in Firestore with their Google email so the admin panel
+     * lists them. Only after this may the silver gate / app open.
+     */
+    fun connectGoogleMandatory(activity: Activity?) {
+        viewModelScope.launch {
+            _googleGateBusy.value = true
+            _googleGateError.value = null
+            if (!isGoogleConnected()) {
+                if (activity == null) {
+                    _googleGateBusy.value = false
+                    _googleGateError.value = "לא ניתן לפתוח התחברות Google כרגע."
+                    return@launch
+                }
+                val res = firebaseRepo.signInWithGoogleInteractive(activity)
+                if (res.isFailure) {
+                    _googleGateBusy.value = false
+                    _googleGateError.value = res.exceptionOrNull()?.message
+                        ?: "החיבור לא הושלם. נסה שוב."
+                    return@launch
+                }
+            }
+            onGoogleAccountReady()
+            _googleGateBusy.value = false
+            if (!isGoogleConnected()) {
+                _googleGateError.value = "החשבון שנבחר לא כולל מייל. בחר חשבון Google עם מייל."
+            }
+        }
+    }
+
+    /**
+     * Called when a Google account is (already) connected and Telegram
+     * is Ready: register the user with their email for the admin
+     * panel, then let the silver gate evaluate (referral counting
+     * also waits for this, so referred friends register too).
+     */
+    fun onGoogleAccountReady() {
+        if (!isGoogleConnected()) return
+        val uid = firebaseRepo.currentFirebaseUser()?.uid.orEmpty()
+        viewModelScope.launch {
+            val email = firebaseRepo.currentFirebaseUser()?.email.orEmpty()
+            if (email.isNotBlank()) {
+                prefsRepo.setReportingConsent(prompted = true, enabled = true, email = email)
+            }
+            if (uiState.value.profile.userId > 0L) {
+                sendUserHeartbeatInternal()
+            }
+            if (googleRegisteredUid != uid) {
+                googleRegisteredUid = uid
+                silverHandledTgId = 0L
+                if (uiState.value.authState is AuthUiState.Ready) {
+                    evaluateSilverAccess()
+                }
+            }
+        }
     }
 
     fun approveReportingConsent(activity: Activity?, email: String) {
@@ -2027,6 +2102,10 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         val profile = uiState.value.profile
         val tgId = profile.userId
         if (tgId <= 0L) return
+        // 4.7: the mandatory Google connection comes first, for
+        // existing and referred users alike; referral counting and
+        // the silver gate wait until it is done.
+        if (!isGoogleConnected() && !_isServerAdminVerified.value) return
         if (_isServerAdminVerified.value) {
             _silverState.value = _silverState.value.copy(
                 loading = false, granted = true, access = SilverAccess.ADMIN,
@@ -2497,6 +2576,31 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelAdminApkUpload() {
         apkUploadCancelSignal.value = true
+    }
+
+    fun editAppUpdate(
+        update: AppUpdateDoc,
+        releaseNotes: String,
+        mandatory: Boolean,
+        apkUrl: String,
+        onDone: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            _adminErrorMessage.value = null
+            val res = firebaseRepo.updateAppUpdate(update, releaseNotes, mandatory, apkUrl)
+            _adminBusy.value = false
+            if (res.isSuccess) {
+                snackbarMessage.value = "העדכון v${update.versionName} עודכן"
+                onDone(true)
+            } else {
+                val msg = res.exceptionOrNull()?.let(::friendlyFirestoreErrorHebrew)
+                    ?: "שגיאה בעריכת העדכון"
+                _adminErrorMessage.value = msg
+                snackbarMessage.value = msg
+                onDone(false)
+            }
+        }
     }
 
     fun deleteAppUpdate(update: AppUpdateDoc) {

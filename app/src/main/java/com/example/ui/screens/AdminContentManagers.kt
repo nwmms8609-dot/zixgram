@@ -559,10 +559,22 @@ fun AdminUpdatesManager(
     ) -> Unit,
     onCancelUpload: () -> Unit,
     onDeleteUpdate: (AppUpdateDoc) -> Unit,
+    onEditUpdate: (
+        update: AppUpdateDoc,
+        releaseNotes: String,
+        mandatory: Boolean,
+        apkUrl: String,
+        onDone: (Boolean) -> Unit
+    ) -> Unit = { _, _, _, _, done -> done(false) },
     onShowMessage: (String) -> Unit
 ) {
     val c = LocalZixColors.current
     val context = LocalContext.current
+    // Editing an already-published update (description/mandatory/link).
+    var editingUpdate by remember { mutableStateOf<AppUpdateDoc?>(null) }
+    var editNotes by remember { mutableStateOf("") }
+    var editMandatory by remember { mutableStateOf(false) }
+    var editApkUrl by remember { mutableStateOf("") }
     // Default to the installed build: publishing the current release
     // for other users is the normal case, not an error.
     var versionCodeStr by remember { mutableStateOf(BuildConfig.VERSION_CODE.toString()) }
@@ -796,6 +808,18 @@ fun AdminUpdatesManager(
                             }
                         }
                         ZixGlassIconButton(
+                            icon = Icons.Rounded.Edit,
+                            contentDescription = "ערוך עדכון",
+                            onClick = {
+                                editingUpdate = upd
+                                editNotes = upd.releaseNotes
+                                editMandatory = upd.mandatory
+                                editApkUrl = upd.apkUrl
+                            },
+                            enabled = !isBusy,
+                            tint = c.ac
+                        )
+                        ZixGlassIconButton(
                             icon = Icons.Rounded.DeleteOutline,
                             contentDescription = "מחק גרסה",
                             onClick = { onDeleteUpdate(upd) },
@@ -804,6 +828,58 @@ fun AdminUpdatesManager(
                         )
                     }
                     if (idx < updates.lastIndex) HorizontalDivider(color = c.line)
+                }
+            }
+        }
+
+        editingUpdate?.let { upd ->
+            SettingsGroupCard(title = "עריכת עדכון v${upd.versionName} (${upd.versionCode})") {
+                OutlinedTextField(
+                    value = editNotes,
+                    onValueChange = { editNotes = it },
+                    label = { Text("תיאור העדכון (מה חדש?)") },
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = editApkUrl,
+                    onValueChange = { editApkUrl = it },
+                    label = { Text("קישור הורדה ל-APK") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SettingsToggleRow(
+                    title = "עדכון חובה (חוסם שימוש עד לעדכון)",
+                    checked = editMandatory,
+                    onCheckedChange = { editMandatory = it }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ZixGlassButton(
+                        text = "שמור עריכה",
+                        onClick = {
+                            if (editApkUrl.isBlank()) {
+                                onShowMessage("קישור ההורדה לא יכול להיות ריק")
+                                return@ZixGlassButton
+                            }
+                            onEditUpdate(upd, editNotes.trim(), editMandatory, editApkUrl.trim()) { ok ->
+                                if (ok) editingUpdate = null
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_save_update_edit_button"),
+                        enabled = !isBusy,
+                        style = ZixGlassButtonStyle.Accent
+                    )
+                    ZixGlassButton(
+                        text = "בטל",
+                        onClick = { editingUpdate = null },
+                        modifier = Modifier.weight(1f),
+                        enabled = !isBusy
+                    )
                 }
             }
         }

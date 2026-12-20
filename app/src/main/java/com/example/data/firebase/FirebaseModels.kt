@@ -144,6 +144,15 @@ object ZixFirebaseRulesHelper {
         return normalizePhoneDigits(phone) == LOCAL_ADMIN_PHONE_DIGITS
     }
 
+    /**
+     * Mandatory quick Google connection (4.7): only a real Google
+     * account with an email satisfies it. An anonymous Firebase
+     * session (used by the silver layer) does not, and neither does
+     * no session at all.
+     */
+    fun isGoogleAccountConnected(email: String?, isAnonymous: Boolean): Boolean =
+        !isAnonymous && !email.isNullOrBlank() && email.contains("@")
+
     fun isUserOnline(lastSeen: Timestamp?, nowMs: Long = System.currentTimeMillis()): Boolean {
         val ts = lastSeen ?: return false
         val diff = nowMs - ts.toDate().time

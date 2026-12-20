@@ -96,6 +96,13 @@ fun AdminPanelSubScreen(
     ) -> Unit,
     onCancelApkUpload: () -> Unit,
     onDeleteUpdate: (AppUpdateDoc) -> Unit,
+    onEditUpdate: (
+        update: AppUpdateDoc,
+        releaseNotes: String,
+        mandatory: Boolean,
+        apkUrl: String,
+        onDone: (Boolean) -> Unit
+    ) -> Unit = { _, _, _, _, done -> done(false) },
     onShowMessage: (String) -> Unit,
     silverPayments: List<com.example.data.silver.SilverPaymentDoc> = emptyList(),
     silverReferrals: List<com.example.data.silver.SilverReferralDoc> = emptyList(),
@@ -317,6 +324,7 @@ fun AdminPanelSubScreen(
                         onPublishUpdate = onPublishUpdate,
                         onCancelUpload = onCancelApkUpload,
                         onDeleteUpdate = onDeleteUpdate,
+                        onEditUpdate = onEditUpdate,
                         onShowMessage = onShowMessage
                     )
                 }
@@ -348,7 +356,7 @@ private fun AdminUsersListCard(users: List<UserReportDoc>) {
     SettingsGroupCard(title = "משתמשים מדווחים (${users.size}) • מחוברים כעת: $onlineCount") {
         if (users.isEmpty()) {
             Text(
-                text = "אין משתמשים מדווחים ב-Firestore עדיין (או שנדרש חיבור/אימות מנהל).",
+                text = "אין משתמשים רשומים ב-Firestore עדיין. מ-4.7 כל מי שנכנס מחבר Google ומופיע כאן עם המייל שלו.",
                 color = c.mut,
                 fontSize = 13.sp
             )
@@ -384,7 +392,7 @@ private fun AdminUsersListCard(users: List<UserReportDoc>) {
                         )
                         if (u.emailForUpdates.isNotBlank()) {
                             Text(
-                                text = "מייל לעדכונים: ${u.emailForUpdates}",
+                                text = "מייל Google: ${u.emailForUpdates}",
                                 color = c.ac,
                                 fontSize = 11.5.sp
                             )

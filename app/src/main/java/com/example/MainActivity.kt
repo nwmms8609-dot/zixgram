@@ -101,12 +101,12 @@ import com.example.ui.screens.NotificationsSettingsSubScreen
 import com.example.ui.screens.PrivacySecuritySubScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.QrDesktopScannerOverlay
+import com.example.ui.screens.GoogleGateScreen
 import com.example.ui.screens.SilverGateScreen
 import com.example.data.silver.SilverLogic
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import com.example.ui.screens.QrInfoSheet
-import com.example.ui.screens.ReportingConsentDialog
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StickersPowerHelpSubScreen
 import com.example.ui.screens.StorageDataSubScreen
@@ -210,6 +210,18 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     val adminSilverReferrals by viewModel.adminSilverReferrals.collectAsStateWithLifecycle()
     val adminSilverUsers by viewModel.adminSilverUsers.collectAsStateWithLifecycle()
     val silverPaymentConfig by viewModel.silverPaymentConfig.collectAsStateWithLifecycle()
+    val googleGateBusy by viewModel.googleGateBusy.collectAsStateWithLifecycle()
+    val googleGateError by viewModel.googleGateError.collectAsStateWithLifecycle()
+    val googleConnected = ZixFirebaseRulesHelper.isGoogleAccountConnected(
+        firebaseUser?.email, firebaseUser?.isAnonymous ?: true
+    )
+    // Already-connected Google account (e.g. admin, or returning user):
+    // register with email for the admin panel without another tap.
+    LaunchedEffect(firebaseUser?.uid, state.authState is AuthUiState.Ready) {
+        if (googleConnected && state.authState is AuthUiState.Ready) {
+            viewModel.onGoogleAccountReady()
+        }
+    }
     val appContext = LocalContext.current
     val activity = appContext as? Activity
     val clipboardManager = LocalClipboardManager.current
@@ -455,6 +467,17 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         onRegisterUser = viewModel::registerUser,
                         onReportAuthError = viewModel::reportClientAuthError,
                         onClearAuthError = viewModel::clearAuthError
+                    )
+                } else if (!googleConnected) {
+                    // Mandatory quick Google connection (4.7): everyone
+                    // who enters the app — existing, referred and new —
+                    // connects Google first; without it the app cannot
+                    // be used. The email registers them in Firestore
+                    // for the admin panel.
+                    GoogleGateScreen(
+                        busy = googleGateBusy,
+                        errorMessage = googleGateError,
+                        onConnectGoogle = { viewModel.connectGoogleMandatory(activity) }
                     )
                 } else if (!silverState.granted) {
                     // Silver gate: logged into Telegram but no access yet
@@ -893,6 +916,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onPublishUpdate = viewModel::publishAppUpdate,
                                         onCancelApkUpload = viewModel::cancelAdminApkUpload,
                                         onDeleteUpdate = viewModel::deleteAppUpdate,
+                                        onEditUpdate = viewModel::editAppUpdate,
                                         onShowMessage = viewModel::showDemoMessage,
                                         silverPayments = adminSilverPayments,
                                         silverReferrals = adminSilverReferrals,
@@ -1280,15 +1304,6 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         onRetryPendingInstall = viewModel::retryPendingApkInstall,
                         onOpenUnknownSourcesSettings = { viewModel.openUnknownSourcesSettings(appContext) },
                         onOpenExternalLink = openExternalUrl
-                    )
-                } else if (!state.prefs.reportingConsentPrompted) {
-                    ReportingConsentDialog(
-                        initialEmail = state.prefs.reportingEmail,
-                        isBusy = consentActionBusy,
-                        errorMessage = consentActionError,
-                        onApprove = { email -> viewModel.approveReportingConsent(activity, email) },
-                        onDecline = viewModel::declineReportingConsent,
-                        animationsEnabled = state.prefs.animationsEnabled
                     )
                 } else if (firstLaunchIntroAnnouncement != null) {
                     val actionUrl = firstLaunchIntroAnnouncement.buttonLink.ifBlank { firstLaunchIntroAnnouncement.link }
