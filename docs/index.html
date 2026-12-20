@@ -10,24 +10,117 @@
 <meta property="og:image" content="icon.png">
 <link rel="icon" href="icon.png">
 <style>
-  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:radial-gradient(900px 600px at 80% -10%,#2b5278 0,transparent 60%),radial-gradient(700px 500px at 0 110%,#1c3a5e 0,transparent 55%),#0e1621;color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:radial-gradient(900px 600px at 80% -10%,#2b5278 0,transparent 60%),radial-gradient(700px 500px at 0 110%,#1c3a5e 0,transparent 55%),#0e1621;color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
   .card{max-width:560px;width:100%;text-align:center;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:32px;padding:40px 28px;backdrop-filter:blur(18px);box-shadow:0 24px 60px rgba(0,0,0,.45)}
   img{width:112px;height:112px;border-radius:28px}
   h1{font-size:44px;margin:18px 0 6px;letter-spacing:.5px}
   p{color:#c7d5e4;font-size:18px;line-height:1.6;margin:8px 0}
-  .btn{display:inline-block;margin-top:22px;background:#2aabee;color:#fff;text-decoration:none;font-size:20px;font-weight:700;padding:16px 34px;border-radius:999px}
+  .btn{display:block;margin:14px auto 0;max-width:380px;background:#2aabee;color:#fff;text-decoration:none;font-size:20px;font-weight:700;padding:16px 34px;border-radius:999px}
+  .btn.whatsapp{background:#25d366}
+  .btn.tiktok{background:#000;border:1px solid rgba(255,255,255,.35)}
   .small{font-size:14px;color:#7f91a4;margin-top:16px}
   a.gh{color:#7fc7f2}
+  #settingsBtn{position:fixed;bottom:14px;inset-inline-start:14px;width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:rgba(255,255,255,.55);font-size:17px;cursor:pointer;opacity:.55}
+  #settingsBtn:hover{opacity:1}
+  #adminPanel{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:18px;z-index:10}
+  #adminPanel.open{display:flex}
+  .panel{background:#17212b;border:1px solid rgba(255,255,255,.18);border-radius:24px;padding:24px;max-width:520px;width:100%;max-height:90vh;overflow:auto;text-align:right}
+  .panel h2{margin:0 0 6px;font-size:22px}
+  .panel label{display:block;margin:16px 0 6px;font-size:15px;color:#c7d5e4}
+  .panel input{width:100%;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.22);background:#0e1621;color:#fff;font-size:15px;direction:ltr;text-align:left}
+  .panel .note{font-size:13px;color:#7f91a4;line-height:1.6}
+  .panel .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+  .panel button{border:0;border-radius:999px;padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer}
+  #saveBtn{background:#2aabee;color:#fff}
+  #resetBtn{background:rgba(255,255,255,.12);color:#fff}
+  #closeBtn{background:transparent;color:#7fc7f2}
 </style>
 </head>
 <body>
+<button id="settingsBtn" type="button" aria-label="הגדרות" title="הגדרות">⚙</button>
 <main class="card">
   <img src="icon.png" alt="2ixgram">
   <h1>2ixgram</h1>
   <p>אפליקציית טלגרם לאנדרואיד בעיצוב זכוכית נוזלית, עם Zix AI.</p>
-  <a class="btn" href="https://github.com/nwmms8609-dot/zixgram/releases/download/v1.0-debug/zixgram.apk">הורדת האפליקציה — גרסה 4.4</a>
+  <a class="btn" id="downloadBtn" href="https://github.com/nwmms8609-dot/zixgram/releases/download/v1.0-debug/zixgram.apk">הורדת האפליקציה — גרסה 4.4</a>
+  <a class="btn whatsapp" id="groupBtn" href="https://chat.whatsapp.com/FS8F0z5ZsE6H2jDSX2zKdE?s=cl&amp;p=a&amp;iam=2" target="_blank" rel="noopener">הצטרפות לקבוצה שלנו</a>
+  <a class="btn tiktok" id="tiktokBtn" href="https://www.tiktok.com/@.zix36" target="_blank" rel="noopener">TikTok</a>
   <p class="small">קובץ APK, כ־31.5MB, לאנדרואיד. ההורדה בחינם.</p>
   <p class="small">הקוד פתוח ב־<a class="gh" href="https://github.com/nwmms8609-dot/zixgram">GitHub</a></p>
 </main>
+
+<div id="adminPanel" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+  <div class="panel">
+    <h2 id="adminTitle">ניהול קישורים</h2>
+    <p class="note">השינויים כאן נשמרים במכשיר הזה בלבד. כדי לעדכן את הקישורים לכל המבקרים, בקש משושי לעדכן את האתר — קישור ההורדה כבר מצביע תמיד על הקובץ המעודכן ביותר.</p>
+    <label for="downloadInput">קישור הורדת APK</label>
+    <input id="downloadInput" type="url" inputmode="url">
+    <label for="groupInput">קישור קבוצת WhatsApp</label>
+    <input id="groupInput" type="url" inputmode="url">
+    <label for="tiktokInput">קישור TikTok</label>
+    <input id="tiktokInput" type="url" inputmode="url">
+    <div class="actions">
+      <button id="saveBtn" type="button">שמור</button>
+      <button id="resetBtn" type="button">איפוס לברירות מחדל</button>
+      <button id="closeBtn" type="button">סגור</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var DEFAULTS = {
+    download: "https://github.com/nwmms8609-dot/zixgram/releases/download/v1.0-debug/zixgram.apk",
+    group: "https://chat.whatsapp.com/FS8F0z5ZsE6H2jDSX2zKdE?s=cl&p=a&iam=2",
+    tiktok: "https://www.tiktok.com/@.zix36"
+  };
+  var KEY = "zixgram-site-links";
+  function load(){
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+      return {
+        download: saved.download || DEFAULTS.download,
+        group: saved.group || DEFAULTS.group,
+        tiktok: saved.tiktok || DEFAULTS.tiktok
+      };
+    } catch(e){ return Object.assign({}, DEFAULTS); }
+  }
+  function apply(links){
+    document.getElementById("downloadBtn").href = links.download;
+    document.getElementById("groupBtn").href = links.group;
+    document.getElementById("tiktokBtn").href = links.tiktok;
+    document.getElementById("downloadInput").value = links.download;
+    document.getElementById("groupInput").value = links.group;
+    document.getElementById("tiktokInput").value = links.tiktok;
+  }
+  var panel = document.getElementById("adminPanel");
+  apply(load());
+  document.getElementById("settingsBtn").addEventListener("click", function(){
+    apply(load());
+    panel.classList.add("open");
+  });
+  document.getElementById("closeBtn").addEventListener("click", function(){
+    panel.classList.remove("open");
+  });
+  panel.addEventListener("click", function(e){
+    if(e.target === panel) panel.classList.remove("open");
+  });
+  document.getElementById("saveBtn").addEventListener("click", function(){
+    var links = {
+      download: document.getElementById("downloadInput").value.trim() || DEFAULTS.download,
+      group: document.getElementById("groupInput").value.trim() || DEFAULTS.group,
+      tiktok: document.getElementById("tiktokInput").value.trim() || DEFAULTS.tiktok
+    };
+    localStorage.setItem(KEY, JSON.stringify(links));
+    apply(links);
+    panel.classList.remove("open");
+  });
+  document.getElementById("resetBtn").addEventListener("click", function(){
+    localStorage.removeItem(KEY);
+    apply(Object.assign({}, DEFAULTS));
+  });
+})();
+</script>
 </body>
 </html>
