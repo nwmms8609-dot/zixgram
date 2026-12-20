@@ -10,6 +10,8 @@
 
 **[Download 2ixgram APK](https://github.com/nwmms8609-dot/zixgram/releases/download/v1.0-debug/zixgram.apk)**
 
+אתר ההורדה: **[nwmms8609-dot.github.io/zixgram](https://nwmms8609-dot.github.io/zixgram/)**
+
 האפליקציה מיועדת למכשירי אנדרואיד 64-ביט (arm64-v8a). היא אינה זמינה בחנות Google Play — ההורדה היא ישירות מהקישור למעלה.
 
 ## מה יש באפליקציה / Features
