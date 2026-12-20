@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.zix.ycqcqb"
     minSdk = 26
     targetSdk = 36
-    versionCode = 530
-    versionName = "5.3"
+    versionCode = 540
+    versionName = "5.4"
 
     val envApiId = (System.getenv("TELEGRAM_API_ID")
       ?: project.findProperty("TELEGRAM_API_ID")?.toString()
@@ -27,6 +27,8 @@ android {
       ?: "").replace("\"", "\\\"")
     buildConfigField("String", "ENV_TELEGRAM_API_ID", "\"$envApiId\"")
     buildConfigField("String", "ENV_TELEGRAM_API_HASH", "\"$envApiHash\"")
+    val geminiKey = (System.getenv("GEMINI_API_KEY") ?: project.findProperty("GEMINI_API_KEY")?.toString() ?: "").replace("\"", "\\\"")
+    buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
 
     // arm64-v8a only: shipping TDLib/ML Kit native libraries for four
     // ABIs cost ~118MB of APK that no modern phone ever loads. The app
