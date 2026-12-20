@@ -59,6 +59,16 @@ jobs:
             echo "$DEBUG_KEYSTORE_B64" | base64 -d > debug.keystore
           fi
 
+      # Print signing fingerprints so they can be registered in the
+      # Firebase console (Google Sign-In fails as "cancelled" when
+      # the SHA-1 is missing). Fingerprints are public identifiers,
+      # not secrets; the keystore itself is never printed.
+      - name: Print signing certificate fingerprints
+        run: |
+          if [ -f debug.keystore ]; then
+            keytool -list -v -keystore debug.keystore -storepass android               -alias androiddebugkey 2>/dev/null | grep -E "SHA1:|SHA256:" || true
+          fi
+
       - name: Generate debug keystore
         run: |
           if [ ! -f debug.keystore ]; then
@@ -69,6 +79,17 @@ jobs:
               -alias androiddebugkey \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      # Print signing fingerprints so they can be registered in the
+      # Firebase console (Google Sign-In fails as "cancelled" when
+      # the SHA-1 is missing). Fingerprints are public identifiers,
+      # not secrets; the keystore itself is never printed.
+      - name: Print signing certificate fingerprints
+        run: |
+          if [ -f debug.keystore ]; then
+            keytool -list -v -keystore debug.keystore -storepass android \
+              -alias androiddebugkey 2>/dev/null | grep -E "SHA1:|SHA256:" || true
           fi
 
       # Release, not debug: debuggable=false lets ART AOT-compile and

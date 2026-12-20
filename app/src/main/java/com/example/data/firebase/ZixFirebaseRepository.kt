@@ -163,8 +163,39 @@ class ZixFirebaseRepository(context: Context) {
                 Result.failure(IllegalStateException("אישור Google לא תקין"))
             }
         } catch (ce: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In cancelled by user or signing certificate mismatch", ce)
-            Result.failure(IllegalStateException("התחברות Google בוטלה על ידי המשתמש"))
+            // Credential Manager also reports a signing-certificate
+            // (SHA-1) mismatch as a cancellation. Retry once with the
+            // classic Google ID option; if that also cancels, say so
+            // honestly instead of blaming the user.
+            Log.w("Auth", "Google Sign-In cancelled or SHA-1 mismatch, retrying", ce)
+            runCatching {
+                val fallback = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(webClientId)
+                    .build()
+                val req = GetCredentialRequest.Builder()
+                    .addCredentialOption(fallback).build()
+                val res = CredentialManager.create(activity).getCredential(activity, req)
+                val cred = res.credential
+                if (cred is CustomCredential &&
+                    cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    val g = GoogleIdTokenCredential.createFrom(cred.data)
+                    val authRes = a.signInWithCredential(
+                        GoogleAuthProvider.getCredential(g.idToken, null)
+                    ).await()
+                    authRes.user?.let { Result.success(it) }
+                        ?: Result.failure(IllegalStateException("האימות הושלם ללא משתמש"))
+                } else {
+                    Result.failure(IllegalStateException("אישור Google לא תקין"))
+                }
+            }.getOrElse {
+                Result.failure(
+                    IllegalStateException(
+                        "התחברות Google לא הושלמה. אם לא ביטלת, כנראה שטביעת החתימה (SHA-1) של האפליקציה לא רשומה ב-Firebase"
+                    )
+                )
+            }
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {

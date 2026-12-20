@@ -544,266 +544,63 @@ fun ZixLiquidBottomBar(
     onSelectTab: (ZixTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Simple, reliable pill (4.4 fix): position is DERIVED from the
+    // active tab only. No drag state, no gesture detector, no second
+    // source of truth — the lens/drag machinery kept stranding the
+    // pill under chats while another tab was selected. Tap selects.
     val c = LocalZixColors.current
     val activeIndex = zixNavTabs.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
-    val horizontalMargin = 14.dp
-    val bottomLift = if (floatingEnabled) 12.dp else 8.dp
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val haptic = LocalHapticFeedback.current
-    val currentOnSelect by rememberUpdatedState(onSelectTab)
-
-    // Pill target is DERIVED from the active tab on every
-    // recomposition (finger position while dragging, the active tab
-    // otherwise) and animated by animateFloatAsState. The previous
-    // design kept a free Animatable synced by a LaunchedEffect that
-    // was gated on `interacting`, while every pointer event
-    // cancelled and relaunched the animation job; when the settle
-    // job was cancelled its onDone never ran, `interacting` stayed
-    // true forever, the sync effect skipped every later tab change,
-    // and the pill stayed stranded under chats while profile was
-    // selected (Noam's 4.4 screenshot). With a derived target there
-    // is no job to cancel and no gate to get stuck behind.
-    var dragIndex by remember { mutableStateOf<Float?>(null) }
     val pillIndex by animateFloatAsState(
-        targetValue = ZixNavGeometry.displayTarget(activeIndex, dragIndex),
-        animationSpec = spring(dampingRatio = 1.0f, stiffness = 1000f),
+        targetValue = activeIndex.toFloat(),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
         label = "navPillIndex"
     )
-    var pressed by remember { mutableStateOf(false) }
-    var dragging by remember { mutableStateOf(false) }
-    // True from finger-down until release; gates the tab-crossing
-    // haptic so programmatic tab changes stay silent. It no longer
-    // gates pill position.
-    var interacting by remember { mutableStateOf(false) }
-    var lastTargetIndex by remember { mutableStateOf(activeIndex.toFloat()) }
-    var lastDragPosition by remember { mutableStateOf<Offset?>(null) }
-    val velocityTracker = remember { VelocityTracker() }
-    val held = pressed || dragging
-
-    // Held lens growth, 0 = resting pill, 1 = full lens.
-    val pressProgress by animateFloatAsState(
-        targetValue = if (held) 1f else 0f,
-        animationSpec = spring(dampingRatio = 1.0f, stiffness = 1000f),
-        label = "navLensPress"
-    )
-
-    // Selection tick as the lens centre crosses each tab.
-    LaunchedEffect(Unit) {
-        var lastCrossed = pillIndex.roundToInt().coerceIn(0, zixNavTabs.lastIndex)
-        snapshotFlow { pillIndex }.collect { value ->
-            val nearest = value.roundToInt().coerceIn(0, zixNavTabs.lastIndex)
-            if (nearest != lastCrossed) {
-                lastCrossed = nearest
-                if (interacting) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-            }
-        }
-    }
-
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = horizontalMargin)
-            .padding(bottom = bottomLift),
+            .padding(horizontal = 14.dp)
+            .padding(bottom = if (floatingEnabled) 12.dp else 8.dp),
         contentAlignment = Alignment.Center
     ) {
         LiquidGlassSurface(
-            modifier = Modifier
-                .widthIn(max = 440.dp)
-                .fillMaxWidth()
-                .height(64.dp),
+            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().height(64.dp),
             shape = RoundedCornerShape(32.dp),
             glassEnabled = glassEnabled,
             translucent = true,
             recipe = ZixGlassRecipe.TabBar
         ) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(4.dp)
-            ) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
                 val tabWidth = maxWidth / zixNavTabs.size
                 val density = LocalDensity.current
                 val barWidthPx = with(density) { maxWidth.toPx() }
                 val tabWidthPx = with(density) { tabWidth.toPx() }
-                val innerHeightPx = with(density) { maxHeight.toPx() }
-
-                val pillValue = pillIndex
-
-                // Lens geometry (Kyant LiquidBottomTabs): the pill is
-                // exactly tab-sized (56dp tall inside the 64dp bar);
-                // held, it scales to 78/56 on both axes, overhanging
-                // the bar, instead of changing layout size.
-                val lensWidth = tabWidth
-                val lensHeight = maxHeight
-                val lensWidthPx = with(density) { lensWidth.toPx() }
-                val lensHeightPx = with(density) { lensHeight.toPx() }
-                val lensCentreXPx = ZixNavGeometry.tabCentreX(
-                    pillValue, barWidthPx, zixNavTabs.size, isRtl
-                )
-                val lensCentreYPx = innerHeightPx / 2f
-
-                // Jelly squash from the lens's own velocity: fast
-                // travel widens and flattens it (roughly constant
-                // area), the under-damped scale springs wobble it
-                // back on landing. X is bouncier than Y.
-                val pressedScale = 78f / 56f
-                val baseScale = 1f + (pressedScale - 1f) * pressProgress
-                val velocitySquash = ((ZixNavGeometry.displayTarget(activeIndex, dragIndex) - pillValue) / 4f).coerceIn(-0.27f, 0.27f)
-                val lensScaleX by animateFloatAsState(
-                    targetValue = baseScale / (1f - (velocitySquash * 0.75f).coerceIn(-0.2f, 0.2f)),
-                    animationSpec = spring(dampingRatio = 0.6f, stiffness = 250f),
-                    label = "navLensScaleX"
-                )
-                val lensScaleY by animateFloatAsState(
-                    targetValue = baseScale * (1f - (velocitySquash * 0.25f).coerceIn(-0.2f, 0.2f)),
-                    animationSpec = spring(dampingRatio = 0.7f, stiffness = 250f),
-                    label = "navLensScaleY"
-                )
-
-                fun logicalIndexRaw(xPx: Float): Float =
-                    ZixNavGeometry.indexForX(xPx, barWidthPx, zixNavTabs.size, isRtl)
-
-                // Rubber-band past the first/last tab centre: resistance
-                // grows with distance and asymptotes at ~0.42 tab, so
-                // the lens can overhang the bar end but never escapes.
-                fun rubberBanded(raw: Float): Float {
-                    val max = zixNavTabs.lastIndex.toFloat()
-                    fun rubber(distance: Float) = 0.38f * distance / (1f + 0.9f * distance)
-                    return when {
-                        raw < 0f -> -rubber(-raw)
-                        raw > max -> max + rubber(raw - max)
-                        else -> raw
-                    }
-                }
-
-                fun settleAndSelect(baseIndex: Float) {
-                    pressed = false
-                    dragging = false
-                    interacting = false
-                    val target = ZixNavGeometry.settleTarget(baseIndex, zixNavTabs.size)
-                    // Select first, then release the drag override:
-                    // the derived target becomes the newly active
-                    // tab in the same recomposition, so the pill
-                    // springs onto it and rests there.
-                    currentOnSelect(zixNavTabs[target].tab)
-                    dragIndex = null
-                }
-
-                val selectedColor = if (c.isDark) ZixSelectedTextDark else c.ac
-                val badgeColor = if (c.isDark) ZixUnreadBadge else c.ac
-
+                val centreXPx = ZixNavGeometry.tabCentreX(pillIndex, barWidthPx, zixNavTabs.size, isRtl)
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        // ONE gesture owner for tap and drag alike.
-                        // Two competing detectors (tap + drag) used to
-                        // launch rival pill animations that cancelled
-                        // each other, stranding the pill on chats while
-                        // another tab was selected.
-                        .pointerInput(barWidthPx, isRtl) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown()
-                                pressed = true
-                                interacting = true
-                                velocityTracker.resetTracking()
-                                velocityTracker.addPosition(down.uptimeMillis, down.position)
-                                lastDragPosition = down.position
-                                lastTargetIndex = rubberBanded(logicalIndexRaw(down.position.x))
-                                dragIndex = lastTargetIndex
-                                val cancelled = false
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id }
-                                        ?: break
-                                    if (!change.pressed) break
-                                    dragging = true
-                                    change.consume()
-                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                    lastDragPosition = change.position
-                                    lastTargetIndex = rubberBanded(logicalIndexRaw(change.position.x))
-                                    dragIndex = lastTargetIndex
-                                }
-                                if (cancelled) {
-                                    settleAndSelect(activeIndex.toFloat())
-                                } else {
-                                    lastDragPosition?.let { position ->
-                                        velocityTracker.addPosition(
-                                            android.os.SystemClock.uptimeMillis(), position
-                                        )
-                                    }
-                                    val velocityXPxPerSec = velocityTracker.calculateVelocity().x
-                                    val velocityTabs = (
-                                        (if (isRtl) -velocityXPxPerSec else velocityXPxPerSec) /
-                                            tabWidthPx
-                                        ).coerceIn(-9f, 9f)
-                                    settleAndSelect(lastTargetIndex + velocityTabs * 0.20f)
-                                }
-                            }
-                        }
-                ) {
-                    // Regular tab row: muted inactive icons. This is
-                    // the accessible layer (testTags + semantics).
-                    ZixNavTabRow(
-                        accent = false,
-                        activeIndex = activeIndex,
-                        unreadCount = unreadCount,
-                        isRtl = isRtl,
-                        mutedColor = c.mut,
-                        selectedColor = selectedColor,
-                        badgeColor = badgeColor,
-                        pressProgress = pressProgress,
-                        pillIndexValue = pillValue,
-                        tabWidthPx = tabWidthPx,
-                        onSelectTab = { currentOnSelect(it) }
-                    )
-
-                    // The glass lens itself (Kyant indicator): no
-                    // blur, lens 10p/14p with chromatic aberration,
-                    // highlight/shadow only while held, surface white
-                    // 10% at rest fading to black 3% pressed (dark).
-                    val lensTint = lerp(
-                        if (c.isDark) Color.White.copy(alpha = 0.22f)
-                        else Color.Black.copy(alpha = 0.16f),
-                        Color.Black.copy(alpha = 0.03f),
-                        pressProgress
-                    )
-                    Box(
-                        modifier = Modifier
-                            .absoluteOffset {
-                                IntOffset(
-                                    x = (lensCentreXPx - lensWidthPx / 2f).roundToInt(),
-                                    y = (lensCentreYPx - lensHeightPx / 2f).roundToInt()
-                                )
-                            }
-                            .width(lensWidth)
-                            .height(lensHeight)
-                            .graphicsLayer {
-                                scaleX = lensScaleX
-                                scaleY = lensScaleY
-                            }
-                            .shadow(
-                                elevation = (16f * pressProgress).dp,
-                                shape = RoundedCornerShape(percent = 50),
-                                ambientColor = Color.Black.copy(alpha = 0.10f * pressProgress),
-                                spotColor = Color.Black.copy(alpha = 0.10f * pressProgress)
-                            )
-                            .zixGlass(
-                                shape = RoundedCornerShape(percent = 50),
-                                tint = lensTint,
-                                useBackdrop = true,
-                                blurRadius = 0.dp,
-                                sheenAlpha = 0f,
-                                rimAlpha = 0.6f * pressProgress,
-                                refraction = 1f,
-                                lensHeight = (10f * pressProgress).dp,
-                                lensAmount = (14f * pressProgress).dp,
-                                chromaticAberration = pressProgress
-                            )
-                    )
-                }
+                    Modifier
+                        .absoluteOffset { IntOffset((centreXPx - tabWidthPx / 2f).roundToInt(), 0) }
+                        .width(tabWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(
+                            if (c.isDark) Color.White.copy(alpha = 0.22f)
+                            else Color.Black.copy(alpha = 0.14f)
+                        )
+                )
+                ZixNavTabRow(
+                    accent = false,
+                    activeIndex = activeIndex,
+                    unreadCount = unreadCount,
+                    isRtl = isRtl,
+                    mutedColor = c.mut,
+                    selectedColor = if (c.isDark) ZixSelectedTextDark else c.ac,
+                    badgeColor = if (c.isDark) ZixUnreadBadge else c.ac,
+                    pressProgress = 0f,
+                    pillIndexValue = pillIndex,
+                    tabWidthPx = tabWidthPx,
+                    onSelectTab = onSelectTab
+                )
             }
         }
     }
@@ -857,6 +654,7 @@ private fun ZixNavTabRow(
                             Modifier
                         } else {
                             Modifier
+                                .clickable { onSelectTab(spec.tab) }
                                 .testTag(spec.testTag)
                                 .semantics {
                                     contentDescription = spec.label
