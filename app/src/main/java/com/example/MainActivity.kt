@@ -16,6 +16,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -27,6 +30,10 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -41,6 +48,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -99,6 +107,7 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StickersPowerHelpSubScreen
 import com.example.ui.screens.StorageDataSubScreen
 import com.example.ui.screens.ZixAiChatScreen
+import com.example.ui.screens.DownloadsScreen
 import com.example.ui.screens.ZixDesignPanelSubScreen
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ThemeMode
@@ -143,6 +152,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     val showQrScanner by viewModel.showQrScanner.collectAsStateWithLifecycle()
     val passcodeUnlocked by viewModel.passcodeUnlocked.collectAsStateWithLifecycle()
     val callState by viewModel.callState.collectAsStateWithLifecycle()
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+    val chatAiState by viewModel.chatAiState.collectAsStateWithLifecycle()
 
     val chatInfo by viewModel.chatInfo.collectAsStateWithLifecycle()
     val chatMembers by viewModel.chatMembers.collectAsStateWithLifecycle()
@@ -526,6 +537,10 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onOpenSavedMessages = viewModel::openSavedMessages,
                                         onGlobalMessageClick = { cid, mid -> viewModel.openChat(cid, mid) },
                                         onOpenZixAi = viewModel::openZixAi,
+                                        onOpenDownloads = viewModel::openDownloads,
+                                        hiddenCount = state.hiddenChatCount,
+                                        hiddenChatIds = state.prefs.hiddenChatIds,
+                                        onToggleHiddenChat = viewModel::toggleHiddenChat,
                                         animationsEnabled = state.prefs.animationsEnabled
                                     )
                                     ZixTab.CONTACTS -> ContactsScreen(
@@ -579,6 +594,17 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
 
                                 ZixScreen.ZixAi -> ZixAiChatScreen(
                                     onBack = viewModel::closeZixAi
+                                )
+
+                                ZixScreen.Downloads -> DownloadsScreen(
+                                    downloads = downloads,
+                                    onBack = viewModel::closeDownloads,
+                                    onPause = viewModel::pauseDownload,
+                                    onResume = viewModel::resumeDownload,
+                                    onCyclePriority = viewModel::cycleDownloadPriority,
+                                    onSaveToDevice = viewModel::saveDownloadToDevice,
+                                    onRemove = viewModel::removeDownload,
+                                    onClearCompleted = viewModel::clearCompletedDownloads
                                 )
 
                                 ZixScreen.Features -> FeaturesScreen(
@@ -670,6 +696,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onSetBiometricLock = viewModel::setBiometricLockEnabled,
                                         onSetLockTimeoutSec = viewModel::setLockTimeoutSec,
                                         onSetHideInRecents = viewModel::setHideInRecents,
+                                        ghostReadMode = state.prefs.ghostReadMode,
+                                        onSetGhostReadMode = viewModel::setGhostReadMode,
                                         onLockNow = viewModel::lockNow,
                                         onOpenDevices = { viewModel.openSettingsSection(SettingsSection.DEVICES) },
                                         onToggleReportingConsent = { enabled, email ->
@@ -987,6 +1015,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                     onToggleTranslationVisibility = viewModel::toggleTranslationVisibility,
                                     onAutoTranslateVisible = { msgs -> viewModel.autoTranslateMessages(screen.chatId, msgs) },
                                     onToggleChatAutoTranslate = { enabled -> viewModel.setChatAutoTranslateOverride(screen.chatId, enabled) },
+                                    onSummarizeChat = { viewModel.runChatAi(screen.chatId, translate = false) },
+                                    onTranslateChat = { viewModel.runChatAi(screen.chatId, translate = true) },
                                     onVotePoll = { msgId, optIdx, opts, multi ->
                                         viewModel.votePoll(screen.chatId, msgId, optIdx, opts, multi)
                                     },
@@ -1107,6 +1137,35 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                       }
                     }
                 }
+            }
+
+            chatAiState?.let { ai ->
+                AlertDialog(
+                    onDismissRequest = viewModel::dismissChatAi,
+                    title = { Text(ai.title) },
+                    text = {
+                        Column(
+                            modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                        ) {
+                            Text(
+                                text = ai.result ?: ai.progress,
+                                fontSize = 14.sp
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "התוכן נשלח לספק AI חינמי חיצוני לצורך הסיכום/התרגום.",
+                                fontSize = 11.5.sp
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        ZixGlassButton(
+                            text = if (ai.running) "בטל" else "סגור",
+                            onClick = viewModel::dismissChatAi,
+                            useBackdrop = false
+                        )
+                    }
+                )
             }
 
             // Falling snow overlay matching .sn

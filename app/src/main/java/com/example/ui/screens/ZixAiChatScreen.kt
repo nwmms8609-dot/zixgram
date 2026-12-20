@@ -74,14 +74,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.ai.ZixStopWords
+import com.example.data.ai.zixAiRemoteReply
+import com.example.data.ai.zixDictionaryTranslate
 import com.example.ui.components.GlassCircleButton
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.ZixAnim
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixAccentBlueBright
 import com.example.ui.theme.ZixAccentBlueDeep
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -93,8 +94,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 
 // Zix AI — assistant chat connected to free, keyless AI models over the
 // network (see zixRemoteReply below). No API key is stored in the app.
@@ -110,12 +109,36 @@ private data class ZixAiMessage(
 )
 
 private val ZixQuickChips = listOf(
+    "סכם צ'אט",
+    "תרגם צ'אט",
     "סכם לי",
     "תרגם",
     "עזור לכתוב",
     "שאל שאלה",
     "רעיון לפוסט",
     "בדיחת היום"
+)
+
+// Whole-chat summarize / translate are started from inside a chat, not
+// from here: tapping these chips (or typing the exact words) explains
+// where the action lives instead of sending a meaningless request to
+// the model. The chat screen's menu items must use these exact labels.
+private val ZixChatActionExplanations = mapOf(
+    "סכם צ'אט" to
+        "כדי לסכם צ'אט שלם 📝\n\n" +
+        "1. פתחו את הצ'אט שרוצים לסכם\n" +
+        "2. פתחו את תפריט הצ'אט (⋮ למעלה)\n" +
+        "3. בחרו \"סכם צ'אט\"\n\n" +
+        "Zix AI יקרא את ההודעות האחרונות בצ'אט ויחזיר סיכום בעברית: " +
+        "נושאים עיקריים, החלטות, משימות ושאלות פתוחות.\n" +
+        "אם אין רשת או שהשירות החינמי עמוס, יוצג סיכום מקומי בסיסי — וייאמר זאת במפורש.",
+    "תרגם צ'אט" to
+        "כדי לתרגם צ'אט שלם לעברית 🌐\n\n" +
+        "1. פתחו את הצ'אט שרוצים לתרגם\n" +
+        "2. פתחו את תפריט הצ'אט (⋮ למעלה)\n" +
+        "3. בחרו \"תרגם צ'אט\"\n\n" +
+        "Zix AI יתרגם את ההודעות האחרונות לעברית, עם שמות השולחים ובאותו סדר.\n" +
+        "אם אין רשת או שהשירות החינמי עמוס, יוצג תרגום מילוני מקומי בסיסי — וייאמר זאת במפורש."
 )
 
 // Messages survive rotation / process recreation as plain strings:
@@ -147,6 +170,7 @@ private fun zixGreetingText(): String =
         "אני מחובר עכשיו למודל AI חינמי אמיתי, אז אפשר לשאול אותי הכול:\n" +
         "• שאלות כלליות והסברים בכל נושא\n" +
         "• סיכום טקסטים ותרגום בין שפות\n" +
+        "• סיכום ותרגום של צ'אט שלם — מתפריט הצ'אט עצמו (⋮)\n" +
         "• ניסוח הודעות, ברכות, שירים ורעיונות לפוסטים\n" +
         "• בדיחות, חידות, חישובים ועזרה בלימודים\n\n" +
         "בחרו צ'יפ למטה או כתבו לי מה שבא לכם 🙂\n" +
@@ -171,95 +195,18 @@ private val ZixSystemPrompt =
         "כתוב טקסט רגיל שמתאים לצ'אט בטלפון: בלי טבלאות ובלי עיצוב Markdown כבד, אימוג'י אחד מדי פעם זה בסדר. " +
         "אם המשתמש לוחץ על אפשרות מהירה כמו \"סכם לי\", \"תרגם\" או \"עזור לכתוב\" בלי פרטים, " +
         "בקש ממנו בקצרה את הטקסט או הנושא. " +
+        "אם המשתמש מבקש לסכם או לתרגם צ'אט שלם, הסבר שפותחים את הצ'אט הרצוי ובוחרים \"סכם צ'אט\" או \"תרגם צ'אט\" מתפריט הצ'אט (⋮). " +
         "אם אתה לא יודע משהו או שזה דורש מידע עדכני מהרשת, אמור את זה בכנות במקום להמציא."
 
-private data class ZixAiProvider(val url: String, val model: String)
-
-private val ZixAiProviders = listOf(
-    ZixAiProvider("https://text.pollinations.ai/openai", "openai-fast"),
-    ZixAiProvider("https://text.pollinations.ai/", "openai-fast"),
-    ZixAiProvider(
-        "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
-        "gpt-oss-20b"
-    )
-)
-
-private fun zixRemoteReply(history: List<ZixAiMessage>): String? {
-    for (provider in ZixAiProviders) {
-        val reply = zixChatCompletion(provider, history)
-        if (!reply.isNullOrBlank()) return reply.trim()
-    }
-    return null
-}
-
-private fun zixChatCompletion(
-    provider: ZixAiProvider,
-    history: List<ZixAiMessage>
-): String? {
-    val messagesJson = JSONArray()
-    messagesJson.put(
-        JSONObject().put("role", "system").put("content", ZixSystemPrompt)
-    )
-    for (message in history) {
-        messagesJson.put(
-            JSONObject()
-                .put("role", if (message.fromUser) "user" else "assistant")
-                .put("content", message.text)
-        )
-    }
-    val body = JSONObject()
-        .put("model", provider.model)
-        .put("messages", messagesJson)
-        .toString()
-
-    return try {
-        val connection = URL(provider.url).openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 45_000
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            connection.setRequestProperty("Accept", "application/json, text/plain")
-            connection.setRequestProperty("User-Agent", "2ixgram/1.0 (Android)")
-            connection.outputStream.use { stream ->
-                stream.write(body.toByteArray(Charsets.UTF_8))
-            }
-            if (connection.responseCode !in 200..299) {
-                null
-            } else {
-                val text = connection.inputStream
-                    .bufferedReader(Charsets.UTF_8)
-                    .use { reader -> reader.readText() }
-                    .trim()
-                zixParseAiReply(text)
-            }
-        } finally {
-            connection.disconnect()
+// The provider chain itself lives in data/ai/ZixAiProviders.kt and is
+// shared with ZixAiEngine (whole-chat summarize / translate).
+private fun zixRemoteReply(history: List<ZixAiMessage>): String? =
+    zixAiRemoteReply(
+        systemPrompt = ZixSystemPrompt,
+        turns = history.map { message ->
+            (if (message.fromUser) "user" else "assistant") to message.text
         }
-    } catch (e: Exception) {
-        // No network, timeout, reset connection — let the caller try the
-        // next provider, and finally the local engine.
-        null
-    }
-}
-
-private fun zixParseAiReply(text: String): String? {
-    if (text.isEmpty()) return null
-    if (!text.startsWith("{")) return text // classic endpoint: plain text
-    return try {
-        val json = JSONObject(text)
-        val content = json.optJSONArray("choices")
-            ?.optJSONObject(0)
-            ?.optJSONObject("message")
-            ?.optString("content")
-            .orEmpty()
-            .trim()
-        if (content.isEmpty()) null else content
-    } catch (e: Exception) {
-        null
-    }
-}
+    )
 
 @Composable
 fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -285,6 +232,13 @@ fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     fun send(rawText: String) {
         val text = rawText.trim()
         if (text.isEmpty()) return
+        val chatActionExplanation = ZixChatActionExplanations[text]
+        if (chatActionExplanation != null) {
+            encodedMessages = encodedMessages +
+                zixEncodeMessage(true, zixNowTime(), text) +
+                zixEncodeMessage(false, zixNowTime(), chatActionExplanation)
+            return
+        }
         val rotationSnapshot = rotation
         rotation += 1
         val updated = encodedMessages + zixEncodeMessage(true, zixNowTime(), text)
@@ -447,17 +401,18 @@ fun ZixAiChatScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(ZixQuickChips, key = { it }) { chip ->
+                            val isChatAction = chip in ZixChatActionExplanations
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(c.acs)
+                                    .background(if (isChatAction) c.ac else c.acs)
                                     .border(1.dp, c.ac.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
                                     .clickable { send(chip) }
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
                             ) {
                                 Text(
                                     text = chip,
-                                    color = c.ac,
+                                    color = if (isChatAction) Color.White else c.ac,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1
@@ -926,20 +881,10 @@ private fun zixTranslate(input: String): String {
             "התרגום המקומי הוא מילוני ובסיסי (מילים נפוצות), בלי חיבור לרשת."
     }
     val toHebrew = payload.lowercase().any { it in 'a'..'z' }
-    val dictionary = if (toHebrew) ZixEnToHe else ZixHeToEn
-    var known = 0
-    var unknown = 0
-    val translated = payload.split(Regex("\\s+")).joinToString(" ") { rawWord ->
-        val clean = rawWord.trim('.', ',', '!', '?', ';', '"', '(', ')').lowercase()
-        val hit = dictionary[clean]
-        if (hit != null) {
-            known += 1
-            hit
-        } else {
-            if (clean.isNotEmpty()) unknown += 1
-            rawWord
-        }
-    }
+    val result = zixDictionaryTranslate(payload, toHebrew)
+    val known = result.knownWords
+    val unknown = result.unknownWords
+    val translated = result.text
     if (known == 0) {
         return "לא מצאתי את המילים האלה במילון המקומי הקטן שלי 📖\n" +
             "נסו מילים נפוצות באנגלית או בעברית, למשל: תרגם: good morning my friend.\n" +
@@ -1112,37 +1057,3 @@ private val ZixQuestions = listOf(
     "איזה צבע מתקבל מערבוב כחול וצהוב?" to "ירוק! 🎨",
     "כמה ימים יש בשנה מעוברת?" to "366 ימים — פברואר מקבל יום נוסף. 📅"
 )
-
-private val ZixStopWords = setOf(
-    "אני", "אתה", "הוא", "היא", "אנחנו", "הם", "זה", "זו", "של", "על", "עם",
-    "לא", "כן", "גם", "אבל", "כי", "אם", "מה", "מי", "איך", "למה", "יש", "אין",
-    "היה", "היו", "להיות", "אחרי", "לפני", "בין", "אצל", "כמו", "יותר", "מאוד",
-    "רק", "כל", "כבר", "עוד", "אז", "כדי", "אשר", "אותו", "אותה",
-    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "you", "your"
-)
-
-private val ZixEnToHe = mapOf(
-    "hello" to "שלום", "hi" to "היי", "thanks" to "תודה", "thank" to "תודה",
-    "you" to "אתה", "please" to "בבקשה", "yes" to "כן", "no" to "לא",
-    "good" to "טוב", "morning" to "בוקר", "night" to "לילה", "love" to "אהבה",
-    "friend" to "חבר", "friends" to "חברים", "today" to "היום", "tomorrow" to "מחר",
-    "yesterday" to "אתמול", "now" to "עכשיו", "later" to "אחר כך", "happy" to "שמח",
-    "sad" to "עצוב", "beautiful" to "יפה", "song" to "שיר", "music" to "מוזיקה",
-    "photo" to "תמונה", "video" to "סרטון", "message" to "הודעה", "chat" to "צ'אט",
-    "group" to "קבוצה", "home" to "בית", "school" to "בית ספר", "work" to "עבודה",
-    "food" to "אוכל", "water" to "מים", "coffee" to "קפה", "sun" to "שמש",
-    "moon" to "ירח", "star" to "כוכב", "heart" to "לב", "smile" to "חיוך",
-    "day" to "יום", "week" to "שבוע", "time" to "זמן", "what" to "מה",
-    "where" to "איפה", "when" to "מתי", "why" to "למה", "how" to "איך",
-    "who" to "מי", "i" to "אני", "we" to "אנחנו", "they" to "הם",
-    "want" to "רוצה", "need" to "צריך", "help" to "עזרה", "write" to "לכתוב",
-    "read" to "לקרוא", "see" to "לראות", "come" to "לבוא", "go" to "ללכת",
-    "big" to "גדול", "small" to "קטן", "new" to "חדש", "great" to "מצוין",
-    "amazing" to "מדהים", "congratulations" to "מזל טוב", "birthday" to "יום הולדת",
-    "welcome" to "ברוך הבא", "sorry" to "סליחה", "ok" to "בסדר", "bye" to "להתראות",
-    "very" to "מאוד", "much" to "הרבה", "my" to "שלי", "your" to "שלך",
-    "is" to "הוא", "are" to "הם", "and" to "ו", "the" to "ה"
-)
-
-private val ZixHeToEn: Map<String, String> =
-    ZixEnToHe.entries.associate { (en, he) -> he to en }

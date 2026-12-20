@@ -94,7 +94,13 @@ data class ZixPrefsState(
     val glassBlur: Float = 1f,
     val glassRim: Float = 1f,
     val glassClear: Boolean = false,
-    val glassPerformance: Boolean = false
+    val glassPerformance: Boolean = false,
+    // Privacy (triplet 1): ghost read = open/read chats without the
+    // automatic ViewMessages read receipt; hidden chats are filtered out
+    // of the chat list by the UI layer (ids only, nothing is deleted or
+    // archived on Telegram's side).
+    val ghostReadMode: Boolean = false,
+    val hiddenChatIds: Set<Long> = emptySet()
 ) {
     val hasPasscode: Boolean get() = pinSaltBase64.isNotBlank() && pinHashBase64.isNotBlank()
 }
@@ -155,6 +161,8 @@ class ZixPreferencesRepository(private val context: Context) {
         val GLASS_RIM = floatPreferencesKey("zix_glass_rim")
         val GLASS_CLEAR = booleanPreferencesKey("zix_glass_clear")
         val GLASS_PERFORMANCE = booleanPreferencesKey("zix_glass_performance")
+        val GHOST_READ_MODE = booleanPreferencesKey("zix_ghost_read_mode")
+        val HIDDEN_CHAT_IDS = stringPreferencesKey("zix_hidden_chat_ids")
         fun featureKey(index: Int) = if (index == ZixFeaturesCatalog.IDX_SNOW) {
             booleanPreferencesKey("feature_3_snow")
         } else {
@@ -232,7 +240,9 @@ class ZixPreferencesRepository(private val context: Context) {
             glassBlur = (prefs[Keys.GLASS_BLUR] ?: 1f).coerceIn(0f, 1.5f),
             glassRim = (prefs[Keys.GLASS_RIM] ?: 1f).coerceIn(0f, 1.5f),
             glassClear = prefs[Keys.GLASS_CLEAR] ?: false,
-            glassPerformance = prefs[Keys.GLASS_PERFORMANCE] ?: false
+            glassPerformance = prefs[Keys.GLASS_PERFORMANCE] ?: false,
+            ghostReadMode = prefs[Keys.GHOST_READ_MODE] ?: false,
+            hiddenChatIds = parseChatIdSet(prefs[Keys.HIDDEN_CHAT_IDS].orEmpty())
         )
     }
 
@@ -540,6 +550,46 @@ class ZixPreferencesRepository(private val context: Context) {
             prefs[Keys.GLASS_PERFORMANCE] = performance
         }
     }
+
+    // --- Privacy: ghost read + hidden chats (triplet 1) ---
+
+    suspend fun setGhostReadMode(enabled: Boolean) {
+        context.zixDataStore.edit { it[Keys.GHOST_READ_MODE] = enabled }
+    }
+
+    suspend fun setHiddenChatIds(chatIds: Set<Long>) {
+        context.zixDataStore.edit { prefs ->
+            prefs[Keys.HIDDEN_CHAT_IDS] =
+                chatIds.filter { it != 0L }.sorted().joinToString(",")
+        }
+    }
+
+    /** Hide ([hidden] = true) or unhide a single chat. Idempotent. */
+    suspend fun setChatHidden(chatId: Long, hidden: Boolean) {
+        if (chatId == 0L) return
+        context.zixDataStore.edit { prefs ->
+            val set = parseChatIdSet(prefs[Keys.HIDDEN_CHAT_IDS].orEmpty()).toMutableSet()
+            if (hidden) set.add(chatId) else set.remove(chatId)
+            prefs[Keys.HIDDEN_CHAT_IDS] = set.sorted().joinToString(",")
+        }
+    }
+
+    suspend fun toggleChatHidden(chatId: Long) {
+        if (chatId == 0L) return
+        context.zixDataStore.edit { prefs ->
+            val set = parseChatIdSet(prefs[Keys.HIDDEN_CHAT_IDS].orEmpty()).toMutableSet()
+            if (!set.add(chatId)) set.remove(chatId)
+            prefs[Keys.HIDDEN_CHAT_IDS] = set.sorted().joinToString(",")
+        }
+    }
+
+    suspend fun clearHiddenChats() {
+        context.zixDataStore.edit { it.remove(Keys.HIDDEN_CHAT_IDS) }
+    }
+
+    private fun parseChatIdSet(raw: String): Set<Long> =
+        raw.split(",").mapNotNull { it.trim().toLongOrNull() }
+            .filter { it != 0L }.toSet()
 
     private fun parseIdSet(raw: String): Set<String> =
         raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()

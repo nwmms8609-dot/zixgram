@@ -852,7 +852,9 @@ fun PrivacySecuritySubScreen(
     onOpenDevices: () -> Unit,
     onToggleReportingConsent: (enabled: Boolean, email: String) -> Unit = { _, _ -> },
     onSaveReportingEmail: (email: String) -> Unit = {},
-    onDeleteServerTelemetry: () -> Unit = {}
+    onDeleteServerTelemetry: () -> Unit = {},
+    ghostReadMode: Boolean = false,
+    onSetGhostReadMode: (Boolean) -> Unit = {}
 ) {
     val c = LocalZixColors.current
     val context = LocalContext.current
@@ -948,6 +950,14 @@ fun PrivacySecuritySubScreen(
                     )
                 }
 
+                HorizontalDivider(color = c.line)
+                SettingsToggleRow(
+                    title = "קריאה בלי לסמן כנקרא",
+                    subtitle = "פתיחת צ׳אט לא תסמן הודעות כנקראו לצד השני",
+                    checked = ghostReadMode,
+                    onCheckedChange = onSetGhostReadMode,
+                    modifier = Modifier.testTag("ghost_read_toggle")
+                )
                 HorizontalDivider(color = c.line)
                 SettingsActionRow(
                     icon = Icons.Rounded.Security,

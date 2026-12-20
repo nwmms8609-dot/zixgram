@@ -95,7 +95,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import com.example.data.ai.ZixAiEngine
+import com.example.data.downloads.ManagedDownload
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -133,6 +137,7 @@ enum class SettingsSection {
 sealed interface ZixScreen {
     data class MainTab(val tab: ZixTab) : ZixScreen
     data object ZixAi : ZixScreen
+    data object Downloads : ZixScreen
     data object Features : ZixScreen
     data class SettingsDetail(val section: SettingsSection) : ZixScreen
     data class ForumTopics(val chatId: Long) : ZixScreen
@@ -151,9 +156,69 @@ sealed interface ZixScreen {
 
 sealed interface ChatListFilter {
     data object All : ChatListFilter
+    /** Private chats only (people; secret chats included). */
+    data object People : ChatListFilter
+    /** Basic groups + supergroups that are not channels. */
+    data object Groups : ChatListFilter
+    /** Channels only. */
+    data object Channels : ChatListFilter
     data object Unread : ChatListFilter
     data object Archive : ChatListFilter
+    /** Chats the user hid locally (prefs.hiddenChatIds); shown only here. */
+    data object Hidden : ChatListFilter
     data class Folder(val folderId: Int, val title: String) : ChatListFilter
+}
+
+// ChatSummary has no dedicated type enum: isPrivateChat covers private and
+// secret chats, and isBotOrChannelOrGroup carries the Hebrew type label
+// TdChatMapper assigned ("קבוצה" / "ערוץ" / "צ’אט פרטי" / "צ’אט סודי").
+// A private chat with a bot is indistinguishable from a person here, so
+// bots land under People; an unknown/blank label lands in neither Groups
+// nor Channels.
+internal fun ChatSummary.isGroupChat(): Boolean =
+    !isPrivateChat && isBotOrChannelOrGroup.trim() == "קבוצה"
+
+internal fun ChatSummary.isChannelChat(): Boolean =
+    !isPrivateChat && isBotOrChannelOrGroup.trim() == "ערוץ"
+
+/**
+ * Pure chat-list filtering (unit-tested in ChatListFilterTest).
+ *
+ * Hidden chats ([hiddenChatIds] from prefs) are removed from every tab
+ * except [ChatListFilter.Hidden], which shows exactly those chats —
+ * including hidden archived ones, de-duplicated by id. The search query
+ * applies on top of whichever tab is selected.
+ */
+internal fun filterChatList(
+    chats: List<ChatSummary>,
+    archivedChats: List<ChatSummary>,
+    filter: ChatListFilter,
+    hiddenChatIds: Set<Long>,
+    searchQuery: String = ""
+): List<ChatSummary> {
+    val base = when (filter) {
+        is ChatListFilter.All -> chats
+        is ChatListFilter.People -> chats.filter { it.isPrivateChat }
+        is ChatListFilter.Groups -> chats.filter { it.isGroupChat() }
+        is ChatListFilter.Channels -> chats.filter { it.isChannelChat() }
+        is ChatListFilter.Unread -> chats.filter { it.unreadCount > 0 || it.isMarkedAsUnread }
+        is ChatListFilter.Archive -> archivedChats
+        is ChatListFilter.Hidden ->
+            (chats + archivedChats).distinctBy { it.id }.filter { it.id in hiddenChatIds }
+        is ChatListFilter.Folder -> chats.filter { it.folderIds.contains(filter.folderId) }
+    }
+    val visible = if (filter is ChatListFilter.Hidden || hiddenChatIds.isEmpty()) {
+        base
+    } else {
+        base.filter { it.id !in hiddenChatIds }
+    }
+    // No search: hand back the filtered list itself instead of a copy, so
+    // the chat list keeps a stable identity.
+    if (searchQuery.isBlank()) return visible
+    return visible.filter { chat ->
+        chat.title.contains(searchQuery, ignoreCase = true) ||
+            chat.lastMessagePreview.contains(searchQuery, ignoreCase = true)
+    }
 }
 
 data class ZixUiState(
@@ -191,25 +256,29 @@ data class ZixUiState(
         get() = when (currentScreen) {
             is ZixScreen.MainTab -> currentScreen.tab
             is ZixScreen.Features, is ZixScreen.SettingsDetail -> ZixTab.SETTINGS
-            is ZixScreen.ForumTopics, is ZixScreen.ChatDetail, is ZixScreen.ChannelComments, is ZixScreen.ChatInfo, ZixScreen.ZixAi -> ZixTab.CHATS
+            is ZixScreen.ForumTopics, is ZixScreen.ChatDetail, is ZixScreen.ChannelComments, is ZixScreen.ChatInfo, ZixScreen.ZixAi, ZixScreen.Downloads -> ZixTab.CHATS
         }
 
     val filteredChats: List<ChatSummary>
-        get() {
-            val base = when (val f = selectedChatFilter) {
-                is ChatListFilter.All -> chats
-                is ChatListFilter.Unread -> chats.filter { it.unreadCount > 0 || it.isMarkedAsUnread }
-                is ChatListFilter.Archive -> archivedChats
-                is ChatListFilter.Folder -> chats.filter { it.folderIds.contains(f.folderId) }
-            }
-            // No search: hand back the published list itself instead of a
-            // copy, so the chat list keeps a stable identity.
-            if (chatsSearchQuery.isBlank()) return base
-            return base.filter { chat ->
-                chat.title.contains(chatsSearchQuery, ignoreCase = true) ||
-                    chat.lastMessagePreview.contains(chatsSearchQuery, ignoreCase = true)
-            }
+        get() = filterChatList(
+            chats = chats,
+            archivedChats = archivedChats,
+            filter = selectedChatFilter,
+            hiddenChatIds = prefs.hiddenChatIds,
+            searchQuery = chatsSearchQuery
+        )
+
+    /** Hidden chats that are actually loaded (main list or archive). */
+    val hiddenChatCount: Int
+        get() = if (prefs.hiddenChatIds.isEmpty()) {
+            0
+        } else {
+            (chats + archivedChats).distinctBy { it.id }
+                .count { it.id in prefs.hiddenChatIds }
         }
+
+    val ghostReadMode: Boolean
+        get() = prefs.ghostReadMode
 
     val filteredContacts: List<ContactUi>
         get() = if (contactsSearchQuery.isBlank()) {
@@ -235,6 +304,11 @@ data class ZixUiState(
 class ZixViewModel(application: Application) : AndroidViewModel(application) {
 
     internal val tdRepo = TdLibRepository.getInstance(application)
+    val downloads: StateFlow<List<ManagedDownload>> = tdRepo.downloads
+    data class ChatAiState(val title: String = "", val progress: String = "", val result: String? = null, val running: Boolean = false)
+    private val _chatAiState = MutableStateFlow<ChatAiState?>(null)
+    val chatAiState: StateFlow<ChatAiState?> = _chatAiState
+    private var chatAiJob: kotlinx.coroutines.Job? = null
     internal val mediaRepo = TdMediaRepository(tdRepo)
     internal val settingsRepo = TdSettingsRepository(tdRepo)
     internal val groupAdminRepo = TdGroupAdminRepository(tdRepo)
@@ -667,6 +741,15 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             prefsRepo.migrateLegacyPlaintextPinIfNeeded()
         }
         viewModelScope.launch {
+            // Ghost-read lives in prefs but is enforced by tdRepo; push the
+            // persisted value in on start (and on any later prefs change)
+            // so a restart does not silently turn it off in tdRepo.
+            prefsRepo.prefsFlow
+                .map { it.ghostReadMode }
+                .distinctUntilChanged()
+                .collect { tdRepo.setGhostReadMode(it) }
+        }
+        viewModelScope.launch {
             // The tick fires once per finished sticker/GIF download, and
             // opening the panel downloads dozens. Reloading every sticker
             // set from TDLib for each one was a storm of requests and list
@@ -748,6 +831,43 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     fun closeZixAi() {
         currentScreen.value = ZixScreen.MainTab(ZixTab.CHATS)
     }
+
+    fun openDownloads() { currentScreen.value = ZixScreen.Downloads }
+    fun closeDownloads() { currentScreen.value = ZixScreen.MainTab(ZixTab.CHATS) }
+    fun pauseDownload(fileId: Int) { tdRepo.pauseManagedDownload(fileId) }
+    fun resumeDownload(fileId: Int) { tdRepo.resumeManagedDownload(fileId) }
+    fun cycleDownloadPriority(fileId: Int) { tdRepo.cycleManagedDownloadPriority(fileId) }
+    fun removeDownload(fileId: Int) { tdRepo.removeManagedDownload(fileId) }
+    fun clearCompletedDownloads() { tdRepo.clearCompletedDownloads() }
+    fun saveDownloadToDevice(fileId: Int) { tdRepo.saveManagedDownloadToDevice(fileId) { msg -> snackbarMessage.value = msg } }
+
+    fun runChatAi(chatId: Long, translate: Boolean) {
+        val title = tdRepo.getChatTitle(chatId)
+        val pairs = uiState.value.activeMessages
+            .sortedBy { it.dateSec }
+            .map { msg ->
+                val who = if (msg.isOutgoing) "אני" else msg.senderName.ifBlank { "משתתף" }
+                val body = listOf(msg.text, msg.caption).filter { it.isNotBlank() }.joinToString(" ")
+                    .ifBlank { msg.media?.let { "[מדיה]" } ?: "" }
+                who to body
+            }
+            .filter { it.second.isNotBlank() }
+            .takeLast(if (translate) ZixAiEngine.MAX_TRANSLATE_MESSAGES else ZixAiEngine.MAX_SUMMARIZE_MESSAGES)
+        val label = if (translate) "תרגם צ׳אט" else "סכם צ׳אט"
+        _chatAiState.value = ChatAiState(title = label, progress = "מתחיל…", running = true)
+        chatAiJob?.cancel()
+        chatAiJob = viewModelScope.launch {
+            val result = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (translate) ZixAiEngine.translateChat(pairs, title) { st ->
+                    _chatAiState.value = _chatAiState.value?.copy(progress = st)
+                } else ZixAiEngine.summarizeChat(pairs, title) { st ->
+                    _chatAiState.value = _chatAiState.value?.copy(progress = st)
+                }
+            }
+            _chatAiState.value = ChatAiState(title = label, result = result.text, running = false)
+        }
+    }
+    fun dismissChatAi() { chatAiJob?.cancel(); _chatAiState.value = null }
 
     fun openFeatures() {
         currentScreen.value = ZixScreen.Features
@@ -906,6 +1026,9 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         selectedChatFilter.value = filter
         when (filter) {
             is ChatListFilter.Archive -> tdRepo.loadArchiveChats()
+            // Hidden also surfaces hidden archived chats, so make sure the
+            // archive list is loaded too.
+            is ChatListFilter.Hidden -> tdRepo.loadArchiveChats()
             is ChatListFilter.Folder -> tdRepo.loadFolderChats(filter.folderId)
             else -> Unit
         }
@@ -992,7 +1115,11 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun downloadFile(fileId: Int) = tdRepo.downloadFile(fileId)
+    fun downloadFile(fileId: Int) {
+        // User-initiated downloads go through the download manager
+        // (queue, pause/resume, priority); fall back to a direct request.
+        if (tdRepo.enqueueManagedDownload(fileId, "קובץ $fileId") == null) tdRepo.downloadFile(fileId)
+    }
 
     fun resendFailedMessage(chatId: Long, messageId: Long) {
         tdRepo.resendFailedMessage(chatId, messageId) { err ->
@@ -1254,6 +1381,41 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleChatArchived(chat: ChatSummary) {
         tdRepo.toggleChatArchived(chat.id, !chat.isArchived) { err ->
             snackbarMessage.value = err ?: if (!chat.isArchived) "הועבר לארכיון" else "הוחזר מהארכיון"
+        }
+    }
+
+    /**
+     * Hide/show a chat locally. Hiding only affects this app's chat list
+     * (prefs.hiddenChatIds): the chat disappears from every tab except
+     * "מוסתרים", where a long-press shows it again. Nothing changes on
+     * Telegram's side.
+     */
+    fun toggleHiddenChat(chat: ChatSummary) {
+        val currentlyHidden = chat.id in uiState.value.prefs.hiddenChatIds
+        viewModelScope.launch {
+            prefsRepo.setChatHidden(chat.id, !currentlyHidden)
+        }
+        snackbarMessage.value = if (!currentlyHidden) {
+            "הצ’אט הוסתר — אפשר להציג אותו בטאב מוסתרים"
+        } else {
+            "הצ’אט הוצג שוב"
+        }
+    }
+
+    /**
+     * Ghost read: open/read chats without sending the read receipt.
+     * Applied to tdRepo immediately and persisted in prefs; the init
+     * collector re-applies the persisted value after a restart.
+     */
+    fun setGhostReadMode(enabled: Boolean) {
+        tdRepo.setGhostReadMode(enabled)
+        viewModelScope.launch {
+            prefsRepo.setGhostReadMode(enabled)
+        }
+        snackbarMessage.value = if (enabled) {
+            "קריאה שקטה הופעלה — הצד השני לא יראה שראית"
+        } else {
+            "קריאה שקטה כובתה"
         }
     }
 

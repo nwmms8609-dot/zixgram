@@ -4,6 +4,9 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import com.example.BuildConfig
+import com.example.data.downloads.DownloadManager
+import com.example.data.downloads.DownloadPriority
+import com.example.data.downloads.ManagedDownload
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -252,6 +255,48 @@ class TdLibRepository private constructor(
 
     private val _fileUpdateFlow = MutableSharedFlow<TdApi.File>(extraBufferCapacity = 128)
     val fileUpdateFlow: SharedFlow<TdApi.File> = _fileUpdateFlow.asSharedFlow()
+
+    // --- Privacy: ghost read (triplet 1) ---
+    // When on, automatic mark-as-read (opening a chat, loading history,
+    // a new message arriving in the open chat) is skipped, so the other
+    // side gets no read receipt. An explicit user action
+    // (toggleChatReadState) still marks read. Persisted in
+    // ZixPreferencesRepository.ghostReadMode; the ViewModel mirrors it
+    // here via setGhostReadMode.
+    private val _ghostReadMode = MutableStateFlow(false)
+    val ghostReadMode: StateFlow<Boolean> = _ghostReadMode.asStateFlow()
+
+    fun setGhostReadMode(enabled: Boolean) {
+        _ghostReadMode.value = enabled
+    }
+
+    fun isGhostReadMode(): Boolean = _ghostReadMode.value
+
+    // --- Managed downloads (triplet 1) ---
+    // Only downloads registered via enqueueManagedDownload appear here;
+    // automatic thumbnail/avatar/small-file downloads are untouched.
+    // Queue: at most 2 in parallel, priority first, FIFO inside a
+    // priority. Pause = CancelDownloadFile (bytes stay on disk),
+    // resume = DownloadFile from the downloaded contiguous prefix.
+    private val downloadManager = DownloadManager(
+        startDownload = ::startManagedDownload,
+        cancelDownload = { fileId ->
+            client.send(TdApi.CancelDownloadFile(fileId, false)) { }
+        }
+    )
+
+    private fun startManagedDownload(fileId: Int, tdPriority: Int, offsetBytes: Long) {
+        client.send(
+            TdApi.DownloadFile(fileId, tdPriority.coerceIn(1, 32), offsetBytes, 0, false)
+        ) { res ->
+            if (res is TdApi.Error) {
+                downloadManager.onDownloadError(fileId, formatTdError(res))
+            }
+        }
+    }
+
+    /** Managed user downloads, in display order. */
+    val downloads: StateFlow<List<ManagedDownload>> = downloadManager.downloads
 
     private val _sendErrorEvents = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val sendErrorEvents: SharedFlow<String> = _sendErrorEvents.asSharedFlow()
@@ -778,6 +823,17 @@ class TdLibRepository private constructor(
                 val file = obj.file
                 filesMap[file.id] = file
                 _fileUpdateFlow.tryEmit(file)
+                // Managed downloads: no-op for unregistered (automatic)
+                // files. Completion frees a queue slot for the next one.
+                downloadManager.onFileProgress(
+                    fileId = file.id,
+                    downloadedBytes = file.local?.downloadedSize ?: 0L,
+                    downloadedPrefixBytes = file.local?.downloadedPrefixSize ?: 0L,
+                    totalBytes = maxOf(file.size, file.expectedSize),
+                    localPath = file.local?.path,
+                    isCompleted = file.local?.isDownloadingCompleted == true &&
+                        !file.local?.path.isNullOrBlank()
+                )
                 val path = file.local?.path
                 val trackPath = activeUploadFilePath
                 if (trackPath != null && (path == trackPath || file.remote?.isUploadingActive == true)) {
@@ -2402,8 +2458,16 @@ class TdLibRepository private constructor(
         }
     }
 
-    private fun markMessagesRead(chatId: Long, messageIds: LongArray) {
+    /**
+     * Send the read receipt for [messageIds]. Automatic callers (chat
+     * opened / history loaded / new message in the open chat) use the
+     * default and are skipped entirely in ghost-read mode, so reading
+     * sends no "seen". Only an explicit user action passes
+     * [force] = true (toggleChatReadState) and always goes through.
+     */
+    private fun markMessagesRead(chatId: Long, messageIds: LongArray, force: Boolean = false) {
         if (messageIds.isEmpty()) return
+        if (!force && _ghostReadMode.value) return
         client.send(TdApi.ViewMessages(chatId, messageIds, TdApi.MessageSourceChatHistory(), true)) { }
     }
 
@@ -2814,7 +2878,109 @@ class TdLibRepository private constructor(
         if (fileId <= 0) return
         // 32 is TDLib's maximum download priority — use it for user-initiated
         // downloads so files arrive as fast as the network allows.
+        // NOTE: this legacy path is NOT registered in the download
+        // manager; use enqueueManagedDownload for downloads the user
+        // should see/pause/resume in DownloadsScreen.
         client.send(TdApi.DownloadFile(fileId, priority.coerceIn(1, 32), 0, 0, false)) { }
+    }
+
+    // --- Managed downloads: public API (triplet 1) ---
+
+    /**
+     * Register a user-initiated download (with its display name and the
+     * chat it came from) and start it when a queue slot is free
+     * (max 2 in parallel). A partially downloaded file resumes from its
+     * downloaded prefix; an already-completed file is registered as
+     * completed. Re-enqueueing the same file resumes it if paused/failed
+     * and never duplicates the entry. Returns the entry, or null for an
+     * invalid file id.
+     */
+    fun enqueueManagedDownload(
+        fileId: Int,
+        fileName: String,
+        chatId: Long = 0L,
+        chatTitle: String = "",
+        mimeType: String = "",
+        totalBytes: Long = 0L,
+        priority: DownloadPriority = DownloadPriority.NORMAL
+    ): ManagedDownload? {
+        if (fileId <= 0) return null
+        val known = filesMap[fileId]
+        val local = known?.local
+        val completed = local?.isDownloadingCompleted == true && !local.path.isNullOrBlank()
+        return downloadManager.enqueue(
+            fileId = fileId,
+            fileName = fileName,
+            chatId = chatId,
+            chatTitle = chatTitle,
+            mimeType = mimeType,
+            totalBytes = maxOf(totalBytes, known?.size ?: 0L, known?.expectedSize ?: 0L),
+            priority = priority,
+            alreadyDownloadedBytes = local?.downloadedSize ?: 0L,
+            alreadyDownloadedPrefixBytes = local?.downloadedPrefixSize ?: 0L,
+            localPath = local?.path,
+            alreadyCompleted = completed
+        )
+    }
+
+    /** Convenience overload for a media item shown in a chat. */
+    fun enqueueManagedDownload(
+        media: MediaPreviewUi,
+        chatId: Long = 0L,
+        chatTitle: String = "",
+        priority: DownloadPriority = DownloadPriority.NORMAL
+    ): ManagedDownload? = enqueueManagedDownload(
+        fileId = media.fileId,
+        fileName = media.fileName,
+        chatId = chatId,
+        chatTitle = chatTitle,
+        mimeType = media.mimeType,
+        totalBytes = media.fileSize,
+        priority = priority
+    )
+
+    /** Pause via CancelDownloadFile; downloaded bytes stay for resume. */
+    fun pauseManagedDownload(fileId: Int): Boolean = downloadManager.pause(fileId)
+
+    /** Resume via DownloadFile from the downloaded-prefix offset. */
+    fun resumeManagedDownload(fileId: Int): Boolean = downloadManager.resume(fileId)
+
+    fun setManagedDownloadPriority(fileId: Int, priority: DownloadPriority): Boolean =
+        downloadManager.setPriority(fileId, priority)
+
+    /** LOW -> NORMAL -> HIGH -> LOW. */
+    fun cycleManagedDownloadPriority(fileId: Int): Boolean =
+        downloadManager.cyclePriority(fileId)
+
+    /** Remove from the list (cancels first if downloading). */
+    fun removeManagedDownload(fileId: Int): Boolean = downloadManager.remove(fileId)
+
+    fun clearCompletedDownloads() = downloadManager.clearCompleted()
+
+    fun getManagedDownload(fileId: Int): ManagedDownload? = downloadManager.get(fileId)
+
+    /**
+     * Save a completed managed download to the gallery/Downloads via
+     * [TdMediaSaver]. [onDone] receives a Hebrew result message on the
+     * main thread.
+     */
+    fun saveManagedDownloadToDevice(fileId: Int, onDone: (String) -> Unit) {
+        val download = downloadManager.get(fileId)
+        val local = download?.localPath
+        if (download == null || local.isNullOrBlank() || !File(local).exists()) {
+            onDone("ההורדה טרם הושלמה")
+            return
+        }
+        scope.launch {
+            val res = TdMediaSaver.saveToGalleryOrDownloads(
+                appContext,
+                local,
+                download.fileName,
+                download.mimeType
+            )
+            val msg = res.getOrElse { it.message ?: "שגיאה בשמירה" }
+            scope.launch(Dispatchers.Main) { onDone(msg) }
+        }
     }
 
     fun getFileSnapshot(fileId: Int): TdApi.File? = filesMap[fileId]
@@ -2917,7 +3083,8 @@ class TdLibRepository private constructor(
         if (currentlyUnread) {
             val lastId = chat?.lastMessage?.id
             if (lastId != null && lastId > 0L) {
-                markMessagesRead(chatId, longArrayOf(lastId))
+                // Explicit user action: mark read even in ghost-read mode.
+                markMessagesRead(chatId, longArrayOf(lastId), force = true)
             }
             client.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, false)) { res ->
                 scope.launch(Dispatchers.Main) {

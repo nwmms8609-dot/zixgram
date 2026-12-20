@@ -288,6 +288,8 @@ fun ChatDetailScreen(
     onToggleTranslationVisibility: (Long) -> Unit = {},
     onAutoTranslateVisible: (List<ChatMessageUi>) -> Unit = {},
     onToggleChatAutoTranslate: (Boolean?) -> Unit = {},
+    onSummarizeChat: () -> Unit = {},
+    onTranslateChat: () -> Unit = {},
     onVotePoll: (Long, Int, List<PollOptionUi>, Boolean) -> Unit = { _, _, _, _ -> },
     onShowMessage: (String) -> Unit,
     onLoadOlder: () -> Unit,
@@ -1212,6 +1214,22 @@ fun ChatDetailScreen(
                             onDismiss = { showChatMenu = false },
                             anchor = ZixMorphAnchor.TopEnd
                         ) {
+                            ZixGlassMenuItem(
+                                text = "סכם צ׳אט",
+                                onClick = {
+                                    showChatMenu = false
+                                    onSummarizeChat()
+                                },
+                                modifier = Modifier.testTag("chat_menu_ai_summarize")
+                            )
+                            ZixGlassMenuItem(
+                                text = "תרגם צ׳אט",
+                                onClick = {
+                                    showChatMenu = false
+                                    onTranslateChat()
+                                },
+                                modifier = Modifier.testTag("chat_menu_ai_translate")
+                            )
                             ZixGlassMenuItem(
                                 text = if (autoTranslateEnabledForChat) "כבה תרגום אוטומטי בצ׳אט" else "תרגום אוטומטי לצ׳אט זה",
                                 icon = Icons.Rounded.Translate,

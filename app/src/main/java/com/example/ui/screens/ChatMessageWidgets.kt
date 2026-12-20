@@ -1872,7 +1872,7 @@ fun ForwardChatPickerDialog(
     onSelectChat: (ChatSummary, Boolean) -> Unit
 ) {
     val c = LocalZixColors.current
-    var sendWithoutQuote by remember { mutableStateOf(false) }
+    var sendWithoutSenderName by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1884,15 +1884,22 @@ fun ForwardChatPickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { sendWithoutQuote = !sendWithoutQuote }
+                        .clickable { sendWithoutSenderName = !sendWithoutSenderName }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ZixGlassCheckbox(
-                        checked = sendWithoutQuote,
-                        onCheckedChange = { sendWithoutQuote = it }
+                        checked = sendWithoutSenderName,
+                        onCheckedChange = { sendWithoutSenderName = it }
                     )
-                    Text("העבר בלי ציטוט שולח", color = c.ink, fontSize = 13.5.sp)
+                    Column {
+                        Text("העבר בלי שם השולח", color = c.ink, fontSize = 13.5.sp)
+                        Text(
+                            "יישלח העתק בלי שם המקור, כמו הודעה ששלחת בעצמך",
+                            color = c.mut,
+                            fontSize = 11.5.sp
+                        )
+                    }
                 }
                 HorizontalDivider(color = c.line, modifier = Modifier.padding(vertical = 4.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1901,7 +1908,7 @@ fun ForwardChatPickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onSelectChat(chat, sendWithoutQuote) }
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) { onSelectChat(chat, sendWithoutSenderName) }
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {

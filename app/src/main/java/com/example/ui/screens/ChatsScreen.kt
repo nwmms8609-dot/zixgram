@@ -53,6 +53,8 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -146,7 +148,14 @@ fun ChatsScreen(
     onOpenSavedMessages: () -> Unit = {},
     onGlobalMessageClick: (Long, Long) -> Unit = { chatId, _ -> onChatClick(chatId) },
     onOpenZixAi: () -> Unit = {},
-    animationsEnabled: Boolean = true
+    onOpenDownloads: () -> Unit = {},
+    animationsEnabled: Boolean = true,
+    // Locally hidden chats (prefs.hiddenChatIds): the "מוסתרים" tab shows
+    // only when there is at least one (or it is already selected), and the
+    // long-press menu labels its action הסתר/הצג by membership in the set.
+    hiddenCount: Int = 0,
+    hiddenChatIds: Set<Long> = emptySet(),
+    onToggleHiddenChat: (ChatSummary) -> Unit = {}
 ) {
     val c = LocalZixColors.current
     var menuExpanded by remember { mutableStateOf(false) }
@@ -366,6 +375,12 @@ fun ChatsScreen(
                                     onToggleTheme()
                                 }
                             )
+                            ZixGlassMenuItem(text = "מנהל הורדות",
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenDownloads()
+                                }
+                            )
                             ZixGlassMenuItem(text = "רענן צ’אטים",
                                 onClick = {
                                     menuExpanded = false
@@ -404,9 +419,28 @@ fun ChatsScreen(
                 add(FilterTab("f_all", "כל הצ’אטים", selectedFilter is ChatListFilter.All, "filter_all_chats") {
                     onSelectFilter(ChatListFilter.All)
                 })
+                add(FilterTab("f_people", "אנשים", selectedFilter is ChatListFilter.People, "filter_people_chats") {
+                    onSelectFilter(ChatListFilter.People)
+                })
+                add(FilterTab("f_groups", "קבוצות", selectedFilter is ChatListFilter.Groups, "filter_groups_chats") {
+                    onSelectFilter(ChatListFilter.Groups)
+                })
+                add(FilterTab("f_channels", "ערוצים", selectedFilter is ChatListFilter.Channels, "filter_channels_chats") {
+                    onSelectFilter(ChatListFilter.Channels)
+                })
                 add(FilterTab("f_unread", "לא נקראו", selectedFilter is ChatListFilter.Unread, "filter_unread_chats") {
                     onSelectFilter(ChatListFilter.Unread)
                 })
+                if (hiddenCount > 0 || selectedFilter is ChatListFilter.Hidden) {
+                    add(
+                        FilterTab(
+                            "f_hidden",
+                            if (hiddenCount > 0) "מוסתרים ($hiddenCount)" else "מוסתרים",
+                            selectedFilter is ChatListFilter.Hidden,
+                            "filter_hidden_chats"
+                        ) { onSelectFilter(ChatListFilter.Hidden) }
+                    )
+                }
                 if (archivedCount > 0 || selectedFilter is ChatListFilter.Archive) {
                     add(
                         FilterTab(
@@ -548,8 +582,12 @@ fun ChatsScreen(
                     } else {
                         val emptyText = when (selectedFilter) {
                             is ChatListFilter.All -> "אין צ’אטים להצגה"
+                            is ChatListFilter.People -> "אין צ’אטים עם אנשים"
+                            is ChatListFilter.Groups -> "אין קבוצות להצגה"
+                            is ChatListFilter.Channels -> "אין ערוצים להצגה"
                             is ChatListFilter.Unread -> "כל הצ’אטים נקראו"
                             is ChatListFilter.Archive -> "הארכיון ריק"
+                            is ChatListFilter.Hidden -> "אין צ’אטים מוסתרים"
                             is ChatListFilter.Folder -> "אין צ’אטים בתיקייה ${selectedFilter.title}"
                         }
                         Text(
@@ -873,6 +911,16 @@ fun ChatsScreen(
                         label = if (target.isArchived) "הוצא מהארכיון" else "העבר לארכיון",
                         onClick = {
                             onArchiveChat(target)
+                            actionTargetChat = null
+                        }
+                    )
+                    val targetHidden = target.id in hiddenChatIds ||
+                        selectedFilter is ChatListFilter.Hidden
+                    ChatContextActionRow(
+                        icon = if (targetHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        label = if (targetHidden) "הצג צ’אט" else "הסתר צ’אט",
+                        onClick = {
+                            onToggleHiddenChat(target)
                             actionTargetChat = null
                         }
                     )
