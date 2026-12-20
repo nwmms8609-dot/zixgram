@@ -293,7 +293,7 @@ fun SettingsScreen(
             start = 14.dp,
             end = 14.dp,
             top = statusTop,
-            bottom = navBottom + 104.dp
+            bottom = navBottom + 116.dp
         )
     ) {
         item {

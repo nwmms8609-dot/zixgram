@@ -182,7 +182,7 @@ enum class ZixGlassRecipe(
     val darkBlurRadius: Dp? = null
 ) {
     Button(blurRadius = 2.dp, lensHeight = 12.dp, lensAmount = 24.dp),
-    TabBar(blurRadius = 8.dp, lensHeight = 24.dp, lensAmount = 24.dp),
+    TabBar(blurRadius = 18.dp, lensHeight = 24.dp, lensAmount = 24.dp),
     Indicator(
         blurRadius = 0.dp, lensHeight = 10.dp, lensAmount = 14.dp,
         chromaticAberration = 1f
@@ -209,8 +209,8 @@ enum class ZixGlassRecipe(
  * wash. White tints on dark theme are what turned the glass grey.
  */
 fun zixGlassContainerColor(dark: Boolean): Color =
-    if (dark) Color(0xFF121212).copy(alpha = 0.4f)
-    else Color(0xFFFAFAFA).copy(alpha = 0.4f)
+    if (dark) Color(0xFF121212).copy(alpha = 0.72f)
+    else Color(0xFFFAFAFA).copy(alpha = 0.82f)
 
 /**
  * AGSL lens, adapted from Kyant's RoundedRectRefraction shader

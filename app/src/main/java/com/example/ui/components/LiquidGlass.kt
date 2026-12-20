@@ -483,6 +483,27 @@ private val zixNavTabs = listOf(
 )
 
 /**
+ * Physical-pixel geometry for the tab lens. Pointer coordinates in
+ * Compose are always physical (origin top-left), even in RTL, so all
+ * lens math is done in physical x: dragging the finger left must move
+ * the lens left on screen. In RTL tab 0 (chats) sits at the right, so
+ * a smaller physical x means a larger tab index.
+ */
+object ZixNavGeometry {
+    fun tabCentreX(index: Float, barWidthPx: Float, tabCount: Int, isRtl: Boolean): Float {
+        val tabWidthPx = barWidthPx / tabCount
+        return if (isRtl) barWidthPx - (index + 0.5f) * tabWidthPx
+        else (index + 0.5f) * tabWidthPx
+    }
+
+    fun indexForX(xPx: Float, barWidthPx: Float, tabCount: Int, isRtl: Boolean): Float {
+        val fraction = xPx / barWidthPx
+        return if (isRtl) (1f - fraction) * tabCount - 0.5f
+        else fraction * tabCount - 0.5f
+    }
+}
+
+/**
  * iOS liquid-glass bottom navigation.
  *
  * The bar itself is real glass: backdrop blur of the screen behind it,
@@ -520,9 +541,6 @@ fun ZixLiquidBottomBar(
     // in RTL). Every move retargets the same spring, preserving
     // velocity, so the lens trails the finger with a slight lag.
     val pillIndex = remember { Animatable(activeIndex.toFloat()) }
-    // Accent tab row recorded invisibly; the lens refracts page +
-    // accent row combined (Kyant combined backdrop).
-    val accentBackdrop = rememberZixBackdropState()
     // Tap-travel lift in dp: the pill rises ~7dp while gliding to a
     // tapped tab and lands on arrival.
     val lift = remember { Animatable(0f) }
@@ -617,11 +635,9 @@ fun ZixLiquidBottomBar(
                 val lensHeight = maxHeight
                 val lensWidthPx = with(density) { lensWidth.toPx() }
                 val lensHeightPx = with(density) { lensHeight.toPx() }
-                val lensCentreXPx = if (isRtl) {
-                    barWidthPx - (pillValue + 0.5f) * tabWidthPx
-                } else {
-                    (pillValue + 0.5f) * tabWidthPx
-                }
+                val lensCentreXPx = ZixNavGeometry.tabCentreX(
+                    pillValue, barWidthPx, zixNavTabs.size, isRtl
+                )
                 // The lift belongs to tap travel; while the finger is
                 // still down the lens growth carries the effect, so a
                 // held lens doesn't also float 7dp above the bar.
@@ -646,14 +662,8 @@ fun ZixLiquidBottomBar(
                     label = "navLensScaleY"
                 )
 
-                fun logicalIndexRaw(xPx: Float): Float {
-                    val fraction = xPx / barWidthPx
-                    return if (isRtl) {
-                        (1f - fraction) * zixNavTabs.size - 0.5f
-                    } else {
-                        fraction * zixNavTabs.size - 0.5f
-                    }
-                }
+                fun logicalIndexRaw(xPx: Float): Float =
+                    ZixNavGeometry.indexForX(xPx, barWidthPx, zixNavTabs.size, isRtl)
 
                 // Rubber-band past the first/last tab centre: resistance
                 // grows with distance and asymptotes at ~0.42 tab, so
@@ -810,6 +820,7 @@ fun ZixLiquidBottomBar(
                     // the accessible layer (testTags + semantics).
                     ZixNavTabRow(
                         accent = false,
+                        activeIndex = activeIndex,
                         unreadCount = unreadCount,
                         isRtl = isRtl,
                         mutedColor = c.mut,
@@ -819,38 +830,6 @@ fun ZixLiquidBottomBar(
                         pillIndexValue = pillValue,
                         tabWidthPx = tabWidthPx,
                         onSelectTab = { currentOnSelect(it) }
-                    )
-
-                    // Accent-colour copy of the tab row, recorded
-                    // invisibly over its own bar glass (Kyant: alpha-0
-                    // row with drawBackdrop + container colour). The
-                    // lens below refracts page + this row combined,
-                    // so labels under the lens are the accent copy
-                    // exactly covering the muted row — no double
-                    // printing, no milky tint over the text.
-                    ZixNavTabRow(
-                        accent = true,
-                        unreadCount = unreadCount,
-                        isRtl = isRtl,
-                        mutedColor = c.mut,
-                        selectedColor = selectedColor,
-                        badgeColor = badgeColor,
-                        pressProgress = pressProgress,
-                        pillIndexValue = pillValue,
-                        tabWidthPx = tabWidthPx,
-                        onSelectTab = {},
-                        modifier = Modifier
-                            .zixBackdropSource(accentBackdrop, visible = false)
-                            .zixGlass(
-                                shape = RoundedCornerShape(28.dp),
-                                tint = zixGlassContainerColor(c.isDark),
-                                useBackdrop = true,
-                                blurRadius = 8.dp,
-                                sheenAlpha = 0f,
-                                rimAlpha = 0.6f * pressProgress,
-                                lensHeight = (24f * pressProgress).dp,
-                                lensAmount = (24f * pressProgress).dp
-                            )
                     )
 
                     // The glass lens itself (Kyant indicator): no
@@ -887,7 +866,6 @@ fun ZixLiquidBottomBar(
                                 shape = RoundedCornerShape(percent = 50),
                                 tint = lensTint,
                                 useBackdrop = true,
-                                backdropOverlay = accentBackdrop,
                                 blurRadius = 0.dp,
                                 sheenAlpha = 0f,
                                 rimAlpha = 0.6f * pressProgress,
@@ -915,6 +893,7 @@ fun ZixLiquidBottomBar(
 @Composable
 private fun ZixNavTabRow(
     accent: Boolean,
+    activeIndex: Int = -1,
     unreadCount: Int,
     isRtl: Boolean,
     mutedColor: Color,
@@ -968,9 +947,9 @@ private fun ZixNavTabRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (accent) spec.activeIcon else spec.inactiveIcon,
+                        imageVector = if (index == activeIndex) spec.activeIcon else spec.inactiveIcon,
                         contentDescription = null,
-                        tint = if (accent) selectedColor else mutedColor,
+                        tint = if (index == activeIndex) selectedColor else mutedColor,
                         modifier = Modifier.size(22.dp)
                     )
                     if (spec.tab == ZixTab.CHATS && unreadCount > 0) {
@@ -979,10 +958,7 @@ private fun ZixNavTabRow(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .offset(
-                                    x = if (isRtl) (-8).dp else 8.dp,
-                                    y = (-6).dp
-                                )
+                                .offset(x = 0.dp, y = (-4).dp)
                                 .height(16.dp)
                                 .widthIn(min = 16.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -1003,10 +979,10 @@ private fun ZixNavTabRow(
                 }
                 Text(
                     text = spec.label,
-                    color = if (accent) selectedColor else mutedColor,
+                    color = if (index == activeIndex) selectedColor else mutedColor,
                     fontSize = 11.5.sp,
                     lineHeight = 14.sp,
-                    fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (index == activeIndex) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
