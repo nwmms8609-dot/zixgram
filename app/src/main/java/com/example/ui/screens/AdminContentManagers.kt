@@ -61,6 +61,8 @@ import com.example.ui.components.ZixGlassIconButton
 import com.example.ui.components.ZixGlassSwitch
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
+import com.example.updates.ApkMetadataReader
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 @Composable
@@ -568,6 +570,16 @@ fun AdminUpdatesManager(
     var pickedApkUri by remember { mutableStateOf<Uri?>(null) }
     var pickedApkName by remember { mutableStateOf("") }
     var pickedApkSize by remember { mutableStateOf(0L) }
+    var readingApkInfo by remember { mutableStateOf(false) }
+    var readApkVersionCode by remember { mutableStateOf<Long?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    fun applyApkMetadata(meta: com.example.updates.ApkMetadata) {
+        versionCodeStr = meta.versionCode.toString()
+        if (meta.versionName.isNotBlank()) versionName = meta.versionName
+        readApkVersionCode = meta.versionCode
+        onShowMessage("נקרא מה-APK: גרסה ${meta.versionName} (קוד ${meta.versionCode})")
+    }
 
     val apkPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -588,6 +600,13 @@ fun AdminUpdatesManager(
             }
             pickedApkName = name
             pickedApkSize = size
+            readingApkInfo = true
+            scope.launch {
+                runCatching { ApkMetadataReader.readFromUri(context, uri) }
+                    .onSuccess { applyApkMetadata(it) }
+                    .onFailure { onShowMessage("לא הצלחתי לקרוא גרסה מהקובץ: ${it.message}") }
+                readingApkInfo = false
+            }
         }
     }
 
@@ -637,6 +656,30 @@ fun AdminUpdatesManager(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            ZixGlassButton(
+                text = if (readingApkInfo) "קורא פרטי עדכון…" else "קרא פרטי עדכון אוטומטית",
+                onClick = {
+                    readingApkInfo = true
+                    scope.launch {
+                        runCatching {
+                            when {
+                                pickedApkUri != null ->
+                                    ApkMetadataReader.readFromUri(context, pickedApkUri!!)
+                                fallbackApkUrl.isNotBlank() ->
+                                    ApkMetadataReader.readFromUrl(context, fallbackApkUrl.trim())
+                                else -> throw IllegalStateException("הדבק קישור APK או בחר קובץ קודם")
+                            }
+                        }.onSuccess { applyApkMetadata(it) }
+                            .onFailure { onShowMessage("קריאת פרטי העדכון נכשלה: ${it.message}") }
+                        readingApkInfo = false
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_read_update_info_button"),
+                enabled = !isBusy && !readingApkInfo &&
+                    (pickedApkUri != null || fallbackApkUrl.isNotBlank())
+            )
             SettingsToggleRow(
                 title = "עדכון חובה (חוסם שימוש עד לעדכון)",
                 checked = mandatory,
@@ -672,6 +715,21 @@ fun AdminUpdatesManager(
                         onShowMessage("יש להזין versionCode תקין")
                         return@ZixGlassButton
                     }
+                    if (vc <= BuildConfig.VERSION_CODE.toLong()) {
+                        onShowMessage(
+                            "קוד הגרסה ($vc) אינו גבוה מהמותקן (${BuildConfig.VERSION_CODE}) — " +
+                                "עדכון כזה לא יוצג למשתמשים. קרא פרטים אוטומטית מה-APK."
+                        )
+                        return@ZixGlassButton
+                    }
+                    val readCode = readApkVersionCode
+                    if (readCode != null && readCode != vc) {
+                        onShowMessage(
+                            "קוד הגרסה שהוזן ($vc) לא תואם ל-APK שנקרא ($readCode) — " +
+                                "אחרי התקנה בקשת העדכון תחזור. תקן ל-$readCode."
+                        )
+                        return@ZixGlassButton
+                    }
                     onPublishUpdate(
                         pickedApkUri,
                         pickedApkName,
@@ -688,6 +746,7 @@ fun AdminUpdatesManager(
                             pickedApkSize = 0L
                             releaseNotes = ""
                             fallbackApkUrl = ""
+                            readApkVersionCode = null
                             versionCodeStr = (vc + 1).toString()
                         }
                     }

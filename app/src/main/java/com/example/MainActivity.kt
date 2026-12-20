@@ -204,9 +204,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
         ZixFirebaseRulesHelper.selectLatestUpdate(appUpdates)
     }
     val isMandatoryUpdateBlocked = remember(latestUpdate) {
-        latestUpdate != null &&
-            latestUpdate.mandatory &&
-            ZixFirebaseRulesHelper.isNewerUpdateAvailable(latestUpdate, BuildConfig.VERSION_CODE)
+        ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(latestUpdate, BuildConfig.VERSION_CODE)
     }
     val activeAnnouncements = remember(announcements, state.profile.userId, state.prefs.dismissedAnnouncementIds) {
         val nowMs = System.currentTimeMillis()

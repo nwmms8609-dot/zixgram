@@ -169,8 +169,19 @@ object ZixFirebaseRulesHelper {
         )
     }
 
+    /**
+     * An update is offered only when its versionCode is strictly
+     * higher than the installed build. Equal (already installed the
+     * published update) or lower means: no prompt, ever — this is
+     * what stops the mandatory-update screen from coming back after
+     * the user installs the new version.
+     */
     fun isNewerUpdateAvailable(update: AppUpdateDoc?, currentVersionCode: Int): Boolean {
         if (update == null) return false
         return update.versionCode > currentVersionCode.toLong()
     }
+
+    fun isMandatoryUpdateBlocked(update: AppUpdateDoc?, currentVersionCode: Int): Boolean =
+        update != null && update.mandatory &&
+            isNewerUpdateAvailable(update, currentVersionCode)
 }

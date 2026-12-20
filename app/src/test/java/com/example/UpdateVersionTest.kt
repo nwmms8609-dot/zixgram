@@ -1,0 +1,44 @@
+package com.example
+
+import com.example.data.firebase.AppUpdateDoc
+import com.example.data.firebase.ZixFirebaseRulesHelper
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UpdateVersionTest {
+    private fun upd(code: Long, mandatory: Boolean = true) =
+        AppUpdateDoc(versionCode = code, versionName = "x", mandatory = mandatory)
+
+    @Test fun newerMandatoryBlocks() {
+        // Installed 4.4 (440), published mandatory 4.5 (450): prompt.
+        assertTrue(ZixFirebaseRulesHelper.isNewerUpdateAvailable(upd(450), 440))
+        assertTrue(ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(upd(450), 440))
+    }
+
+    @Test fun afterInstallingSameVersionNoPrompt() {
+        // User installed 4.5 (450); the doc still says 450: no prompt.
+        assertFalse(ZixFirebaseRulesHelper.isNewerUpdateAvailable(upd(450), 450))
+        assertFalse(ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(upd(450), 450))
+    }
+
+    @Test fun olderOrEqualNeverPrompts() {
+        assertFalse(ZixFirebaseRulesHelper.isNewerUpdateAvailable(upd(440), 450))
+        assertFalse(ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(upd(440), 440))
+        assertFalse(ZixFirebaseRulesHelper.isNewerUpdateAvailable(null, 440))
+        assertFalse(ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(null, 440))
+    }
+
+    @Test fun optionalNewerDoesNotBlock() {
+        assertTrue(ZixFirebaseRulesHelper.isNewerUpdateAvailable(upd(450, mandatory = false), 440))
+        assertFalse(ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(upd(450, mandatory = false), 440))
+    }
+
+    @Test fun latestIsHighestVersionCode() {
+        val latest = ZixFirebaseRulesHelper.selectLatestUpdate(
+            listOf(upd(440), upd(450), upd(445))
+        )
+        assertEquals(450L, latest?.versionCode)
+    }
+}
