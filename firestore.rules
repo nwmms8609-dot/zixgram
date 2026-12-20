@@ -129,6 +129,140 @@ service cloud.firestore {
              isRecentServerTimestamp(data.createdAt);
     }
 
+    // ------------------------------------------------------------------
+    // Silver (paid/referral) collections.
+    //
+    // Honest limitation: Telegram users are not Firebase Auth users, so
+    // silver writes below are shape-validated but can be made without
+    // Firebase Auth (anonymous auth is used by the app if available).
+    // The rules constrain document shape and state transitions, but they
+    // do NOT prove that the writer owns the Telegram account named in a
+    // document. Future hardening: enable Anonymous Auth + App Check, and
+    // move referral/payment mutations behind Cloud Functions that verify
+    // the Telegram login server-side.
+    // ------------------------------------------------------------------
+
+    function isValidSilverUser(data, docId) {
+      return data.keys().hasAll([
+               'telegramUserId', 'code', 'displayName', 'username',
+               'phoneHash', 'phoneMasked', 'referralCount', 'access',
+               'referredByCode', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'telegramUserId', 'code', 'displayName', 'username',
+               'phoneHash', 'phoneMasked', 'referralCount', 'access',
+               'referredByCode', 'createdAt', 'updatedAt'
+             ]) &&
+             data.telegramUserId is int && data.telegramUserId >= 0 &&
+             string(data.telegramUserId) == docId &&
+             data.code is string && data.code.size() >= 1 && data.code.size() <= 64 &&
+             data.displayName is string && data.displayName.size() <= 120 &&
+             data.username is string && data.username.size() <= 64 &&
+             data.phoneHash is string && data.phoneHash.size() <= 128 &&
+             data.phoneMasked is string && data.phoneMasked.size() <= 32 &&
+             data.referralCount is int && data.referralCount >= 0 &&
+             data.access in ['none', 'referrals', 'paid', 'grandfathered', 'admin'] &&
+             data.referredByCode is string && data.referredByCode.size() <= 64 &&
+             isRecentServerTimestamp(data.createdAt) &&
+             isRecentServerTimestamp(data.updatedAt);
+    }
+
+    // Referral credit: count grows by exactly 1; access either stays the
+    // same or unlocks none -> referrals once the new count reaches 3.
+    // Every other field must stay identical.
+    function isSilverReferralIncrement(oldData, newData) {
+      return newData.referralCount == oldData.referralCount + 1 &&
+             (newData.access == oldData.access ||
+              (oldData.access == 'none' &&
+               newData.access == 'referrals' &&
+               newData.referralCount >= 3)) &&
+             newData.telegramUserId == oldData.telegramUserId &&
+             newData.code == oldData.code &&
+             newData.displayName == oldData.displayName &&
+             newData.username == oldData.username &&
+             newData.phoneHash == oldData.phoneHash &&
+             newData.phoneMasked == oldData.phoneMasked &&
+             newData.referredByCode == oldData.referredByCode &&
+             newData.createdAt == oldData.createdAt &&
+             newData.updatedAt == oldData.updatedAt;
+    }
+
+    // Profile refresh: only displayName, username, phoneHash,
+    // phoneMasked, referredByCode and updatedAt may change.
+    function isSilverProfileUpdate(oldData, newData) {
+      return newData.telegramUserId == oldData.telegramUserId &&
+             newData.code == oldData.code &&
+             newData.referralCount == oldData.referralCount &&
+             newData.access == oldData.access &&
+             newData.createdAt == oldData.createdAt;
+    }
+
+    function isValidSilverCode(data) {
+      return data.keys().hasAll(['telegramUserId', 'displayName', 'createdAt']) &&
+             data.keys().hasOnly(['telegramUserId', 'displayName', 'createdAt']) &&
+             data.telegramUserId is int && data.telegramUserId >= 0 &&
+             data.displayName is string && data.displayName.size() <= 120 &&
+             isRecentServerTimestamp(data.createdAt);
+    }
+
+    function isValidSilverReferral(data, docId) {
+      return data.keys().hasAll([
+               'referrerTelegramUserId', 'friendTelegramUserId',
+               'friendDisplayName', 'friendDeviceHash', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'referrerTelegramUserId', 'friendTelegramUserId',
+               'friendDisplayName', 'friendDeviceHash', 'createdAt'
+             ]) &&
+             data.referrerTelegramUserId is int && data.referrerTelegramUserId >= 0 &&
+             data.friendTelegramUserId is int && data.friendTelegramUserId >= 0 &&
+             data.referrerTelegramUserId != data.friendTelegramUserId &&
+             docId == string(data.referrerTelegramUserId) + '_' + string(data.friendTelegramUserId) &&
+             data.friendDisplayName is string && data.friendDisplayName.size() <= 120 &&
+             data.friendDeviceHash is string && data.friendDeviceHash.size() <= 128 &&
+             isRecentServerTimestamp(data.createdAt);
+    }
+
+    function isValidSilverDevice(data) {
+      return data.keys().hasAll(['telegramUserId', 'createdAt']) &&
+             data.keys().hasOnly(['telegramUserId', 'createdAt']) &&
+             data.telegramUserId is int && data.telegramUserId >= 0 &&
+             isRecentServerTimestamp(data.createdAt);
+    }
+
+    function isValidSilverPayment(data) {
+      return data.keys().hasAll([
+               'telegramUserId', 'displayName', 'phoneMasked', 'method',
+               'amountShekels', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'telegramUserId', 'displayName', 'phoneMasked', 'method',
+               'amountShekels', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.telegramUserId is int && data.telegramUserId >= 0 &&
+             data.displayName is string && data.displayName.size() <= 120 &&
+             data.phoneMasked is string && data.phoneMasked.size() <= 32 &&
+             data.method in ['bit', 'paybox'] &&
+             data.amountShekels is int && data.amountShekels >= 1 &&
+             data.status is string && data.status.size() >= 1 && data.status.size() <= 32 &&
+             isRecentServerTimestamp(data.createdAt) &&
+             isRecentServerTimestamp(data.updatedAt);
+    }
+
+    function isValidSilverPaymentConfig(data) {
+      return data.keys().hasAll([
+               'amountShekels', 'bitPhone', 'payboxLink', 'note', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'amountShekels', 'bitPhone', 'payboxLink', 'note', 'updatedAt'
+             ]) &&
+             data.amountShekels is int && data.amountShekels >= 1 &&
+             data.bitPhone is string && data.bitPhone.size() <= 32 &&
+             data.payboxLink is string && data.payboxLink.size() <= 1000 &&
+             data.note is string && data.note.size() <= 500 &&
+             isRecentServerTimestamp(data.updatedAt);
+    }
+
     // Opted-in user telemetry: owner can read/write/delete own document; ONLY admin can list all users
     match /users/{uid} {
       allow get: if isValidDocId(uid) && (isOwner(uid) || isAdmin());
@@ -162,12 +296,16 @@ service cloud.firestore {
       allow delete: if isValidDocId(annId) && isAdmin();
     }
 
-    // Publicly readable app_config (contact links), writable ONLY by admin
+    // Publicly readable app_config (contact links, silver payment details),
+    // writable ONLY by admin
     match /app_config/{docId} {
       allow get, list: if true;
-      allow create, update: if docId == 'contact_links' &&
-                               isAdmin() &&
-                               isValidContactLinksConfig(request.resource.data);
+      allow create, update: if (docId == 'contact_links' &&
+                                isAdmin() &&
+                                isValidContactLinksConfig(request.resource.data)) ||
+                               (docId == 'silver_payment' &&
+                                isAdmin() &&
+                                isValidSilverPaymentConfig(request.resource.data));
       allow delete: if isAdmin();
     }
 
@@ -199,6 +337,67 @@ service cloud.firestore {
                        isValidAdminAlert(request.resource.data) &&
                        request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isValidDocId(alertId) && isAdmin();
+    }
+
+    // Silver user: publicly gettable by Telegram ID, listable only by
+    // admin. Create starts at referralCount 0 with access none or
+    // grandfathered; updates are a +1 referral increment, a profile-only
+    // refresh, or an admin write (see limitation note above).
+    match /silver_users/{tgId} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isValidDocId(tgId) &&
+                       isValidSilverUser(request.resource.data, tgId) &&
+                       request.resource.data.referralCount == 0 &&
+                       request.resource.data.access in ['none', 'grandfathered'];
+      allow update: if isValidDocId(tgId) &&
+                       isValidSilverUser(request.resource.data, tgId) &&
+                       (isSilverReferralIncrement(resource.data, request.resource.data) ||
+                        isSilverProfileUpdate(resource.data, request.resource.data) ||
+                        isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // Referral code -> owner lookup. Create is shape-validated only;
+    // an existing code cannot be overwritten except by admin (a write to
+    // an existing document is an update, not a create).
+    match /silver_codes/{code} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isValidDocId(code) &&
+                       isValidSilverCode(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+
+    // One referral record per referrer/friend pair; the document ID is
+    // pinned to "<referrerTelegramUserId>_<friendTelegramUserId>".
+    match /silver_referrals/{referralId} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isValidSilverReferral(request.resource.data, referralId);
+      allow update, delete: if isAdmin();
+    }
+
+    // Device hash -> first Telegram account seen on it (anti-farming).
+    match /silver_devices/{deviceHash} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isValidDocId(deviceHash) &&
+                       isValidSilverDevice(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+
+    // Payment claims: anyone may file a shape-valid "pending" claim;
+    // only admin can read, list, approve/reject (update) or delete.
+    match /silver_payments/{paymentId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidDocId(paymentId) &&
+                       isValidSilverPayment(request.resource.data) &&
+                       request.resource.data.status == 'pending';
+      allow update: if isValidDocId(paymentId) &&
+                       isAdmin() &&
+                       isValidSilverPayment(request.resource.data);
+      allow delete: if isAdmin();
     }
 
     // Server-managed admin UID allowlist

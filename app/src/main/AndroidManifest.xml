@@ -34,12 +34,37 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Zixgram">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Silver referral deep link: zixgram://ref/CODE -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="zixgram"
+                    android:host="ref" />
+            </intent-filter>
+            <!-- Silver referral site link: https://nwmms8609-dot.github.io/zixgram/?ref=CODE
+                 (unverified app link; Android may show a chooser) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="https"
+                    android:host="nwmms8609-dot.github.io"
+                    android:pathPrefix="/zixgram" />
             </intent-filter>
         </activity>
         <service

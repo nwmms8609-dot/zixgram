@@ -96,7 +96,14 @@ fun AdminPanelSubScreen(
     ) -> Unit,
     onCancelApkUpload: () -> Unit,
     onDeleteUpdate: (AppUpdateDoc) -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    silverPayments: List<com.example.data.silver.SilverPaymentDoc> = emptyList(),
+    silverReferrals: List<com.example.data.silver.SilverReferralDoc> = emptyList(),
+    silverUsers: List<com.example.data.silver.SilverUserDoc> = emptyList(),
+    silverPaymentConfig: com.example.data.silver.SilverPaymentConfig =
+        com.example.data.silver.SilverPaymentConfig(),
+    onDecideSilverPayment: (com.example.data.silver.SilverPaymentDoc, Boolean) -> Unit = { _, _ -> },
+    onSaveSilverPaymentConfig: (com.example.data.silver.SilverPaymentConfig) -> Unit = {}
 ) {
     val c = LocalZixColors.current
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -246,7 +253,12 @@ fun AdminPanelSubScreen(
                         Triple(1, "משתמשים (${users.size})", Icons.Rounded.Group),
                         Triple(2, "התראות", Icons.Rounded.NotificationsActive),
                         Triple(3, "קישורים (${contactLinks.size})", Icons.Rounded.Link),
-                        Triple(4, "עדכונים (${updates.size})", Icons.Rounded.SystemUpdateAlt)
+                        Triple(4, "עדכונים (${updates.size})", Icons.Rounded.SystemUpdateAlt),
+                        Triple(
+                            5,
+                            "כסף (${silverPayments.count { it.status == "pending" }})",
+                            Icons.Rounded.VerifiedUser
+                        )
                     )
                     tabs.forEach { (idx, label, icon) ->
                         ZixGlassChip(
@@ -306,6 +318,17 @@ fun AdminPanelSubScreen(
                         onCancelUpload = onCancelApkUpload,
                         onDeleteUpdate = onDeleteUpdate,
                         onShowMessage = onShowMessage
+                    )
+                }
+                5 -> item {
+                    AdminSilverManager(
+                        payments = silverPayments.filter { it.status == "pending" },
+                        referrals = silverReferrals,
+                        users = silverUsers,
+                        config = silverPaymentConfig,
+                        isBusy = isBusy,
+                        onDecide = onDecideSilverPayment,
+                        onSaveConfig = onSaveSilverPaymentConfig
                     )
                 }
             }

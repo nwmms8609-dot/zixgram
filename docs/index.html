@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>2ixgram — אפליקציית טלגרם לאנדרואיד</title>
-<meta name="description" content="2ixgram היא אפליקציית טלגרם לאנדרואיד בעיצוב זכוכית נוזלית, עם Zix AI. הורדת APK בחינם, גרסה 4.5.">
+<meta name="description" content="2ixgram היא אפליקציית טלגרם לאנדרואיד בעיצוב זכוכית נוזלית, עם Zix AI. הורדת APK בחינם, גרסה 4.6.">
 <meta property="og:title" content="2ixgram — אפליקציית טלגרם לאנדרואיד">
 <meta property="og:description" content="עיצוב זכוכית נוזלית, Zix AI והורדת APK בחינם.">
 <meta property="og:image" content="icon.png">
@@ -38,6 +38,19 @@
   #unlockBtn{background:#2aabee;color:#fff}
   #lockBtn{background:rgba(255,255,255,.12);color:#fff}
   #codeError{color:#ff8a8a;font-size:14px;display:none;margin-top:10px}
+  .ref-banner{display:none;margin:20px 0 4px;padding:20px 18px;border-radius:24px;background:linear-gradient(145deg,rgba(42,171,238,.28),rgba(255,255,255,.08));border:1px solid rgba(127,199,242,.65);box-shadow:0 14px 36px rgba(42,171,238,.22)}
+  .ref-banner.open{display:block}
+  .ref-banner h2{margin:0 0 8px;font-size:24px;line-height:1.35}
+  .ref-banner p{font-size:16px}
+  .ref-code-row{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .ref-code{direction:ltr;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:20px;font-weight:800;letter-spacing:1px;background:rgba(14,22,33,.72);border:1px solid rgba(255,255,255,.28);border-radius:14px;padding:10px 16px;word-break:break-all}
+  .ref-copy{border:0;border-radius:999px;padding:11px 20px;background:#fff;color:#0e1621;font-size:15px;font-weight:800;cursor:pointer}
+  .ref-open{display:block;margin:14px auto 0;max-width:380px;background:#2aabee;color:#fff;text-decoration:none;font-size:17px;font-weight:700;padding:14px 24px;border-radius:999px}
+  .ref-saved{display:none;margin:18px 0 2px;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:#c7d5e4;font-size:14px;line-height:1.6}
+  .ref-saved.open{display:block}
+  .ref-saved .ref-code{font-size:15px;padding:4px 10px;border-radius:10px}
+  .ref-clear{border:0;background:transparent;color:#7fc7f2;font-size:14px;font-weight:700;cursor:pointer;padding:4px 6px}
+  .silver-note{margin:18px 0 2px;padding:14px 16px;border-radius:18px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);color:#c7d5e4;font-size:15px;line-height:1.65}
 </style>
 </head>
 <body>
@@ -46,7 +59,21 @@
   <img src="icon.png" alt="2ixgram">
   <h1>2ixgram</h1>
   <p>אפליקציית טלגרם לאנדרואיד בעיצוב זכוכית נוזלית, עם Zix AI.</p>
-  <a class="btn" id="downloadBtn" href="https://github.com/nwmms8609-dot/zixgram/releases/download/v1.0-debug/zixgram.apk">הורדת האפליקציה — גרסה 4.5</a>
+  <section class="ref-banner" id="refBanner" aria-live="polite">
+    <h2 id="refGreeting"></h2>
+    <p>הורד את האפליקציה, התחבר עם מספר טלפון או סריקה, והחבר שלך יקבל נקודה.</p>
+    <div class="ref-code-row">
+      <span class="ref-code" id="refCode"></span>
+      <button class="ref-copy" id="refCopyBtn" type="button">העתקת הקוד</button>
+    </div>
+    <a class="ref-open" id="refOpenBtn" href="#">כבר יש לי את האפליקציה — פתח אותה</a>
+  </section>
+  <div class="ref-saved" id="refSaved">
+    יש לך קוד הפניה שמור: <span class="ref-code" id="refSavedCode"></span>
+    <button class="ref-clear" id="refClearBtn" type="button">ניקוי</button>
+  </div>
+  <p class="silver-note"><strong>גרסת הכסף:</strong> כניסה ב־4 ש״ח, או שיתוף לשלושה חברים שבאמת מתחברים.</p>
+  <a class="btn" id="downloadBtn" href="https://github.com/nwmms8609-dot/zixgram/releases/download/v1.0-debug/zixgram.apk">הורדת האפליקציה — גרסה 4.6</a>
   <a class="btn whatsapp" id="groupBtn" href="https://chat.whatsapp.com/FS8F0z5ZsE6H2jDSX2zKdE?s=cl&amp;p=a&amp;iam=2" target="_blank" rel="noopener">הצטרפות לקבוצה שלנו</a>
   <a class="btn tiktok" id="tiktokBtn" href="https://www.tiktok.com/@.zix36" target="_blank" rel="noopener">TikTok</a>
   <p class="small">קובץ APK, כ־31.5MB, לאנדרואיד. ההורדה בחינם.</p>
@@ -182,6 +209,70 @@
     localStorage.removeItem(KEY);
     apply(Object.assign({}, DEFAULTS));
   });
+})();
+</script>
+<script>
+(function(){
+  var REF_KEY = "zixgram-ref";
+  var params = new URLSearchParams(window.location.search);
+  var code = (params.get("ref") || "").trim().slice(0, 64);
+  var name = (params.get("from") || "").trim().slice(0, 80);
+
+  function saveRef(refCode, refName){
+    try {
+      localStorage.setItem(REF_KEY, JSON.stringify({code: refCode, name: refName || ""}));
+    } catch(e){}
+  }
+  function loadRef(){
+    try {
+      var saved = JSON.parse(localStorage.getItem(REF_KEY) || "null");
+      if(saved && typeof saved.code === "string" && saved.code.trim()){
+        return {code: saved.code.trim().slice(0, 64), name: typeof saved.name === "string" ? saved.name : ""};
+      }
+    } catch(e){}
+    return null;
+  }
+
+  if(code){
+    saveRef(code, name);
+    document.getElementById("refGreeting").textContent =
+      "שלום, הגעת דרך הקישור של " + (name || "חבר") + " 👋";
+    document.getElementById("refCode").textContent = code;
+    document.getElementById("refOpenBtn").href = "zixgram://ref/" + encodeURIComponent(code);
+    document.getElementById("refBanner").classList.add("open");
+    document.getElementById("refCopyBtn").addEventListener("click", function(){
+      var btn = this;
+      function done(){
+        btn.textContent = "הקוד הועתק ✓";
+        setTimeout(function(){ btn.textContent = "העתקת הקוד"; }, 2000);
+      }
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(code).then(done, function(){ fallbackCopy(); });
+      } else {
+        fallbackCopy();
+      }
+      function fallbackCopy(){
+        var ta = document.createElement("textarea");
+        ta.value = code;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); done(); } catch(e){}
+        document.body.removeChild(ta);
+      }
+    });
+  } else {
+    var saved = loadRef();
+    if(saved){
+      document.getElementById("refSavedCode").textContent = saved.code;
+      document.getElementById("refSaved").classList.add("open");
+      document.getElementById("refClearBtn").addEventListener("click", function(){
+        try { localStorage.removeItem(REF_KEY); } catch(e){}
+        document.getElementById("refSaved").classList.remove("open");
+      });
+    }
+  }
 })();
 </script>
 </body>

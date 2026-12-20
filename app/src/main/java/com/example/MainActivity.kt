@@ -101,6 +101,10 @@ import com.example.ui.screens.NotificationsSettingsSubScreen
 import com.example.ui.screens.PrivacySecuritySubScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.QrDesktopScannerOverlay
+import com.example.ui.screens.SilverGateScreen
+import com.example.data.silver.SilverLogic
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import com.example.ui.screens.QrInfoSheet
 import com.example.ui.screens.ReportingConsentDialog
 import com.example.ui.screens.SettingsScreen
@@ -116,12 +120,24 @@ import com.example.ui.theme.ZixIndigo
 import com.example.ui.theme.ZixTheme
 
 class MainActivity : FragmentActivity() {
+    // Referral deep link (zixgram://ref/CODE or the site ?ref=CODE),
+    // handed to the ViewModel once composition starts / on new intent.
+    var pendingSilverLink by mutableStateOf<String?>(null)
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingSilverLink = intent?.dataString
         enableEdgeToEdge()
         setContent {
             ZixApp()
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingSilverLink = intent.dataString
     }
 }
 
@@ -189,8 +205,21 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     val adminApkUploadProgress by viewModel.adminApkUploadProgress.collectAsStateWithLifecycle()
     val adminUsers by viewModel.adminUsers.collectAsStateWithLifecycle()
     val updateDownloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
+    val silverState by viewModel.silverState.collectAsStateWithLifecycle()
+    val adminSilverPayments by viewModel.adminSilverPayments.collectAsStateWithLifecycle()
+    val adminSilverReferrals by viewModel.adminSilverReferrals.collectAsStateWithLifecycle()
+    val adminSilverUsers by viewModel.adminSilverUsers.collectAsStateWithLifecycle()
+    val silverPaymentConfig by viewModel.silverPaymentConfig.collectAsStateWithLifecycle()
     val appContext = LocalContext.current
     val activity = appContext as? Activity
+    val clipboardManager = LocalClipboardManager.current
+
+    val pendingSilverLink = (activity as? MainActivity)?.pendingSilverLink
+    LaunchedEffect(pendingSilverLink) {
+        if (!pendingSilverLink.isNullOrBlank()) {
+            viewModel.onSilverDeepLink(pendingSilverLink)
+        }
+    }
 
     val openExternalUrl: (String) -> Unit = { url ->
         runCatching {
@@ -426,6 +455,48 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         onRegisterUser = viewModel::registerUser,
                         onReportAuthError = viewModel::reportClientAuthError,
                         onClearAuthError = viewModel::clearAuthError
+                    )
+                } else if (!silverState.granted) {
+                    // Silver gate: logged into Telegram but no access yet
+                    // (new user who has not paid / invited 3 friends).
+                    // Existing users and the admin are granted in the
+                    // ViewModel and never see this.
+                    SilverGateScreen(
+                        state = silverState,
+                        initialPhone = state.profile.phone,
+                        onRegister = viewModel::registerSilver,
+                        onShare = {
+                            val link = SilverLogic.referralLink(
+                                silverState.code, silverState.displayName
+                            )
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "הצטרפו אליי ל-2ixgram, גרסת הכסף של טלגרם: $link"
+                                )
+                            }
+                            runCatching {
+                                appContext.startActivity(
+                                    Intent.createChooser(shareIntent, "שתף לחברים")
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        },
+                        onCopyLink = {
+                            clipboardManager.setText(
+                                AnnotatedString(
+                                    SilverLogic.referralLink(
+                                        silverState.code, silverState.displayName
+                                    )
+                                )
+                            )
+                            viewModel.showDemoMessage("הקישור הועתק")
+                        },
+                        onEnterCode = viewModel::enterSilverReferralCode,
+                        onRequestPayment = viewModel::requestSilverPayment,
+                        onRefresh = viewModel::refreshSilverAccess,
+                        onAdminSignIn = { viewModel.signInGoogleForAdmin(activity) }
                     )
                 } else {
                     // Liquid glass: the screen content is the backdrop
@@ -822,7 +893,13 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onPublishUpdate = viewModel::publishAppUpdate,
                                         onCancelApkUpload = viewModel::cancelAdminApkUpload,
                                         onDeleteUpdate = viewModel::deleteAppUpdate,
-                                        onShowMessage = viewModel::showDemoMessage
+                                        onShowMessage = viewModel::showDemoMessage,
+                                        silverPayments = adminSilverPayments,
+                                        silverReferrals = adminSilverReferrals,
+                                        silverUsers = adminSilverUsers,
+                                        silverPaymentConfig = silverPaymentConfig,
+                                        onDecideSilverPayment = viewModel::decideSilverPayment,
+                                        onSaveSilverPaymentConfig = viewModel::saveSilverPaymentConfig
                                     )
                                 }
 

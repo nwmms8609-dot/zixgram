@@ -100,6 +100,14 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import com.example.data.ai.ZixAiEngine
 import com.example.data.downloads.ManagedDownload
+import com.example.data.silver.SilverAccess
+import com.example.data.silver.SilverLogic
+import com.example.data.silver.SilverPaymentConfig
+import com.example.data.silver.SilverPaymentDoc
+import com.example.data.silver.SilverReferralDoc
+import com.example.data.silver.SilverRepository
+import com.example.data.silver.SilverUiState
+import com.example.data.silver.SilverUserDoc
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -447,6 +455,55 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // ---- Silver (גרסת הכסף) access gate: pay 4₪ or invite 3 friends
+    // who really log in. Existing users (restored TDLib session on first
+    // 4.6 launch) and the verified admin are never locked out.
+    internal val silverRepo = SilverRepository(application, firebaseRepo)
+    private val silverPrefs = application.getSharedPreferences("zix_silver", Context.MODE_PRIVATE)
+    private val _silverState = MutableStateFlow(SilverUiState())
+    val silverState: StateFlow<SilverUiState> = _silverState
+    private var silverFirstSettledAuthWasReady: Boolean? = null
+    private var silverHandledTgId: Long = 0L
+    private var silverObserveJob: Job? = null
+
+    @kotlin.OptIn(ExperimentalCoroutinesApi::class)
+    val adminSilverPayments: StateFlow<List<SilverPaymentDoc>> = combine(
+        firebaseUser, _isServerAdminVerified
+    ) { user, verified -> user to verified }
+        .flatMapLatest { (user, verified) ->
+            if (user == null || !verified) flowOf(emptyList())
+            else silverRepo.observePayments().catch { emit(emptyList()) }
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @kotlin.OptIn(ExperimentalCoroutinesApi::class)
+    val adminSilverReferrals: StateFlow<List<SilverReferralDoc>> = combine(
+        firebaseUser, _isServerAdminVerified
+    ) { user, verified -> user to verified }
+        .flatMapLatest { (user, verified) ->
+            if (user == null || !verified) flowOf(emptyList())
+            else silverRepo.observeReferrals().catch { emit(emptyList()) }
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @kotlin.OptIn(ExperimentalCoroutinesApi::class)
+    val adminSilverUsers: StateFlow<List<SilverUserDoc>> = combine(
+        firebaseUser, _isServerAdminVerified
+    ) { user, verified -> user to verified }
+        .flatMapLatest { (user, verified) ->
+            if (user == null || !verified) flowOf(emptyList())
+            else silverRepo.observeSilverUsers().catch { emit(emptyList()) }
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val silverPaymentConfig: StateFlow<SilverPaymentConfig> = silverRepo.observePaymentConfig()
+        .catch { emit(SilverPaymentConfig()) }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SilverPaymentConfig())
+
     private val _isForeground = MutableStateFlow(true)
 
     private val _stickerSets = MutableStateFlow<List<StickerSetUi>>(emptyList())
@@ -748,6 +805,36 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
                 .map { it.ghostReadMode }
                 .distinctUntilChanged()
                 .collect { tdRepo.setGhostReadMode(it) }
+        }
+        viewModelScope.launch {
+            // Silver gate: remember whether the first settled auth state
+            // was a restored session (existing user -> grandfathered) or a
+            // fresh login flow (new user -> share/pay gate).
+            tdRepo.authState.collect { auth ->
+                if (silverFirstSettledAuthWasReady == null && auth !is AuthUiState.Initializing) {
+                    silverFirstSettledAuthWasReady = auth is AuthUiState.Ready
+                }
+                if (auth is AuthUiState.Ready) {
+                    evaluateSilverAccess()
+                }
+            }
+        }
+        viewModelScope.launch {
+            // Profile (telegram id) can arrive after Ready; re-evaluate
+            // when it does, and keep payment config in the gate state.
+            combine(tdRepo.profile, silverPaymentConfig, _isServerAdminVerified) { profile, config, admin ->
+                Triple(profile, config, admin)
+            }.collect { (profile, config, admin) ->
+                _silverState.value = _silverState.value.copy(paymentConfig = config)
+                if (admin) {
+                    _silverState.value = _silverState.value.copy(
+                        loading = false, granted = true, access = SilverAccess.ADMIN
+                    )
+                }
+                if (profile.userId > 0L && uiState.value.authState is AuthUiState.Ready) {
+                    evaluateSilverAccess()
+                }
+            }
         }
         viewModelScope.launch {
             // The tick fires once per finished sticker/GIF download, and
@@ -1922,6 +2009,251 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
 
     fun markFirstLaunchIntroShown() {
         viewModelScope.launch { prefsRepo.markFirstLaunchIntroShown() }
+    }
+
+    // ---- Silver gate actions ----
+
+    private fun silverDecidedIds(): MutableSet<String> =
+        (silverPrefs.getStringSet("decided_tg_ids", emptySet()) ?: emptySet()).toMutableSet()
+
+    private fun silverCacheGrant(tgId: Long, access: SilverAccess) {
+        silverPrefs.edit()
+            .putLong("granted_tg_id", tgId)
+            .putString("granted_access", access.wire)
+            .apply()
+    }
+
+    private fun evaluateSilverAccess() {
+        val profile = uiState.value.profile
+        val tgId = profile.userId
+        if (tgId <= 0L) return
+        if (_isServerAdminVerified.value) {
+            _silverState.value = _silverState.value.copy(
+                loading = false, granted = true, access = SilverAccess.ADMIN,
+                displayName = profile.fullName
+            )
+            return
+        }
+        // Cached grant: a paid/grandfathered user is never locked out by
+        // a network hiccup; we still refresh from Firestore below.
+        val cachedGrant = silverPrefs.getLong("granted_tg_id", 0L) == tgId
+        if (cachedGrant && !_silverState.value.granted) {
+            _silverState.value = _silverState.value.copy(
+                loading = false, granted = true,
+                access = SilverAccess.fromWire(silverPrefs.getString("granted_access", null))
+            )
+        }
+        if (silverHandledTgId == tgId) return
+        silverHandledTgId = tgId
+        val decided = silverDecidedIds()
+        val grandfather = SilverLogic.shouldGrandfather(
+            firstObservedAuthWasReady = silverFirstSettledAuthWasReady == true,
+            alreadyDecided = decided.contains(tgId.toString())
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            silverRepo.ensureActor()
+            // A pending referral code counts only now, after a real
+            // Telegram login succeeded — never on share-button tap.
+            countPendingSilverReferral(tgId, profile.fullName)
+            val existing = runCatching { silverRepo.fetchUser(tgId) }.getOrNull()
+            if (existing != null) {
+                applySilverUser(existing, profile.fullName)
+            } else if (grandfather) {
+                // Existing user transition: grant immediately, register
+                // silently (for a personal link) when we have a phone.
+                decided.add(tgId.toString())
+                silverPrefs.edit().putStringSet("decided_tg_ids", decided).apply()
+                silverCacheGrant(tgId, SilverAccess.GRANDFATHERED)
+                _silverState.value = _silverState.value.copy(
+                    loading = false, granted = true,
+                    access = SilverAccess.GRANDFATHERED,
+                    displayName = profile.fullName,
+                    message = "משתמש קיים — הגישה לגרסת הכסף פתוחה לך בלי תשלום."
+                )
+                if (SilverLogic.isValidPhone(SilverLogic.normalizePhone(profile.phone))) {
+                    silverRepo.register(
+                        tgId, profile.fullName, profile.username,
+                        profile.phone, grandfathered = true
+                    ).onSuccess { applySilverUser(it, profile.fullName) }
+                }
+            } else {
+                decided.add(tgId.toString())
+                silverPrefs.edit().putStringSet("decided_tg_ids", decided).apply()
+                if (!cachedGrant) {
+                    _silverState.value = _silverState.value.copy(
+                        loading = false, granted = false,
+                        displayName = profile.fullName,
+                        referredByName = silverPrefs.getString("pending_ref_name", "").orEmpty()
+                    )
+                }
+            }
+            observeSilverUser(tgId, profile.fullName)
+        }
+    }
+
+    private fun observeSilverUser(tgId: Long, fallbackName: String) {
+        silverObserveJob?.cancel()
+        silverObserveJob = viewModelScope.launch(Dispatchers.IO) {
+            silverRepo.observeUser(tgId).catch { }.collect { user ->
+                if (user != null) applySilverUser(user, fallbackName)
+            }
+        }
+    }
+
+    private fun applySilverUser(user: SilverUserDoc, fallbackName: String) {
+        val granted = SilverLogic.isAccessGranted(user.access, user.referralCount) ||
+            _isServerAdminVerified.value
+        if (granted) silverCacheGrant(user.telegramUserId, user.access)
+        _silverState.value = _silverState.value.copy(
+            loading = false,
+            granted = granted,
+            access = if (_isServerAdminVerified.value) SilverAccess.ADMIN else user.access,
+            code = user.code,
+            referralCount = user.referralCount,
+            phoneMasked = user.phoneMasked,
+            displayName = user.displayName.ifBlank { fallbackName }
+        )
+    }
+
+    private suspend fun countPendingSilverReferral(tgId: Long, friendName: String) {
+        val code = silverPrefs.getString("pending_ref_code", "").orEmpty()
+        if (code.isBlank()) return
+        if (silverPrefs.getString("counted_ref_code", "") == code) return
+        val res = silverRepo.countReferral(code, tgId, friendName)
+        if (res.isSuccess) {
+            silverPrefs.edit()
+                .putString("counted_ref_code", code)
+                .remove("pending_ref_code")
+                .apply()
+            _silverState.value = _silverState.value.copy(
+                referredByName = res.getOrDefault(""),
+                message = "ההתחברות שלך נספרה לחבר שהזמין אותך. תודה!"
+            )
+        }
+        // On failure (already counted / same device / bad code) keep the
+        // pending code only for a manual retry; do not block the gate.
+    }
+
+    fun onSilverDeepLink(url: String) {
+        val code = SilverLogic.parseRefCode(url)
+        if (code.isBlank()) return
+        silverPrefs.edit().putString("pending_ref_code", code).apply()
+        _silverState.value = _silverState.value.copy(
+            message = "קוד החבר נשמר — הוא ייספר אחרי התחברות מוצלחת לטלגרם."
+        )
+        if (uiState.value.authState is AuthUiState.Ready) {
+            silverHandledTgId = 0L
+            evaluateSilverAccess()
+        }
+    }
+
+    fun registerSilver(phoneRaw: String) {
+        val profile = uiState.value.profile
+        if (profile.userId <= 0L) return
+        if (!SilverLogic.isValidPhone(SilverLogic.normalizePhone(phoneRaw))) {
+            _silverState.value = _silverState.value.copy(error = "מספר הטלפון לא תקין")
+            return
+        }
+        _silverState.value = _silverState.value.copy(busy = true, error = null)
+        viewModelScope.launch(Dispatchers.IO) {
+            silverRepo.ensureActor()
+            val res = silverRepo.register(
+                profile.userId, profile.fullName, profile.username,
+                phoneRaw, grandfathered = false
+            )
+            _silverState.value = _silverState.value.copy(busy = false)
+            res.onSuccess { user ->
+                applySilverUser(user, profile.fullName)
+                _silverState.value = _silverState.value.copy(
+                    message = "נרשמת! שתף את הקישור האישי לשלושה חברים שיתחברו, או שלם 4 ש\"ח."
+                )
+            }.onFailure { err ->
+                _silverState.value = _silverState.value.copy(
+                    error = err.message ?: "הרישום נכשל, נסה שוב"
+                )
+            }
+        }
+    }
+
+    fun enterSilverReferralCode(codeRaw: String) {
+        val code = SilverLogic.parseRefCode(codeRaw)
+        if (!SilverLogic.isValidCode(code)) {
+            _silverState.value = _silverState.value.copy(error = "הקוד לא תקין")
+            return
+        }
+        silverPrefs.edit().putString("pending_ref_code", code).apply()
+        val profile = uiState.value.profile
+        if (profile.userId <= 0L) return
+        _silverState.value = _silverState.value.copy(busy = true, error = null)
+        viewModelScope.launch(Dispatchers.IO) {
+            silverRepo.ensureActor()
+            countPendingSilverReferral(profile.userId, profile.fullName)
+            _silverState.value = _silverState.value.copy(busy = false)
+        }
+    }
+
+    fun requestSilverPayment(method: String) {
+        val profile = uiState.value.profile
+        val st = _silverState.value
+        if (profile.userId <= 0L) return
+        if (st.code.isBlank()) {
+            _silverState.value = st.copy(error = "קודם רשום מספר טלפון כדי שנדע למי לאשר")
+            return
+        }
+        _silverState.value = st.copy(busy = true, error = null)
+        viewModelScope.launch(Dispatchers.IO) {
+            silverRepo.ensureActor()
+            val user = SilverUserDoc(
+                telegramUserId = profile.userId,
+                code = st.code,
+                displayName = st.displayName.ifBlank { profile.fullName },
+                username = profile.username,
+                phoneMasked = st.phoneMasked,
+                referralCount = st.referralCount,
+                access = st.access
+            )
+            val res = silverRepo.requestPayment(user, method)
+            _silverState.value = _silverState.value.copy(busy = false)
+            res.onSuccess {
+                _silverState.value = _silverState.value.copy(
+                    pendingPayment = true,
+                    message = "בקשת האישור נשלחה. אחרי שנועם יאשר את התשלום הגישה תיפתח אוטומטית."
+                )
+            }.onFailure { err ->
+                _silverState.value = _silverState.value.copy(
+                    error = err.message ?: "שליחת הבקשה נכשלה, נסה שוב"
+                )
+            }
+        }
+    }
+
+    fun refreshSilverAccess() {
+        silverHandledTgId = 0L
+        _silverState.value = _silverState.value.copy(loading = true, error = null)
+        evaluateSilverAccess()
+    }
+
+    fun decideSilverPayment(payment: SilverPaymentDoc, approve: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _adminBusy.value = true
+            val res = silverRepo.decidePayment(payment, approve)
+            _adminBusy.value = false
+            snackbarMessage.value = if (res.isSuccess) {
+                if (approve) "התשלום אושר והגישה נפתחה" else "הבקשה נדחתה"
+            } else {
+                res.exceptionOrNull()?.message ?: "הפעולה נכשלה"
+            }
+        }
+    }
+
+    fun saveSilverPaymentConfig(config: SilverPaymentConfig) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _adminBusy.value = true
+            val res = silverRepo.savePaymentConfig(config)
+            _adminBusy.value = false
+            snackbarMessage.value = if (res.isSuccess) "פרטי התשלום נשמרו"
+            else res.exceptionOrNull()?.message ?: "השמירה נכשלה"
+        }
     }
 
     // Phase 4: Zix Admin Panel actions (server-verified by Firebase UID in /admins/{uid})
