@@ -294,7 +294,7 @@ fun GlassCircleButton(
         Box(
             modifier = modifier
                 .minimumInteractiveComponentSize()
-                .size(44.dp)
+                .size(40.dp)
                 .zixPressScale(interactionSource)
                 .clip(CircleShape)
                 .clickable(
@@ -316,7 +316,7 @@ fun GlassCircleButton(
     LiquidGlassSurface(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .size(44.dp)
+            .size(40.dp)
             .zixPressScale(interactionSource)
             .clickable(
                 interactionSource = interactionSource,

@@ -1427,7 +1427,7 @@ fun ChatDetailScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(42.dp)
                     .shadow(10.dp, CircleShape, ambientColor = c.sh, spotColor = c.sh)
                     .zixGlass(
                         shape = CircleShape,
@@ -2456,6 +2456,7 @@ fun ChatDetailScreen(
     if (showAttachSheet) {
         AttachMenuBottomSheet(
             permissions = chatAccess.effectivePermissions,
+            backdrop = chatBackdrop,
             onDismiss = { showAttachSheet = false },
             onPickGallery = {
                 pickGalleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))

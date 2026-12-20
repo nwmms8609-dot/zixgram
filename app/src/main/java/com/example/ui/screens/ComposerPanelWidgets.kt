@@ -84,7 +84,8 @@ import com.example.ui.components.ZixGlassCheckbox
 import com.example.ui.components.ZixGlassChip
 import com.example.ui.components.zixRipple
 import com.example.ui.components.ZixBackdropState
-import com.example.ui.components.ZixMorphSheet
+import com.example.ui.components.ZixGlassRecipe
+import com.example.ui.components.ZixGlassSheetOverlay
 import com.example.ui.components.zixGlass
 import com.example.ui.components.zixGlassContainerColor
 import com.example.ui.theme.LocalZixColors
@@ -111,6 +112,7 @@ private val builtInEmojis = listOf(
 @Composable
 fun AttachMenuBottomSheet(
     permissions: ChatPermissionsUi = ChatPermissionsUi(),
+    backdrop: ZixBackdropState? = null,
     onDismiss: () -> Unit,
     onPickGallery: () -> Unit,
     onTakePhoto: () -> Unit,
@@ -126,12 +128,12 @@ fun AttachMenuBottomSheet(
     val allowFile = permissions.canSendDocuments || permissions.canSendAudios
     val allowBasic = permissions.canSendBasicMessages
 
-    ZixMorphSheet(onDismiss = onDismiss) {
+    ZixGlassSheetOverlay(onDismiss = onDismiss, backdrop = backdrop) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = "צירוף מדיה ותוכן",
@@ -145,19 +147,19 @@ fun AttachMenuBottomSheet(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     if (allowGallery) {
-                        AttachOptionTile(Icons.Rounded.Image, "גלריה", ZixAccentBlue, "attach_gallery") {
+                        AttachOptionTile(Icons.Rounded.Image, "גלריה", ZixAccentBlue, "attach_gallery", backdrop) {
                             onDismiss()
                             onPickGallery()
                         }
                     }
                     if (allowCamera) {
-                        AttachOptionTile(Icons.Rounded.CameraAlt, "מצלמה", ZixAmber, "attach_camera") {
+                        AttachOptionTile(Icons.Rounded.CameraAlt, "מצלמה", ZixAmber, "attach_camera", backdrop) {
                             onDismiss()
                             onTakePhoto()
                         }
                     }
                     if (allowVideoNote) {
-                        AttachOptionTile(Icons.Rounded.Videocam, "וידאו עגול", ZixPurple, "attach_videonote") {
+                        AttachOptionTile(Icons.Rounded.Videocam, "וידאו עגול", ZixPurple, "attach_videonote", backdrop) {
                             onDismiss()
                             onRecordVideoNote()
                         }
@@ -170,17 +172,17 @@ fun AttachMenuBottomSheet(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     if (allowFile) {
-                        AttachOptionTile(Icons.Rounded.Description, "קובץ", ZixIndigo, "attach_file") {
+                        AttachOptionTile(Icons.Rounded.Description, "קובץ", ZixIndigo, "attach_file", backdrop) {
                             onDismiss()
                             onPickFile()
                         }
                     }
                     if (allowBasic) {
-                        AttachOptionTile(Icons.Rounded.LocationOn, "מיקום", ZixSuccessGreen, "attach_location") {
+                        AttachOptionTile(Icons.Rounded.LocationOn, "מיקום", ZixSuccessGreen, "attach_location", backdrop) {
                             onDismiss()
                             onSendLocation()
                         }
-                        AttachOptionTile(Icons.Rounded.Person, "איש קשר", ZixTeal, "attach_contact") {
+                        AttachOptionTile(Icons.Rounded.Person, "איש קשר", ZixTeal, "attach_contact", backdrop) {
                             onDismiss()
                             onPickContact()
                         }
@@ -198,6 +200,7 @@ private fun AttachOptionTile(
     label: String,
     color: Color,
     tag: String,
+    backdrop: ZixBackdropState? = null,
     onClick: () -> Unit
 ) {
     val c = LocalZixColors.current
@@ -206,17 +209,24 @@ private fun AttachOptionTile(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f)), onClick = onClick)
-            .padding(10.dp)
+            .padding(8.dp)
             .testTag(tag)
     ) {
         Box(
             modifier = Modifier
-                .size(54.dp)
-                .clip(CircleShape)
-                .background(color),
+                .size(48.dp)
+                .zixGlass(
+                    shape = CircleShape,
+                    tint = color.copy(alpha = 0.62f),
+                    useBackdrop = backdrop != null,
+                    backdrop = backdrop,
+                    recipe = ZixGlassRecipe.Button,
+                    rimAlpha = 0.8f,
+                    dark = c.isDark
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(imageVector = icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(imageVector = icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(23.dp))
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(text = label, color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)

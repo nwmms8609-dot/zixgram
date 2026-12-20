@@ -184,9 +184,9 @@ private fun Modifier.zixMorphGlass(shape: Shape, thickness: Float, recipe: ZixGl
     val tint = if (c.isDark) {
         // Deep blue-grey glass; alpha rises with size for legibility
         // over arbitrary content (no backdrop sample in this window).
-        Color(0xFF232F3C).copy(alpha = lerpF(0.78f, 0.90f, t))
+        Color(0xFF232F3C).copy(alpha = lerpF(0.62f, 0.82f, t))
     } else {
-        Color.White.copy(alpha = lerpF(0.68f, 0.84f, t))
+        Color.White.copy(alpha = lerpF(0.55f, 0.75f, t))
     }
     return this.zixGlass(
         shape = shape,
@@ -724,6 +724,158 @@ fun ZixMorphSheet(
                         content = content
                     )
                 }
+            }
+        }
+    }
+}
+
+
+/**
+ * In-window floating glass sheet: same springs/grabber as
+ * [ZixMorphSheet], but composed in the caller's window (not a
+ * Dialog), so the Kyant engine can really refract the [backdrop]
+ * behind it — used for the chat attach sheet over the messages.
+ * Compose it as the last child of a full-screen Box.
+ */
+@Composable
+fun ZixGlassSheetOverlay(
+    onDismiss: () -> Unit,
+    backdrop: ZixBackdropState?,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val c = LocalZixColors.current
+    val density = LocalDensity.current
+    val reduceMotion = rememberReduceMotion()
+    val scope = rememberCoroutineScope()
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val progress = remember { Animatable(0f) }
+    val dragOffset = remember { Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+
+    fun requestDismiss(initialVelocity: Float = 0f) {
+        if (closing) return
+        closing = true
+        scope.launch {
+            if (reduceMotion) {
+                progress.snapTo(0f)
+            } else if (dragOffset.value > 1f) {
+                val travel = with(density) { 900.dp.toPx() }
+                dragOffset.animateTo(travel, ZixMorphSprings.sheetDismiss, initialVelocity)
+            } else {
+                progress.animateTo(0f, ZixMorphSprings.sheetDismiss, progress.velocity)
+            }
+            currentOnDismiss()
+        }
+    }
+
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) progress.snapTo(1f)
+        else progress.animateTo(1f, ZixMorphSprings.sheetPresent, progress.velocity)
+    }
+    androidx.activity.compose.BackHandler { requestDismiss() }
+
+    val shape = RoundedCornerShape(38.dp)
+    val dragFraction = with(density) {
+        (dragOffset.value / 320.dp.toPx()).coerceIn(0f, 1f)
+    }
+    val scrimAlpha = 0.28f * progress.value.coerceIn(0f, 1f) * (1f - dragFraction)
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val maxSheetHeight = maxHeight * 0.92f
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha))
+                .clearAndSetSemantics {}
+                .pointerInput(Unit) { detectTapGestures { requestDismiss() } }
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 8.dp)
+                .padding(bottom = 8.dp)
+                .heightIn(max = maxSheetHeight)
+                .graphicsLayer {
+                    translationY = (1f - progress.value) * (size.height + 24.dp.toPx()) +
+                        dragOffset.value
+                }
+                .shadow(24.dp, shape, ambientColor = c.sh, spotColor = c.sh)
+                .clip(shape)
+                .zixGlass(
+                    shape = shape,
+                    tint = zixGlassContainerColor(c.isDark),
+                    useBackdrop = backdrop != null,
+                    backdrop = backdrop,
+                    recipe = ZixGlassRecipe.Sheet,
+                    rimAlpha = if (c.isDark) 0.72f else 0.82f,
+                    scrimAlpha = if (c.isDark) 0.18f else 0.05f,
+                    dark = c.isDark
+                )
+                .then(modifier)
+                .pointerInput(Unit) { detectTapGestures {} }
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(32.dp)
+                        .semantics {
+                            contentDescription = "סגירת הגיליון"
+                            role = Role.Button
+                            onClick { requestDismiss(); true }
+                        }
+                        .pointerInput(reduceMotion) {
+                            val tracker = VelocityTracker()
+                            detectVerticalDragGestures(
+                                onDragStart = { tracker.resetTracking() },
+                                onDragEnd = {
+                                    val velocityY = tracker.calculateVelocity().y
+                                    val threshold = with(density) { 110.dp.toPx() }
+                                    if (dragOffset.value > threshold || velocityY > 900f) {
+                                        requestDismiss(initialVelocity = velocityY)
+                                    } else {
+                                        scope.launch {
+                                            dragOffset.animateTo(0f, ZixMorphSprings.sheetPresent, velocityY)
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        dragOffset.animateTo(0f, ZixMorphSprings.sheetPresent)
+                                    }
+                                }
+                            ) { change, dragAmount ->
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                if (!closing) {
+                                    scope.launch {
+                                        val next = dragOffset.value + dragAmount
+                                        dragOffset.snapTo(if (next < 0f) next * 0.3f else next)
+                                    }
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier
+                            .size(width = 34.67.dp, height = 5.dp)
+                            .clip(RoundedCornerShape(2.5.dp))
+                            .background(c.mut.copy(alpha = 0.45f))
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(contentPadding)
+                        .zixFocusMorph(progress.value, pivotX = 0.5f, pivotY = 0f)
+                        .then(if (closing) Modifier.clearAndSetSemantics {} else Modifier),
+                    content = content
+                )
             }
         }
     }

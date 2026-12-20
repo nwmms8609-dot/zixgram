@@ -317,8 +317,8 @@ fun ZixGlassButton(
         Text(
             text = text,
             color = contentColor,
-            fontSize = 16.sp,
-            lineHeight = 20.sp,
+            fontSize = 15.sp,
+            lineHeight = 19.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -335,15 +335,14 @@ fun ZixGlassButton(
     style: ZixGlassButtonStyle = ZixGlassButtonStyle.Regular,
     useBackdrop: Boolean = true,
     backdrop: ZixBackdropState? = null,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(percent = 50)
     Row(
         modifier = modifier
-            .minimumInteractiveComponentSize()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 40.dp)
             .zixGlassInteractiveSurface(
                 shape = shape,
                 tint = zixGlassTint(style, useBackdrop),
@@ -380,7 +379,7 @@ fun ZixGlassIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    size: Dp = 44.dp,
+    size: Dp = 40.dp,
     tint: Color = Color.Unspecified,
     selected: Boolean = false,
     badgeCount: Int = 0,
@@ -402,7 +401,7 @@ fun ZixGlassIconButton(
     Box(modifier = modifier.minimumInteractiveComponentSize()) {
         Box(
             modifier = Modifier
-                .size(size.coerceAtLeast(44.dp))
+                .size(size.coerceAtLeast(36.dp))
                 .zixGlassInteractiveSurface(
                     shape = CircleShape,
                     tint = surfaceTint,
@@ -426,7 +425,7 @@ fun ZixGlassIconButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
         if (badgeCount > 0) {
@@ -1246,7 +1245,7 @@ fun ZixGlassKey(
     Column(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .size(size.coerceAtLeast(44.dp))
+            .size(size.coerceAtLeast(36.dp))
             .zixGlassInteractiveSurface(
                 shape = CircleShape,
                 tint = zixGlassTint(ZixGlassButtonStyle.Regular, useBackdrop),

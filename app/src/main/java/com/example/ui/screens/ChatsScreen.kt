@@ -100,6 +100,10 @@ import com.example.ui.components.ZixGlassMenuItem
 import com.example.ui.components.ZixMorphAnchor
 import com.example.ui.components.ZixMorphMenu
 import com.example.ui.components.zixGlass
+import com.example.ui.components.LocalZixBackdrop
+import com.example.ui.components.ZixGlassRecipe
+import com.example.ui.components.rememberZixBackdropState
+import com.example.ui.components.zixBackdropSource
 import com.example.ui.components.zixGlassContainerColor
 import com.example.ui.components.zixPressScale
 import com.example.ui.components.ZixAnim
@@ -179,320 +183,17 @@ fun ChatsScreen(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val chatsBackdrop = rememberZixBackdropState()
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().zixBackdropSource(chatsBackdrop),
         contentPadding = PaddingValues(
             start = 0.dp,
             end = 0.dp,
-            top = statusTop,
+            top = statusTop + if (searchActive) 68.dp else 122.dp,
             bottom = navBottom + 116.dp
         )
     ) {
-        item(key = "header", contentType = "header") {
-          // Search island morph: the search glass inflates from the
-          // header icon side into the full field on the iOS search
-          // spring, and collapses back into it on cancel.
-          AnimatedContent(
-            targetState = searchActive,
-            transitionSpec = {
-                (scaleIn(
-                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 247f),
-                    initialScale = 0.72f,
-                    transformOrigin = TransformOrigin(0.92f, 0.5f)
-                ) + fadeIn(tween(180))) togetherWith
-                    (scaleOut(
-                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 322f),
-                        targetScale = 0.86f,
-                        transformOrigin = TransformOrigin(0.92f, 0.5f)
-                    ) + fadeOut(tween(140)))
-            },
-            label = "chatsSearchMorph"
-          ) { searchMode ->
-            if (searchMode) {
-                // Search mode (Telegram): field + cancel replace the header.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .padding(top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .zixGlass(
-                                shape = RoundedCornerShape(22.dp),
-                                tint = zixGlassContainerColor(c.isDark),
-                                sheenAlpha = if (c.isDark) 0.14f else 0.35f,
-                                rimAlpha = if (c.isDark) 0.34f else 0.65f
-                            )
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = c.mut,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = "חיפוש",
-                                    color = c.mut,
-                                    fontSize = 16.sp,
-                                    maxLines = 1
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = onSearchChange,
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink, fontSize = 16.sp),
-                                cursorBrush = SolidColor(c.ac),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(searchFocusRequester)
-                                    .testTag("chats_search_input")
-                            )
-                        }
-                        if (isSearching) {
-                            CircularProgressIndicator(
-                                color = c.ac,
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
-                        if (searchQuery.isNotEmpty()) {
-                            ZixGlassIconButton(
-                                icon = Icons.Rounded.Close,
-                                contentDescription = "נקה חיפוש",
-                                tint = c.mut,
-                                useBackdrop = true,
-                                onClick = { onSearchChange("") }
-                            )
-                        }
-                    }
-                    ZixGlassButton(
-                        text = "ביטול",
-                        onClick = {
-                            onSearchChange("")
-                            searchActive = false
-                        },
-                        modifier = Modifier.testTag("chats_search_cancel"),
-                        useBackdrop = true
-                    )
-                }
-            } else {
-              CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 10.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "2ixgram",
-                            color = c.ink,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp,
-                            maxLines = 1
-                        )
-                        val badgeLabel = when (connectionState) {
-                            "ConnectionStateWaitingForNetwork" -> "ממתין לרשת..."
-                            "ConnectionStateConnecting" -> "מתחבר..."
-                            "ConnectionStateConnectingToProxy" -> "מתחבר לפרוקסי..."
-                            "ConnectionStateUpdating" -> "מעדכן..."
-                            else -> null
-                        }
-                        if (badgeLabel != null) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(c.acs)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = badgeLabel,
-                                    color = if (connectionState == "ConnectionStateWaitingForNetwork") ZixDangerRed else c.ac,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                    // Bare icons, no circle backgrounds (Telegram header).
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        GlassCircleButton(
-                            icon = Icons.Rounded.Search,
-                            contentDescription = "חיפוש",
-                            onClick = { searchActive = true },
-                            glassEnabled = glassEnabled,
-                            modifier = Modifier.testTag("chats_search_button")
-                        )
-                        GlassCircleButton(
-                            icon = Icons.Rounded.QrCode2,
-                            contentDescription = "קישור מכשיר",
-                            onClick = onQrClick,
-                            glassEnabled = glassEnabled,
-                            modifier = Modifier.testTag("chats_qr_button")
-                        )
-                        Box {
-                            GlassCircleButton(
-                                icon = Icons.Rounded.MoreVert,
-                                contentDescription = "תפריט",
-                                onClick = { menuExpanded = true },
-                                glassEnabled = glassEnabled,
-                                    modifier = Modifier.testTag("chats_more_button")
-                            )
-                        ZixMorphMenu(
-                            expanded = menuExpanded,
-                            onDismiss = { menuExpanded = false },
-                            anchor = ZixMorphAnchor.TopEnd
-                        ) {
-                            if (hasSavedMessages) {
-                                ZixGlassMenuItem(text = "הודעות שמורות",
-                                    onClick = {
-                                        menuExpanded = false
-                                        onOpenSavedMessages()
-                                    }
-                                )
-                            }
-                            ZixGlassMenuItem(text = "החלף ערכת נושא",
-                                onClick = {
-                                    menuExpanded = false
-                                    onToggleTheme()
-                                }
-                            )
-                            ZixGlassMenuItem(text = "מנהל הורדות",
-                                onClick = {
-                                    menuExpanded = false
-                                    onOpenDownloads()
-                                }
-                            )
-                            ZixGlassMenuItem(text = "רענן צ’אטים",
-                                onClick = {
-                                    menuExpanded = false
-                                    onLoadMore()
-                                }
-                            )
-                            ZixGlassMenuItem(text = "התנתקות", tint = ZixDangerRed,
-                                onClick = {
-                                    menuExpanded = false
-                                    onLogOutClick()
-                                }
-                            )
-                        }
-                        }
-                    }
-                }
-              }
-            }
-          }
-        }
-
-        // Folders & filter tabs: simple reliable pill. The selected tab
-        // paints its own dark-blue pill exactly around its content and
-        // only the colors animate — no measured bounds, no sliding
-        // indicator that can misalign or clip the text.
-        if (!searchActive) {
-        item(key = "filters_row", contentType = "filters") {
-            class FilterTab(
-                val key: String,
-                val title: String,
-                val selected: Boolean,
-                val testTag: String,
-                val onClick: () -> Unit
-            )
-            val tabs = buildList {
-                add(FilterTab("f_all", "כל הצ’אטים", selectedFilter is ChatListFilter.All, "filter_all_chats") {
-                    onSelectFilter(ChatListFilter.All)
-                })
-                add(FilterTab("f_people", "אנשים", selectedFilter is ChatListFilter.People, "filter_people_chats") {
-                    onSelectFilter(ChatListFilter.People)
-                })
-                add(FilterTab("f_groups", "קבוצות", selectedFilter is ChatListFilter.Groups, "filter_groups_chats") {
-                    onSelectFilter(ChatListFilter.Groups)
-                })
-                add(FilterTab("f_channels", "ערוצים", selectedFilter is ChatListFilter.Channels, "filter_channels_chats") {
-                    onSelectFilter(ChatListFilter.Channels)
-                })
-                add(FilterTab("f_unread", "לא נקראו", selectedFilter is ChatListFilter.Unread, "filter_unread_chats") {
-                    onSelectFilter(ChatListFilter.Unread)
-                })
-                if (hiddenCount > 0 || selectedFilter is ChatListFilter.Hidden) {
-                    add(
-                        FilterTab(
-                            "f_hidden",
-                            if (hiddenCount > 0) "מוסתרים ($hiddenCount)" else "מוסתרים",
-                            selectedFilter is ChatListFilter.Hidden,
-                            "filter_hidden_chats"
-                        ) { onSelectFilter(ChatListFilter.Hidden) }
-                    )
-                }
-                if (archivedCount > 0 || selectedFilter is ChatListFilter.Archive) {
-                    add(
-                        FilterTab(
-                            "f_archive",
-                            if (archivedCount > 0) "ארכיון ($archivedCount)" else "ארכיון",
-                            selectedFilter is ChatListFilter.Archive,
-                            "filter_archive_chats"
-                        ) { onSelectFilter(ChatListFilter.Archive) }
-                    )
-                }
-                chatFolders.forEach { folder ->
-                    add(
-                        FilterTab(
-                            "f_folder_${folder.id}",
-                            folder.title,
-                            (selectedFilter as? ChatListFilter.Folder)?.folderId == folder.id,
-                            "filter_folder_${folder.id}"
-                        ) { onSelectFilter(ChatListFilter.Folder(folder.id, folder.title)) }
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 8.dp)
-                    .zixGlass(
-                        shape = RoundedCornerShape(24.dp),
-                        tint = zixGlassContainerColor(c.isDark),
-                        sheenAlpha = if (c.isDark) 0.12f else 0.32f,
-                        rimAlpha = if (c.isDark) 0.30f else 0.60f
-                    )
-            ) {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(tabs, key = { it.key }, contentType = { "filter_chip" }) { tab ->
-                        FilterChipTab(
-                            title = tab.title,
-                            selected = tab.selected,
-                            animationsEnabled = animationsEnabled,
-                            onClick = tab.onClick,
-                            modifier = Modifier.testTag(tab.testTag)
-                        )
-                    }
-                }
-            }
-        }
-        }
 
         if (bannerAnnouncement != null && searchQuery.isBlank() && !searchActive) {
             item(key = "zix_announcement_banner", contentType = "banner") {
@@ -864,6 +565,328 @@ fun ChatsScreen(
         )
     }
 
+
+    // Floating glass header + filters: siblings of the list (the
+    // Kyant backdrop source), so their buttons/pill refract the
+    // chats scrolling underneath — same engine as the bottom nav.
+    CompositionLocalProvider(LocalZixBackdrop provides chatsBackdrop) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = statusTop)
+        ) {
+          // Search island morph: the search glass inflates from the
+          // header icon side into the full field on the iOS search
+          // spring, and collapses back into it on cancel.
+          AnimatedContent(
+            targetState = searchActive,
+            transitionSpec = {
+                (scaleIn(
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 247f),
+                    initialScale = 0.72f,
+                    transformOrigin = TransformOrigin(0.92f, 0.5f)
+                ) + fadeIn(tween(180))) togetherWith
+                    (scaleOut(
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 322f),
+                        targetScale = 0.86f,
+                        transformOrigin = TransformOrigin(0.92f, 0.5f)
+                    ) + fadeOut(tween(140)))
+            },
+            label = "chatsSearchMorph"
+          ) { searchMode ->
+            if (searchMode) {
+                // Search mode (Telegram): field + cancel replace the header.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .zixGlass(
+                                shape = RoundedCornerShape(22.dp),
+                                useBackdrop = true,
+                                backdrop = chatsBackdrop,
+                                recipe = ZixGlassRecipe.Button,
+                                tint = zixGlassContainerColor(c.isDark),
+                                sheenAlpha = if (c.isDark) 0.14f else 0.35f,
+                                rimAlpha = if (c.isDark) 0.34f else 0.65f
+                            )
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = c.mut,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "חיפוש",
+                                    color = c.mut,
+                                    fontSize = 16.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = onSearchChange,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink, fontSize = 16.sp),
+                                cursorBrush = SolidColor(c.ac),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(searchFocusRequester)
+                                    .testTag("chats_search_input")
+                            )
+                        }
+                        if (isSearching) {
+                            CircularProgressIndicator(
+                                color = c.ac,
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            ZixGlassIconButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = "נקה חיפוש",
+                                tint = c.mut,
+                                useBackdrop = true,
+                                backdrop = chatsBackdrop,
+                                onClick = { onSearchChange("") }
+                            )
+                        }
+                    }
+                    ZixGlassButton(
+                        text = "ביטול",
+                        onClick = {
+                            onSearchChange("")
+                            searchActive = false
+                        },
+                        modifier = Modifier.testTag("chats_search_cancel"),
+                        useBackdrop = true,
+                        backdrop = chatsBackdrop
+                    )
+                }
+            } else {
+              CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .padding(top = 10.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "2ixgram",
+                            color = c.ink,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp,
+                            maxLines = 1
+                        )
+                        val badgeLabel = when (connectionState) {
+                            "ConnectionStateWaitingForNetwork" -> "ממתין לרשת..."
+                            "ConnectionStateConnecting" -> "מתחבר..."
+                            "ConnectionStateConnectingToProxy" -> "מתחבר לפרוקסי..."
+                            "ConnectionStateUpdating" -> "מעדכן..."
+                            else -> null
+                        }
+                        if (badgeLabel != null) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(c.acs)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = badgeLabel,
+                                    color = if (connectionState == "ConnectionStateWaitingForNetwork") ZixDangerRed else c.ac,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    // Bare icons, no circle backgrounds (Telegram header).
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        GlassCircleButton(
+                            icon = Icons.Rounded.Search,
+                            contentDescription = "חיפוש",
+                            onClick = { searchActive = true },
+                            glassEnabled = glassEnabled,
+                            backdrop = chatsBackdrop,
+                            modifier = Modifier.testTag("chats_search_button")
+                        )
+                        GlassCircleButton(
+                            icon = Icons.Rounded.QrCode2,
+                            contentDescription = "קישור מכשיר",
+                            onClick = onQrClick,
+                            glassEnabled = glassEnabled,
+                            backdrop = chatsBackdrop,
+                            modifier = Modifier.testTag("chats_qr_button")
+                        )
+                        Box {
+                            GlassCircleButton(
+                                icon = Icons.Rounded.MoreVert,
+                                contentDescription = "תפריט",
+                                onClick = { menuExpanded = true },
+                                glassEnabled = glassEnabled,
+                            backdrop = chatsBackdrop,
+                                    modifier = Modifier.testTag("chats_more_button")
+                            )
+                        ZixMorphMenu(
+                            expanded = menuExpanded,
+                            onDismiss = { menuExpanded = false },
+                            anchor = ZixMorphAnchor.TopEnd
+                        ) {
+                            if (hasSavedMessages) {
+                                ZixGlassMenuItem(text = "הודעות שמורות",
+                                    onClick = {
+                                        menuExpanded = false
+                                        onOpenSavedMessages()
+                                    }
+                                )
+                            }
+                            ZixGlassMenuItem(text = "החלף ערכת נושא",
+                                onClick = {
+                                    menuExpanded = false
+                                    onToggleTheme()
+                                }
+                            )
+                            ZixGlassMenuItem(text = "מנהל הורדות",
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenDownloads()
+                                }
+                            )
+                            ZixGlassMenuItem(text = "רענן צ’אטים",
+                                onClick = {
+                                    menuExpanded = false
+                                    onLoadMore()
+                                }
+                            )
+                            ZixGlassMenuItem(text = "התנתקות", tint = ZixDangerRed,
+                                onClick = {
+                                    menuExpanded = false
+                                    onLogOutClick()
+                                }
+                            )
+                        }
+                        }
+                    }
+                }
+              }
+            }
+          }
+
+            if (!searchActive) {
+            class FilterTab(
+                val key: String,
+                val title: String,
+                val selected: Boolean,
+                val testTag: String,
+                val onClick: () -> Unit
+            )
+            val tabs = buildList {
+                add(FilterTab("f_all", "כל הצ’אטים", selectedFilter is ChatListFilter.All, "filter_all_chats") {
+                    onSelectFilter(ChatListFilter.All)
+                })
+                add(FilterTab("f_people", "אנשים", selectedFilter is ChatListFilter.People, "filter_people_chats") {
+                    onSelectFilter(ChatListFilter.People)
+                })
+                add(FilterTab("f_groups", "קבוצות", selectedFilter is ChatListFilter.Groups, "filter_groups_chats") {
+                    onSelectFilter(ChatListFilter.Groups)
+                })
+                add(FilterTab("f_channels", "ערוצים", selectedFilter is ChatListFilter.Channels, "filter_channels_chats") {
+                    onSelectFilter(ChatListFilter.Channels)
+                })
+                add(FilterTab("f_unread", "לא נקראו", selectedFilter is ChatListFilter.Unread, "filter_unread_chats") {
+                    onSelectFilter(ChatListFilter.Unread)
+                })
+                if (hiddenCount > 0 || selectedFilter is ChatListFilter.Hidden) {
+                    add(
+                        FilterTab(
+                            "f_hidden",
+                            if (hiddenCount > 0) "מוסתרים ($hiddenCount)" else "מוסתרים",
+                            selectedFilter is ChatListFilter.Hidden,
+                            "filter_hidden_chats"
+                        ) { onSelectFilter(ChatListFilter.Hidden) }
+                    )
+                }
+                if (archivedCount > 0 || selectedFilter is ChatListFilter.Archive) {
+                    add(
+                        FilterTab(
+                            "f_archive",
+                            if (archivedCount > 0) "ארכיון ($archivedCount)" else "ארכיון",
+                            selectedFilter is ChatListFilter.Archive,
+                            "filter_archive_chats"
+                        ) { onSelectFilter(ChatListFilter.Archive) }
+                    )
+                }
+                chatFolders.forEach { folder ->
+                    add(
+                        FilterTab(
+                            "f_folder_${folder.id}",
+                            folder.title,
+                            (selectedFilter as? ChatListFilter.Folder)?.folderId == folder.id,
+                            "filter_folder_${folder.id}"
+                        ) { onSelectFilter(ChatListFilter.Folder(folder.id, folder.title)) }
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 8.dp)
+                    .zixGlass(
+                        shape = RoundedCornerShape(22.dp),
+                        useBackdrop = true,
+                        backdrop = chatsBackdrop,
+                        recipe = ZixGlassRecipe.Button,
+                        tint = zixGlassContainerColor(c.isDark),
+                        sheenAlpha = if (c.isDark) 0.12f else 0.32f,
+                        rimAlpha = if (c.isDark) 0.30f else 0.60f
+                    )
+            ) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(tabs, key = { it.key }, contentType = { "filter_chip" }) { tab ->
+                        FilterChipTab(
+                            title = tab.title,
+                            selected = tab.selected,
+                            animationsEnabled = animationsEnabled,
+                            onClick = tab.onClick,
+                            modifier = Modifier.testTag(tab.testTag)
+                        )
+                    }
+                }
+            }
+            }
+        }
+    }
+    }
+
     // Long-press action dialog for a chat
     actionTargetChat?.let { target ->
         val isUnread = target.unreadCount > 0 || target.isMarkedAsUnread
@@ -1084,8 +1107,8 @@ private fun ChatRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp)
-                .padding(horizontal = 12.dp),
+                .height(70.dp)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ZixAvatar(
@@ -1093,10 +1116,10 @@ private fun ChatRowCard(
                 initials = chat.initials,
                 avatarPath = chat.avatarPath,
                 colorIndex = chat.avatarColorIndex,
-                size = 54.dp,
-                fontSizeSp = 20
+                size = 50.dp,
+                fontSizeSp = 19
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -1108,7 +1131,7 @@ private fun ChatRowCard(
                     Text(
                         text = chat.title,
                         color = c.ink,
-                        fontSize = 16.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1126,12 +1149,12 @@ private fun ChatRowCard(
                 Text(
                     text = chat.lastMessagePreview.ifBlank { "אין הודעות עדיין" },
                     color = c.mut,
-                    fontSize = 15.sp,
+                    fontSize = 14.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(
                 modifier = Modifier.height(44.dp),
                 horizontalAlignment = Alignment.End,
@@ -1182,7 +1205,7 @@ private fun ChatRowCard(
             HorizontalDivider(
                 color = c.line,
                 thickness = 1.dp,
-                modifier = Modifier.padding(start = 76.dp)
+                modifier = Modifier.padding(start = 78.dp)
             )
         }
     }
@@ -1224,10 +1247,12 @@ private fun FilterChipTab(
     )
     Box(
         modifier = modifier
-            .height(36.dp)
+            .height(32.dp)
             .zixPressScale(chipInteraction)
             .zixGlass(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
+                useBackdrop = selected,
+                recipe = ZixGlassRecipe.Indicator,
                 tint = bgColor,
                 sheenAlpha = if (selected) 0.30f else 0f,
                 rimAlpha = if (selected) 0.55f else 0f
@@ -1239,14 +1264,14 @@ private fun FilterChipTab(
                 ),
                 onClick = onClick
             )
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 13.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = title,
             color = textColor,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            fontSize = 14.sp,
+            fontSize = 13.5.sp,
             maxLines = 1,
             softWrap = false
         )
@@ -1274,13 +1299,13 @@ private fun ZixAiPinnedRow(onClick: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp)
-                .padding(horizontal = 12.dp),
+                .height(70.dp)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(54.dp)
+                    .size(50.dp)
                     .clip(androidx.compose.foundation.shape.CircleShape)
                     .background(Color(0xFF2AABEE)),
                 contentAlignment = Alignment.Center
@@ -1292,7 +1317,7 @@ private fun ZixAiPinnedRow(onClick: () -> Unit) {
                     modifier = Modifier.size(27.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -1304,7 +1329,7 @@ private fun ZixAiPinnedRow(onClick: () -> Unit) {
                     Text(
                         text = "Zix AI",
                         color = c.ink,
-                        fontSize = 16.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
@@ -1326,12 +1351,12 @@ private fun ZixAiPinnedRow(onClick: () -> Unit) {
                 Text(
                     text = "סיכום • תרגום • עזרה בכתיבה • שאלות",
                     color = c.mut,
-                    fontSize = 15.sp,
+                    fontSize = 14.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(
                 modifier = Modifier.height(44.dp),
                 horizontalAlignment = Alignment.End,
@@ -1349,7 +1374,7 @@ private fun ZixAiPinnedRow(onClick: () -> Unit) {
         HorizontalDivider(
             color = c.line,
             thickness = 1.dp,
-            modifier = Modifier.padding(start = 76.dp)
+            modifier = Modifier.padding(start = 78.dp)
         )
     }
 }
@@ -1401,8 +1426,8 @@ private fun PublicChatResultRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp)
-                .padding(horizontal = 12.dp),
+                .height(70.dp)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ZixAvatar(
@@ -1410,10 +1435,10 @@ private fun PublicChatResultRow(
                 initials = item.initials,
                 avatarPath = item.avatarPath,
                 colorIndex = item.avatarColorIndex,
-                size = 54.dp,
-                fontSizeSp = 20
+                size = 50.dp,
+                fontSizeSp = 19
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1422,7 +1447,7 @@ private fun PublicChatResultRow(
                     Text(
                         text = item.title,
                         color = c.ink,
-                        fontSize = 16.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1461,7 +1486,7 @@ private fun PublicChatResultRow(
             HorizontalDivider(
                 color = c.line,
                 thickness = 1.dp,
-                modifier = Modifier.padding(start = 76.dp)
+                modifier = Modifier.padding(start = 78.dp)
             )
         }
     }
