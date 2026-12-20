@@ -97,6 +97,7 @@ import com.example.ui.screens.ForumTopicsScreen
 import com.example.ui.screens.LanguageSettingsSubScreen
 import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.MandatoryUpdateOverlay
+import com.example.ui.screens.OptionalUpdateDialog
 import com.example.ui.screens.NotificationsSettingsSubScreen
 import com.example.ui.screens.PrivacySecuritySubScreen
 import com.example.ui.screens.ProfileScreen
@@ -205,6 +206,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     val adminApkUploadProgress by viewModel.adminApkUploadProgress.collectAsStateWithLifecycle()
     val adminUsers by viewModel.adminUsers.collectAsStateWithLifecycle()
     val updateDownloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
+    val dismissedOptionalUpdateVersionCode by viewModel.dismissedOptionalUpdateVersionCode.collectAsStateWithLifecycle()
     val silverState by viewModel.silverState.collectAsStateWithLifecycle()
     val adminSilverPayments by viewModel.adminSilverPayments.collectAsStateWithLifecycle()
     val adminSilverReferrals by viewModel.adminSilverReferrals.collectAsStateWithLifecycle()
@@ -257,6 +259,13 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     }
     val isMandatoryUpdateBlocked = remember(latestUpdate) {
         ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(latestUpdate, BuildConfig.VERSION_CODE)
+    }
+    val isOptionalUpdatePromptVisible = remember(
+        latestUpdate, dismissedOptionalUpdateVersionCode
+    ) {
+        ZixFirebaseRulesHelper.isOptionalUpdatePromptVisible(
+            latestUpdate, BuildConfig.VERSION_CODE, dismissedOptionalUpdateVersionCode
+        )
     }
     val activeAnnouncements = remember(announcements, state.profile.userId, state.prefs.dismissedAnnouncementIds) {
         val nowMs = System.currentTimeMillis()
@@ -1300,6 +1309,17 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         update = latestUpdate,
                         downloadState = updateDownloadState,
                         onStartDownload = { viewModel.downloadAndInstallUpdate(latestUpdate) },
+                        onCancelDownload = viewModel::cancelUpdateDownload,
+                        onRetryPendingInstall = viewModel::retryPendingApkInstall,
+                        onOpenUnknownSourcesSettings = { viewModel.openUnknownSourcesSettings(appContext) },
+                        onOpenExternalLink = openExternalUrl
+                    )
+                } else if (isOptionalUpdatePromptVisible && latestUpdate != null) {
+                    OptionalUpdateDialog(
+                        update = latestUpdate,
+                        downloadState = updateDownloadState,
+                        onUpdateNow = { viewModel.downloadAndInstallUpdate(latestUpdate) },
+                        onLater = { viewModel.dismissOptionalUpdate(latestUpdate.versionCode) },
                         onCancelDownload = viewModel::cancelUpdateDownload,
                         onRetryPendingInstall = viewModel::retryPendingApkInstall,
                         onOpenUnknownSourcesSettings = { viewModel.openUnknownSourcesSettings(appContext) },

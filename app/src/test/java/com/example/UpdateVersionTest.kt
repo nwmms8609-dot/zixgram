@@ -35,6 +35,51 @@ class UpdateVersionTest {
         assertFalse(ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(upd(450, mandatory = false), 440))
     }
 
+    @Test fun optionalNewerPromptsAtStartUntilDismissedForThatVersion() {
+        // Installed 4.8 (480), published optional 4.9 (490): prompt.
+        assertTrue(
+            ZixFirebaseRulesHelper.isOptionalUpdatePromptVisible(
+                upd(490, mandatory = false), 480, dismissedVersionCode = 0L
+            )
+        )
+        // "Later" for 490: no prompt again for 490...
+        assertFalse(
+            ZixFirebaseRulesHelper.isOptionalUpdatePromptVisible(
+                upd(490, mandatory = false), 480, dismissedVersionCode = 490L
+            )
+        )
+        // ...but the next optional release prompts again.
+        assertTrue(
+            ZixFirebaseRulesHelper.isOptionalUpdatePromptVisible(
+                upd(500, mandatory = false), 480, dismissedVersionCode = 490L
+            )
+        )
+    }
+
+    @Test fun optionalPromptNeverForMandatoryEqualOrOlder() {
+        // Mandatory stays with the blocking overlay, never the dialog.
+        assertFalse(
+            ZixFirebaseRulesHelper.isOptionalUpdatePromptVisible(
+                upd(490, mandatory = true), 480, dismissedVersionCode = 0L
+            )
+        )
+        assertFalse(
+            ZixFirebaseRulesHelper.isOptionalUpdatePromptVisible(
+                upd(490, mandatory = false), 490, dismissedVersionCode = 0L
+            )
+        )
+        assertFalse(
+            ZixFirebaseRulesHelper.isOptionalUpdatePromptVisible(
+                upd(480, mandatory = false), 490, dismissedVersionCode = 0L
+            )
+        )
+        assertFalse(
+            ZixFirebaseRulesHelper.isOptionalUpdatePromptVisible(
+                null, 480, dismissedVersionCode = 0L
+            )
+        )
+    }
+
     @Test fun publishingCurrentVersionForOthersIsAllowed() {
         // Admin on 4.4 (440) publishes 440: users below get mandatory,
         // users already on 440 (admin included) see no prompt.

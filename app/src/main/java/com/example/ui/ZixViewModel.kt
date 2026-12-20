@@ -328,6 +328,25 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     internal val firebaseRepo = ZixFirebaseRepository(application)
     private val apkUpdater = ApkUpdateInstaller(application)
     val updateDownloadState: StateFlow<UpdateDownloadState> = apkUpdater.state
+
+    // Optional-update prompt (4.9): "later" is remembered per
+    // versionCode in SharedPreferences, so the same optional release
+    // is not shown again, but the next one is.
+    private val updatePrefs =
+        application.getSharedPreferences("zix_updates", Context.MODE_PRIVATE)
+    private val _dismissedOptionalUpdateVersionCode = MutableStateFlow(
+        updatePrefs.getLong("dismissed_optional_update_version_code", 0L)
+    )
+    val dismissedOptionalUpdateVersionCode: StateFlow<Long> =
+        _dismissedOptionalUpdateVersionCode
+
+    fun dismissOptionalUpdate(versionCode: Long) {
+        if (versionCode <= 0L) return
+        updatePrefs.edit()
+            .putLong("dismissed_optional_update_version_code", versionCode)
+            .apply()
+        _dismissedOptionalUpdateVersionCode.value = versionCode
+    }
     private val translationManager = ZixTranslationManager(
         DefaultTranslationBackend(
             serverMessageTranslator = tdRepo::translateMessageWithTdLib,

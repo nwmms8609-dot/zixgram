@@ -194,6 +194,23 @@ object ZixFirebaseRulesHelper {
         update != null && update.mandatory &&
             isNewerUpdateAvailable(update, currentVersionCode)
 
+    /**
+     * Optional (non-mandatory) update prompt shown at app start.
+     * Before 4.9 such an update was only visible under
+     * About -> Check for update, so users never saw it. It is shown
+     * when the published versionCode is strictly newer and the user
+     * has not already tapped "later" for that exact versionCode;
+     * a newer release after that prompts again.
+     */
+    fun isOptionalUpdatePromptVisible(
+        update: AppUpdateDoc?,
+        currentVersionCode: Int,
+        dismissedVersionCode: Long
+    ): Boolean =
+        update != null && !update.mandatory &&
+            isNewerUpdateAvailable(update, currentVersionCode) &&
+            update.versionCode != dismissedVersionCode
+
     enum class PublishUpdateCheck { OK, INVALID_CODE, OLDER_THAN_INSTALLED, APK_MISMATCH }
 
     /**
