@@ -352,8 +352,7 @@ class ZixTranslationManager(
 
                 val downloaded = backend.isLocalModelDownloaded(effectiveSourceCode, targetLang)
                 if (!downloaded) {
-                    updateMessageState(
-                        message.id,
+                    updateMessageState(message,
                         MessageTranslationUiState.DownloadingModel(effectiveSourceCode, sourceName)
                     )
                     val dlRes = backend.ensureLocalModelDownloaded(effectiveSourceCode, targetLang)
