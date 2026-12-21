@@ -1,6 +1,8 @@
 package com.example.ui.components
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import androidx.compose.ui.semantics.onClick
@@ -60,6 +62,7 @@ import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,6 +73,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -89,6 +93,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -98,6 +103,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -271,6 +277,50 @@ fun Modifier.zixPressScale(
         }
 }
 
+/**
+ * Reports [visualSize] to the parent layout but measures the child
+ * at [targetSize] and centers it over the reported bounds, so a
+ * small visual button keeps its exact place in a bar while its
+ * clickable child gets a full-size touch target that overflows
+ * into the surrounding padding/spacers. (minimumInteractive-
+ * ComponentSize would instead grow the bar itself.)
+ */
+fun Modifier.zixExpandedTouchTarget(
+    visualSize: Dp,
+    targetSize: Dp = 44.dp
+): Modifier {
+    if (targetSize <= visualSize) return this.size(visualSize)
+    return this.layout { measurable, _ ->
+        val visualPx = visualSize.roundToPx()
+        val targetPx = targetSize.roundToPx()
+        val placeable = measurable.measure(
+            Constraints.fixed(targetPx, targetPx)
+        )
+        layout(visualPx, visualPx) {
+            val offset = (visualPx - targetPx) / 2
+            placeable.place(offset, offset)
+        }
+    }
+}
+
+/** Height-only variant of [zixExpandedTouchTarget] for wide chips. */
+fun Modifier.zixExpandedTouchHeight(
+    visualHeight: Dp,
+    targetHeight: Dp = 44.dp
+): Modifier {
+    if (targetHeight <= visualHeight) return this.height(visualHeight)
+    return this.layout { measurable, constraints ->
+        val visualPx = visualHeight.roundToPx()
+        val targetPx = targetHeight.roundToPx()
+        val placeable = measurable.measure(
+            constraints.copy(minHeight = targetPx, maxHeight = targetPx)
+        )
+        layout(placeable.width, visualPx) {
+            placeable.place(0, (visualPx - targetPx) / 2)
+        }
+    }
+}
+
 @Composable
 fun GlassCircleButton(
     icon: ImageVector,
@@ -290,13 +340,42 @@ fun GlassCircleButton(
         animationSpec = spring(dampingRatio = 1f, stiffness = 1000f),
         label = "glassButtonChromatic"
     )
+    // 34dp header buttons were hard to hit; the touch target is
+    // 44dp while layout and visuals stay at buttonSize.
+    val targetSize = maxOf(buttonSize, 44.dp)
     if (!showBackground) {
         // Bare white icon, like the Telegram chat-list header.
         Box(
-            modifier = modifier
-                .size(buttonSize)
-                .zixPressScale(interactionSource)
-                .clip(CircleShape)
+            modifier = modifier.zixExpandedTouchTarget(buttonSize, targetSize)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(targetSize)
+                    .zixPressScale(interactionSource)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = tint,
+                    modifier = Modifier.size(buttonSize * 0.58f)
+                )
+            }
+        }
+        return
+    }
+    Box(
+        modifier = modifier.zixExpandedTouchTarget(buttonSize, targetSize)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(targetSize)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -304,41 +383,29 @@ fun GlassCircleButton(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(buttonSize * 0.58f)
-            )
+            LiquidGlassSurface(
+                modifier = Modifier
+                    .size(buttonSize)
+                    .zixPressScale(interactionSource),
+                shape = CircleShape,
+                glassEnabled = glassEnabled,
+                // Floating glass button: real backdrop blur where a backdrop is
+                // provided (chat header, composer), glass material elsewhere.
+                translucent = true,
+                backdrop = backdrop,
+                recipe = ZixGlassRecipe.Button,
+                chromaticAberration = buttonChromatic
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = tint,
+                    modifier = Modifier
+                        .size(buttonSize * 0.55f)
+                        .align(Alignment.Center)
+                )
+            }
         }
-        return
-    }
-    LiquidGlassSurface(
-        modifier = modifier
-            .size(buttonSize)
-            .zixPressScale(interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
-        shape = CircleShape,
-        glassEnabled = glassEnabled,
-        // Floating glass button: real backdrop blur where a backdrop is
-        // provided (chat header, composer), glass material elsewhere.
-        translucent = true,
-        backdrop = backdrop,
-        recipe = ZixGlassRecipe.Button,
-        chromaticAberration = buttonChromatic
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier
-                .size(buttonSize * 0.55f)
-                .align(Alignment.Center)
-        )
     }
 }
 
@@ -803,8 +870,15 @@ fun QrCodeCard(
     modifier: Modifier = Modifier,
     sizeDp: Dp = 200.dp
 ) {
-    val bitmap = remember(content) {
-        if (content.isBlank()) null else generateQrBitmap(content, 512)
+    // Generating the 512x512 bitmap on the main thread stalled a
+    // frame on every login-link refresh; do it in the background
+    // and show the placeholder until it lands.
+    val bitmap by produceState<Bitmap?>(initialValue = null, content) {
+        value = if (content.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.Default) { generateQrBitmap(content, 512) }
+        }
     }
     Box(
         modifier = modifier
@@ -821,11 +895,17 @@ fun QrCodeCard(
                 contentDescription = "קוד QR לקישור מכשיר",
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
+        } else if (content.isBlank()) {
             Text(
-                text = if (content.isBlank()) "אין קוד להצגה" else "לא ניתן ליצור קוד QR",
+                text = "אין קוד להצגה",
                 color = Color(0xFF141A22),
                 style = MaterialTheme.typography.bodyMedium
+            )
+        } else {
+            CircularProgressIndicator(
+                color = Color(0xFF141A22),
+                modifier = Modifier.size(28.dp),
+                strokeWidth = 2.dp
             )
         }
     }
@@ -838,11 +918,15 @@ private fun generateQrBitmap(data: String, sizePx: Int): Bitmap? {
         )
         val matrix = QRCodeWriter().encode(data, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        for (x in 0 until sizePx) {
-            for (y in 0 until sizePx) {
-                bmp.setPixel(x, y, if (matrix.get(x, y)) AndroidColor.parseColor("#111111") else AndroidColor.WHITE)
+        val dark = AndroidColor.parseColor("#111111")
+        val pixels = IntArray(sizePx * sizePx)
+        for (y in 0 until sizePx) {
+            val rowOffset = y * sizePx
+            for (x in 0 until sizePx) {
+                pixels[rowOffset + x] = if (matrix.get(x, y)) dark else AndroidColor.WHITE
             }
         }
+        bmp.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
         bmp
     }.getOrNull()
 }

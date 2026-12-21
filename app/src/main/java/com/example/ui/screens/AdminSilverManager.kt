@@ -33,8 +33,9 @@ import java.util.Locale
 
 /**
  * Admin panel section for the silver gate: payment details shown to users,
- * pending payment requests to approve/reject, recent referrals and the
- * silver user list. [payments] is shown as passed in (expected: pending only).
+ * pending payment requests to approve/reject, already-approved payments
+ * (to complete a missing subscriber record), recent referrals and the
+ * silver user list.
  */
 @Composable
 fun AdminSilverManager(
@@ -47,6 +48,8 @@ fun AdminSilverManager(
     onSaveConfig: (SilverPaymentConfig) -> Unit
 ) {
     val c = LocalZixColors.current
+    val pendingPayments = payments.filter { it.status == "pending" }
+    val approvedPayments = payments.filter { it.status == "approved" }
     var amount by remember(config) { mutableStateOf(config.amountShekels.toString()) }
     var bitPhone by remember(config) { mutableStateOf(config.bitPhone) }
     var note by remember(config) { mutableStateOf(config.note) }
@@ -96,15 +99,15 @@ fun AdminSilverManager(
             )
         }
 
-        SettingsGroupCard(title = "ממתינים לאישור תשלום (${payments.size})") {
-            if (payments.isEmpty()) {
+        SettingsGroupCard(title = "ממתינים לאישור תשלום (${pendingPayments.size})") {
+            if (pendingPayments.isEmpty()) {
                 Text(
                     text = "אין בקשות תשלום ממתינות.",
                     color = c.mut,
                     fontSize = 15.sp
                 )
             }
-            payments.forEachIndexed { index, payment ->
+            pendingPayments.forEachIndexed { index, payment ->
                 if (index > 0) {
                     HorizontalDivider(color = c.line)
                 }
@@ -158,6 +161,55 @@ fun AdminSilverManager(
                             modifier = Modifier.weight(1f),
                             enabled = !isBusy,
                             style = ZixGlassButtonStyle.Destructive,
+                            useBackdrop = false
+                        )
+                    }
+                }
+            }
+        }
+
+        if (approvedPayments.isNotEmpty()) {
+            SettingsGroupCard(title = "תשלומים שאושרו (${approvedPayments.size})") {
+                Text(
+                    text = "אם מי ששילם מתבקש לשלם שוב, לחץ \"השלם רשומת מנוי\" " +
+                        "כדי שהמספר שלו יזוהה בכל כניסה.",
+                    color = c.mut,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+                approvedPayments.forEachIndexed { index, payment ->
+                    if (index > 0) {
+                        HorizontalDivider(color = c.line)
+                    }
+                    Column(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = payment.displayName.ifBlank {
+                                "משתמש ${payment.telegramUserId}"
+                            },
+                            color = c.ink,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = listOf(
+                                "טלפון ששילם: " +
+                                    payment.senderPhone.ifBlank { payment.phoneMasked },
+                                silverMethodLabel(payment.method),
+                                "${payment.amountShekels} ש\"ח",
+                                silverDateLabel(payment.createdAtMs)
+                            ).filter { it.isNotBlank() }.joinToString(" · "),
+                            color = c.mut,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        )
+                        ZixGlassButton(
+                            text = "השלם רשומת מנוי",
+                            onClick = { onDecide(payment, true) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !isBusy,
                             useBackdrop = false
                         )
                     }
@@ -264,6 +316,7 @@ private fun silverAccessLabel(access: SilverAccess): String = when (access) {
     SilverAccess.PAID -> "גישה מתשלום"
     SilverAccess.GRANDFATHERED -> "גישת ותיק"
     SilverAccess.ADMIN -> "מנהל"
+    SilverAccess.REVOKED -> "גישה בוטלה"
 }
 
 private fun silverDateLabel(createdAtMs: Long): String {

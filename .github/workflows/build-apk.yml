@@ -48,16 +48,30 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # app/build.gradle.kts signs debug builds with ${rootDir}/debug.keystore
-      # (required by AI Studio). That file is gitignored and not in the repo,
-      # so generate a standard Android debug keystore here instead of
-      # changing the project's signing config.
+      # app/build.gradle.kts signs with ${rootDir}/debug.keystore
+      # (required by AI Studio). That file is gitignored and not in the
+      # repo; it is restored from the DEBUG_KEYSTORE_B64 secret — the
+      # SAME key that signed every shipped APK, so updates install
+      # over the existing app. If the secret is missing the build
+      # FAILS here: silently generating a fresh key (the old
+      # behaviour) produced an APK no installed phone would accept
+      # as an update. Never create a replacement key for releases.
       - name: Restore stable debug keystore
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
-          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
-            echo "$DEBUG_KEYSTORE_B64" | base64 -d > debug.keystore
+          if [ -z "$DEBUG_KEYSTORE_B64" ]; then
+            echo "::error::DEBUG_KEYSTORE_B64 secret is missing — refusing to generate a new signing key. Restore the original keystore secret."
+            exit 1
+          fi
+          echo "$DEBUG_KEYSTORE_B64" | base64 -d > debug.keystore
+          if [ ! -s debug.keystore ]; then
+            echo "::error::Restored debug.keystore is empty — check the DEBUG_KEYSTORE_B64 secret."
+            exit 1
+          fi
+          if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > /dev/null 2>&1; then
+            echo "::error::Restored debug.keystore is not a readable keystore with alias androiddebugkey."
+            exit 1
           fi
 
       # Print signing fingerprints so they can be registered in the
@@ -68,29 +82,6 @@ jobs:
         run: |
           if [ -f debug.keystore ]; then
             keytool -list -v -keystore debug.keystore -storepass android               -alias androiddebugkey 2>/dev/null | grep -E "SHA1:|SHA256:" || true
-          fi
-
-      - name: Generate debug keystore
-        run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -keypass android \
-              -alias androiddebugkey \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
-
-      # Print signing fingerprints so they can be registered in the
-      # Firebase console (Google Sign-In fails as "cancelled" when
-      # the SHA-1 is missing). Fingerprints are public identifiers,
-      # not secrets; the keystore itself is never printed.
-      - name: Print signing certificate fingerprints
-        run: |
-          if [ -f debug.keystore ]; then
-            keytool -list -v -keystore debug.keystore -storepass android \
-              -alias androiddebugkey 2>/dev/null | grep -E "SHA1:|SHA256:" || true
           fi
 
       # Release, not debug: debuggable=false lets ART AOT-compile and

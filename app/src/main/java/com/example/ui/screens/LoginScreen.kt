@@ -115,13 +115,15 @@ fun LoginScreen(
     // Phone tab is always the default login tab; QR is never requested until user taps QR tab.
     var selectedModeIsQr by rememberSaveable { mutableStateOf(false) }
     var phoneInput by rememberSaveable { mutableStateOf("+972") }
-    var codeInput by rememberSaveable { mutableStateOf("") }
+    // Login code / email code / password are NOT saveable: saved state
+    // survives process death as plain text in the instance-state bundle.
+    var codeInput by remember { mutableStateOf("") }
     var emailInput by rememberSaveable { mutableStateOf("") }
-    var emailCodeInput by rememberSaveable { mutableStateOf("") }
-    var passwordInput by rememberSaveable { mutableStateOf("") }
+    var emailCodeInput by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
     var firstNameInput by rememberSaveable { mutableStateOf("") }
     var lastNameInput by rememberSaveable { mutableStateOf("") }
-    var showPassword by rememberSaveable { mutableStateOf(false) }
+    var showPassword by remember { mutableStateOf(false) }
     var isGoogleSignInBusy by remember { mutableStateOf(false) }
 
     // QR refresh countdown & automatic refresh every 28s ONLY when QR tab is active

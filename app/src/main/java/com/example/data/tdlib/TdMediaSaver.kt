@@ -20,6 +20,20 @@ object TdMediaSaver {
         )
     }
 
+    /**
+     * Camera / video-note capture target. Lives in cache/zix_camera,
+     * the only cache directory exposed through the FileProvider
+     * (res/xml/file_paths.xml is deliberately narrow).
+     */
+    fun cameraCaptureFile(context: Context, prefix: String, extension: String): File {
+        val dir = File(context.cacheDir, "zix_camera").apply { mkdirs() }
+        return File(dir, "${prefix}_${System.currentTimeMillis()}.$extension")
+    }
+
+    /** Null instead of crashing when a file is outside the provider scope. */
+    private fun uriForFileOrNull(context: Context, file: File): Uri? =
+        runCatching { uriForFile(context, file) }.getOrNull()
+
     fun shareTextOrMedia(
         context: Context,
         text: String,
@@ -27,8 +41,9 @@ object TdMediaSaver {
         mimeType: String?
     ) {
         val file = localFilePath?.let { File(it) }?.takeIf { it.exists() }
-        val intent = if (file != null) {
-            val uri = uriForFile(context, file)
+        val fileUri = file?.let { uriForFileOrNull(context, it) }
+        val intent = if (file != null && fileUri != null) {
+            val uri = fileUri
             Intent(Intent.ACTION_SEND).apply {
                 type = mimeType?.takeIf { it.isNotBlank() } ?: "*/*"
                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -50,7 +65,7 @@ object TdMediaSaver {
     fun openFileExternally(context: Context, localFilePath: String, mimeType: String?) {
         val file = File(localFilePath)
         if (!file.exists()) return
-        val uri = uriForFile(context, file)
+        val uri = uriForFileOrNull(context, file) ?: return
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mimeType?.takeIf { it.isNotBlank() } ?: "*/*")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

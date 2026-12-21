@@ -344,7 +344,7 @@ fun AdminPanelSubScreen(
                 }
                 5 -> item {
                     AdminSilverManager(
-                        payments = silverPayments.filter { it.status == "pending" },
+                        payments = silverPayments,
                         referrals = silverReferrals,
                         users = silverUsers,
                         config = silverPaymentConfig,

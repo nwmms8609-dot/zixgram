@@ -32,9 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,6 +62,7 @@ fun SilverGateScreen(
     onCopyLink: () -> Unit,
     onEnterCode: (String) -> Unit,
     onRequestPayment: (String, String) -> Unit,
+    onCheckPaidPhone: (String) -> Unit = {},
     onRefresh: () -> Unit,
     onAdminSignIn: () -> Unit
 ) {
@@ -72,8 +71,8 @@ fun SilverGateScreen(
     var friendCode by remember { mutableStateOf("") }
     var method by remember { mutableStateOf("bit") }
     var senderPhone by remember { mutableStateOf("") }
+    var paidPhone by remember { mutableStateOf("") }
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val enabled = !state.busy && !state.loading
 
     Column(
@@ -266,7 +265,7 @@ fun SilverGateScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(enabled = enabled) {
-                                openPaymentApp(context, clipboard, method, payPhone, state.paymentConfig.amountShekels)
+                                openPaymentApp(context, method, payPhone, state.paymentConfig.amountShekels)
                             }
                             .padding(vertical = 6.dp)
                     )
@@ -289,7 +288,7 @@ fun SilverGateScreen(
                     ZixGlassButton(
                         text = if (method == "paybox") "פתח פייבוקס לתשלום" else "פתח ביט לתשלום",
                         onClick = {
-                            openPaymentApp(context, clipboard, method, payPhone, state.paymentConfig.amountShekels)
+                            openPaymentApp(context, method, payPhone, state.paymentConfig.amountShekels)
                         },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = enabled,
@@ -345,6 +344,34 @@ fun SilverGateScreen(
                         useBackdrop = false
                     )
                 }
+            }
+
+            SettingsGroupCard(title = "כבר שילמת?") {
+                Text(
+                    text = "אם שילמת ממספר אחר, הזן אותו כאן והגישה תיפתח " +
+                        "בלי תשלום נוסף.",
+                    color = c.mut,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp
+                )
+                OutlinedTextField(
+                    value = paidPhone,
+                    onValueChange = { paidPhone = it },
+                    label = { Text("המספר שממנו שילמת") },
+                    singleLine = true,
+                    enabled = enabled,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ZixGlassButton(
+                    text = "בדוק את המספר",
+                    onClick = { onCheckPaidPhone(paidPhone.trim()) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = enabled &&
+                        SilverLogic.isValidPhone(SilverLogic.normalizePhone(paidPhone)),
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false
+                )
             }
 
             SettingsGroupCard(title = "הגעת דרך חבר?") {
@@ -420,12 +447,21 @@ fun SilverGateScreen(
  */
 private fun openPaymentApp(
     context: android.content.Context,
-    clipboard: androidx.compose.ui.platform.ClipboardManager,
     method: String,
     phone: String,
     amountShekels: Int
 ) {
-    clipboard.setText(AnnotatedString(phone))
+    // Copy through the system clipboard marked sensitive, so the
+    // payment number is hidden from clipboard previews/history UI
+    // on Android 13+ (EXTRA_IS_SENSITIVE).
+    val clip = android.content.ClipData.newPlainText("payment number", phone).apply {
+        description.extras = android.os.PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+    }
+    val clipboardManager = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+        as? android.content.ClipboardManager
+    clipboardManager?.setPrimaryClip(clip)
     val pkg = SilverLogic.paymentPackage(method)
     val appName = if (method == "paybox") "פייבוקס" else "ביט"
     Toast.makeText(

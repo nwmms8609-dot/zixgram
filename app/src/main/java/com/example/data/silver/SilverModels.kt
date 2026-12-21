@@ -9,7 +9,16 @@ enum class SilverAccess(val wire: String) {
     REFERRALS("referrals"),
     PAID("paid"),
     GRANDFATHERED("grandfathered"),
-    ADMIN("admin");
+    ADMIN("admin"),
+
+    /**
+     * Explicit server-side revocation (refund / abuse / admin removed
+     * access). Unlike a plain "none" doc — which can be stale and must
+     * never lock a payer out — "revoked" clears the local grant cache
+     * and closes the gate. Set it on the silver_users doc (and the
+     * subscriber doc) from the admin side / console.
+     */
+    REVOKED("revoked");
 
     companion object {
         /** Unknown / missing values fall back to [NONE] instead of crashing. */

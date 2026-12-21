@@ -120,8 +120,8 @@ internal object TdChatMapper {
         if (linkPreviewContent != null) {
             val lp = linkPreviewContent
             val lpPhotoFile = when (val lt = lp.type) {
-                is TdApi.LinkPreviewTypePhoto -> lt.photo?.sizes?.lastOrNull()?.photo
-                is TdApi.LinkPreviewTypeArticle -> lt.photo?.sizes?.lastOrNull()?.photo
+                is TdApi.LinkPreviewTypePhoto -> previewPhotoSize(lt.photo?.sizes)?.photo
+                is TdApi.LinkPreviewTypeArticle -> previewPhotoSize(lt.photo?.sizes)?.photo
                 else -> null
             }
             if (lpPhotoFile != null) requestDownloadIfThumb(lpPhotoFile)
@@ -294,19 +294,27 @@ internal object TdChatMapper {
                 val sizes = content.photo?.sizes
                 val thumbSize = sizes?.firstOrNull()
                 val bestSize = sizes?.lastOrNull()
+                val previewSize = previewPhotoSize(sizes)
                 val file = bestSize?.photo
                 if (!isSecretOrViewOnce || isOutgoing) {
+                    // Only the thumbnail and a bubble-sized preview
+                    // download automatically. The full-size file
+                    // used to download for every photo in the loaded
+                    // history (up to the 2.5MB auto cap each); now
+                    // the media viewer requests it on open, and the
+                    // bubble/viewer show the preview until then.
                     requestDownloadIfThumb(thumbSize?.photo)
-                    requestDownloadIfThumb(file)
+                    requestDownloadIfThumb(previewSize?.photo)
                 }
                 val (localPath, latestFile) = resolveFile(file)
+                val (previewPath, _) = resolveFile(previewSize?.photo)
                 val (thumbPath, _) = resolveFile(thumbSize?.photo)
                 val (isUp, upBytes, upFrac) = uploadStats(latestFile)
                 MediaPreviewUi(
                     kind = MediaKind.PHOTO,
                     fileId = latestFile?.id ?: file?.id ?: 0,
                     localPath = localPath,
-                    thumbnailPath = thumbPath ?: localPath,
+                    thumbnailPath = previewPath ?: thumbPath ?: localPath,
                     fileSize = latestFile?.expectedSize ?: file?.expectedSize ?: 0L,
                     downloadedSize = latestFile?.local?.downloadedSize ?: 0L,
                     isDownloading = latestFile?.local?.isDownloadingActive == true,
@@ -543,5 +551,19 @@ internal object TdChatMapper {
             is TdApi.MessageOriginChannel -> chatsMap[origin.chatId]?.title ?: "ערוץ"
             else -> null
         }
+    }
+
+    /**
+     * Largest photo size that is still bubble/preview-sized
+     * (long edge <= 1024px), or the smallest size when every
+     * size is larger. This is the biggest file that may download
+     * automatically; anything bigger waits for an explicit open.
+     */
+    private fun previewPhotoSize(sizes: Array<TdApi.PhotoSize>?): TdApi.PhotoSize? {
+        if (sizes.isNullOrEmpty()) return null
+        return sizes
+            .filter { maxOf(it.width, it.height) <= 1024 }
+            .maxByOrNull { maxOf(it.width, it.height) }
+            ?: sizes.minByOrNull { maxOf(it.width, it.height) }
     }
 }

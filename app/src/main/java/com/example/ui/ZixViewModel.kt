@@ -455,7 +455,8 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             serverTextTranslator = tdRepo::translateTextWithTdLib
         )
     )
-    val translationStates: StateFlow<Map<Long, MessageTranslationUiState>> = translationManager.states
+    val translationStates: StateFlow<Map<com.example.data.translate.TranslationStateKey, MessageTranslationUiState>> =
+        translationManager.states
 
     // Firebase Auth/Firestore first touch does disk IO; the ViewModel is
     // built on the main thread during the first composition, so keep that
@@ -612,11 +613,20 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     // 4.6 launch) and the verified admin are never locked out.
     internal val silverRepo = SilverRepository(application, firebaseRepo)
     private val silverPrefs = application.getSharedPreferences("zix_silver", Context.MODE_PRIVATE)
+
+    private companion object {
+        /** Revalidate a cached silver grant against the server monthly. */
+        const val SILVER_GRANT_CACHE_TTL_MS: Long = 30L * 24 * 60 * 60 * 1000
+    }
     private val _silverState = MutableStateFlow(SilverUiState())
     val silverState: StateFlow<SilverUiState> = _silverState
     private var silverFirstSettledAuthWasReady: Boolean? = null
     private var silverHandledTgId: Long = 0L
+    private var silverHandledPhone: String = ""
     private var silverObserveJob: Job? = null
+    private var silverEvalJob: Job? = null
+    private var silverRetryJob: Job? = null
+    private var silverRetryAttempt: Int = 0
 
     @kotlin.OptIn(ExperimentalCoroutinesApi::class)
     val adminSilverPayments: StateFlow<List<SilverPaymentDoc>> = combine(
@@ -1109,6 +1119,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissChatAi() { chatAiJob?.cancel(); _chatAiState.value = null }
 
     fun openFeatures() {
+        if (currentScreen.value is ZixScreen.Features) return
         currentScreen.value = ZixScreen.Features
     }
 
@@ -1117,6 +1128,8 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openSettingsSection(section: SettingsSection) {
+        val cur = currentScreen.value
+        if (cur is ZixScreen.SettingsDetail && cur.section == section) return
         currentScreen.value = ZixScreen.SettingsDetail(section)
     }
 
@@ -1125,6 +1138,13 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openChat(chatId: Long, targetMessageId: Long? = null) {
+        // Double-tap guard: already in this chat/forum — don't clear and
+        // reload it a second time. A target message still jumps.
+        val cur = currentScreen.value
+        if (targetMessageId == null &&
+            ((cur is ZixScreen.ChatDetail && cur.chatId == chatId) ||
+                (cur is ZixScreen.ForumTopics && cur.chatId == chatId))
+        ) return
         if (chatNeedsUnlock(chatId)) {
             pendingLockedTargetMessageId = targetMessageId
             _pendingLockedChatId.value = chatId
@@ -1157,6 +1177,10 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openForumTopic(chatId: Long, topic: ForumTopicListItemUi?) {
+        val cur = currentScreen.value
+        if (cur is ZixScreen.ChatDetail && cur.chatId == chatId &&
+            cur.fromForumTopics
+        ) return
         tdRepo.openChat(chatId, topic)
         currentScreen.value = ZixScreen.ChatDetail(chatId, fromForumTopics = true)
     }
@@ -1430,8 +1454,8 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleTranslationVisibility(messageId: Long) {
-        translationManager.toggleShowTranslation(messageId)
+    fun toggleTranslationVisibility(chatId: Long, messageId: Long) {
+        translationManager.toggleShowTranslation(chatId, messageId)
     }
 
     fun setAutoTranslateForeign(enabled: Boolean) {
@@ -1758,6 +1782,11 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             else -> Unit
         }
         currentScreen.value = ZixScreen.MainTab(ZixTab.CHATS)
+        translationManager.clearAll()
+        silverHandledTgId = 0L
+        silverHandledPhone = ""
+        silverRetryJob?.cancel()
+        silverRetryAttempt = 0
         tdRepo.logOut()
     }
 
@@ -1997,21 +2026,31 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefsRepo.setPowerSavingMode(enabled) }
     }
 
-    fun setGlassIntensity(value: Float) {
-        viewModelScope.launch { prefsRepo.setGlassIntensity(value) }
+    // Glass sliders fire on every finger move; writing DataStore (and
+    // re-rendering the root) per move makes the drag itself stutter.
+    // The screens preview locally and save on drag end; this debounce
+    // also covers GlassLab, which writes through the same setters.
+    private val glassWriteJobs = mutableMapOf<String, Job>()
+
+    private fun debounceGlassWrite(key: String, write: suspend () -> Unit) {
+        glassWriteJobs[key]?.cancel()
+        glassWriteJobs[key] = viewModelScope.launch {
+            delay(300L)
+            write()
+        }
     }
 
-    fun setGlassRefraction(value: Float) {
-        viewModelScope.launch { prefsRepo.setGlassRefraction(value) }
-    }
+    fun setGlassIntensity(value: Float) =
+        debounceGlassWrite("intensity") { prefsRepo.setGlassIntensity(value) }
 
-    fun setGlassBlur(value: Float) {
-        viewModelScope.launch { prefsRepo.setGlassBlur(value) }
-    }
+    fun setGlassRefraction(value: Float) =
+        debounceGlassWrite("refraction") { prefsRepo.setGlassRefraction(value) }
 
-    fun setGlassRim(value: Float) {
-        viewModelScope.launch { prefsRepo.setGlassRim(value) }
-    }
+    fun setGlassBlur(value: Float) =
+        debounceGlassWrite("blur") { prefsRepo.setGlassBlur(value) }
+
+    fun setGlassRim(value: Float) =
+        debounceGlassWrite("rim") { prefsRepo.setGlassRim(value) }
 
     fun setGlassClear(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setGlassClear(enabled) }
@@ -2282,6 +2321,42 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     private fun silverHasCachedGrant(tgId: Long): Boolean =
         tgId > 0L && silverGrantedIds().contains(tgId.toString())
 
+    /**
+     * Cache expiry (finding 36): a cached grant is revalidated
+     * against the server at least every [SILVER_GRANT_CACHE_TTL_MS].
+     * Expiry alone NEVER locks anyone out — while revalidating (or
+     * offline) the cached grant keeps working; it is only dropped
+     * when the server positively answers that this account has no
+     * access anymore, or explicitly says "revoked". Legacy grants
+     * without a timestamp get stamped on first sight, so the TTL
+     * starts at the upgrade, not in the past.
+     */
+    private fun silverCachedGrantExpired(tgId: Long): Boolean {
+        if (!silverHasCachedGrant(tgId)) return false
+        val grantedAt = silverPrefs.getLong("granted_at_$tgId", 0L)
+        if (grantedAt <= 0L) {
+            silverPrefs.edit()
+                .putLong("granted_at_$tgId", System.currentTimeMillis())
+                .apply()
+            return false
+        }
+        return System.currentTimeMillis() - grantedAt > SILVER_GRANT_CACHE_TTL_MS
+    }
+
+    private fun silverClearCachedGrant(tgId: Long) {
+        if (tgId <= 0L) return
+        val ids = silverGrantedIds()
+        ids.remove(tgId.toString())
+        val editor = silverPrefs.edit()
+            .putStringSet("granted_tg_ids", ids)
+            .remove("granted_access_$tgId")
+            .remove("granted_at_$tgId")
+        if (silverPrefs.getLong("granted_tg_id", 0L) == tgId) {
+            editor.remove("granted_tg_id").remove("granted_access")
+        }
+        editor.apply()
+    }
+
     private fun silverCacheGrant(tgId: Long, access: SilverAccess) {
         if (tgId <= 0L) return
         val ids = silverGrantedIds()
@@ -2289,6 +2364,7 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         silverPrefs.edit()
             .putStringSet("granted_tg_ids", ids)
             .putString("granted_access_$tgId", access.wire)
+            .putLong("granted_at_$tgId", System.currentTimeMillis())
             // Legacy keys kept for older builds.
             .putLong("granted_tg_id", tgId)
             .putString("granted_access", access.wire)
@@ -2314,8 +2390,11 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         // Cached grant: a paid/grandfathered/referral user is never
         // locked out again — not by an update, a restart, an account
         // switch or a network hiccup. We still refresh from Firestore
-        // below, but a server "none" can no longer revoke this.
+        // below; a stale server "none" revokes the cache only after
+        // the monthly revalidation TTL, and an explicit "revoked"
+        // revokes it immediately (finding 36).
         val cachedGrant = silverHasCachedGrant(tgId)
+        val cachedGrantExpired = silverCachedGrantExpired(tgId)
         if (cachedGrant) {
             _silverState.value = _silverState.value.copy(
                 loading = false, granted = true,
@@ -2328,26 +2407,50 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
                 loading = true, granted = false, error = null
             )
         }
-        if (silverHandledTgId == tgId) return
+        // Re-run when the profile phone arrives/changes after the first
+        // check: the subscriber lookup must not stay stuck on the empty
+        // phone from before the profile finished loading.
+        val normalizedPhone = SilverLogic.normalizePhone(profile.phone)
+        if (silverHandledTgId == tgId && silverHandledPhone == normalizedPhone) return
         silverHandledTgId = tgId
+        silverHandledPhone = normalizedPhone
         val decided = silverDecidedIds()
         val grandfather = SilverLogic.shouldGrandfather(
             firstObservedAuthWasReady = silverFirstSettledAuthWasReady == true,
             alreadyDecided = decided.contains(tgId.toString())
         )
-        viewModelScope.launch(Dispatchers.IO) {
+        silverEvalJob?.cancel()
+        silverEvalJob = viewModelScope.launch(Dispatchers.IO) {
             silverRepo.ensureActor()
             // A pending referral code counts only now, after a real
             // Telegram login succeeded — never on share-button tap.
             countPendingSilverReferral(tgId, profile.fullName)
-            val existing = runCatching { silverRepo.fetchUser(tgId) }.getOrNull()
+            // A network failure is NOT "no such user / not a subscriber":
+            // on failure the decision is not locked in and we retry,
+            // instead of showing a payer the pay gate on a weak network.
+            val existingRes = silverRepo.fetchUserResult(tgId)
+            val existing = existingRes.getOrNull()
             // Paid subscriber recognised by the phone on the Telegram
             // profile: access opens without entering/paying again,
             // even if this account's silver doc still says "none".
-            val subscriber = !cachedGrant &&
-                runCatching { silverRepo.isSubscriberPhone(profile.phone) }
-                    .getOrDefault(false)
-            if (subscriber) {
+            // Fresh cache: skip the subscriber lookup. Expired cache:
+            // revalidate it too, so a payer whose doc still says
+            // "none" is re-confirmed by phone instead of locked out.
+            val subscriberRes = if (cachedGrant && !cachedGrantExpired) {
+                Result.success(false)
+            } else {
+                silverRepo.isSubscriberPhoneResult(profile.phone)
+            }
+            val subscriber = subscriberRes.getOrDefault(false)
+            val lookupFailed = existingRes.isFailure || subscriberRes.isFailure
+            if (!lookupFailed) silverRetryAttempt = 0
+            if (existing != null && existing.access == SilverAccess.REVOKED &&
+                !_isServerAdminVerified.value
+            ) {
+                // Explicit server revocation: drop the local grant.
+                silverClearCachedGrant(tgId)
+                applySilverUser(existing, profile.fullName)
+            } else if (subscriber) {
                 silverCacheGrant(tgId, SilverAccess.PAID)
                 if (existing != null) {
                     applySilverUser(
@@ -2363,10 +2466,35 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } else if (existing != null &&
-                (SilverLogic.isAccessGranted(
-                    existing.access, existing.referralCount
-                ) || !grandfather)
+                SilverLogic.isAccessGranted(existing.access, existing.referralCount)
             ) {
+                applySilverUser(existing, profile.fullName)
+            } else if (cachedGrantExpired && !lookupFailed && existing != null &&
+                silverCachedAccess(tgId) != SilverAccess.ADMIN && !grandfather
+            ) {
+                // Monthly revalidation positively answered: this
+                // account has no server access and the phone is not a
+                // subscriber, so the cached grant finally expires.
+                // (Offline / lookup failure keeps the grant — below.)
+                silverClearCachedGrant(tgId)
+                applySilverUser(existing, profile.fullName)
+            } else if (lookupFailed && cachedGrant) {
+                // Expired cache but no server answer: keep access,
+                // revalidate again on the next trigger/launch.
+                silverHandledTgId = 0L
+                silverHandledPhone = ""
+            } else if (lookupFailed && !grandfather && !cachedGrant) {
+                // No answer from the server: stay on "checking", do not
+                // mark the account decided, and retry automatically.
+                silverHandledTgId = 0L
+                silverHandledPhone = ""
+                _silverState.value = _silverState.value.copy(
+                    loading = true, granted = false,
+                    displayName = profile.fullName,
+                    error = "אין חיבור לשרת כרגע — בודק את הגישה שוב…"
+                )
+                scheduleSilverRetry(tgId)
+            } else if (existing != null && !grandfather) {
                 applySilverUser(existing, profile.fullName)
             } else if (grandfather) {
                 // Existing user transition: grant immediately, register
@@ -2413,11 +2541,16 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
     private fun applySilverUser(user: SilverUserDoc, fallbackName: String) {
         val serverGranted =
             SilverLogic.isAccessGranted(user.access, user.referralCount)
-        // A grant once given (paid / referrals / existing / admin) is
-        // permanent on this device: a stale server doc saying "none"
-        // must never bring the pay gate back.
-        val granted = serverGranted || _isServerAdminVerified.value ||
-            silverHasCachedGrant(user.telegramUserId)
+        // Explicit revocation is the one server answer that clears
+        // the local grant immediately (refund / abuse). A plain
+        // stale "none" still cannot bring the pay gate back inside
+        // the cache TTL.
+        val revoked = user.access == SilverAccess.REVOKED &&
+            !_isServerAdminVerified.value
+        if (revoked) silverClearCachedGrant(user.telegramUserId)
+        val granted = !revoked && (serverGranted ||
+            _isServerAdminVerified.value ||
+            silverHasCachedGrant(user.telegramUserId))
         if (serverGranted) silverCacheGrant(user.telegramUserId, user.access)
         _silverState.value = _silverState.value.copy(
             loading = false,
@@ -2549,8 +2682,73 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshSilverAccess() {
         silverHandledTgId = 0L
+        silverHandledPhone = ""
+        silverRetryAttempt = 0
+        silverRetryJob?.cancel()
         _silverState.value = _silverState.value.copy(loading = true, error = null)
         evaluateSilverAccess()
+    }
+
+    private fun scheduleSilverRetry(tgId: Long) {
+        silverRetryJob?.cancel()
+        silverRetryAttempt += 1
+        if (silverRetryAttempt > 5) {
+            // Give up auto-retrying: show the gate with the error and the
+            // manual refresh / paid-phone entry. Still not "decided".
+            _silverState.value = _silverState.value.copy(
+                loading = false,
+                error = "לא הצלחנו לבדוק את הגישה. בדוק חיבור ולחץ רענן."
+            )
+            return
+        }
+        val delayMs = (4_000L * silverRetryAttempt).coerceAtMost(20_000L)
+        silverRetryJob = viewModelScope.launch {
+            delay(delayMs)
+            if (uiState.value.profile.userId == tgId &&
+                uiState.value.authState is AuthUiState.Ready &&
+                !_silverState.value.granted
+            ) {
+                evaluateSilverAccess()
+            }
+        }
+    }
+
+    /**
+     * "Already paid from another number?" — the subscriber check normally
+     * runs on the Telegram profile phone only; this lets a payer enter
+     * the number they actually paid from, at any time.
+     */
+    fun checkSilverPaidPhone(phoneRaw: String) {
+        val profile = uiState.value.profile
+        if (profile.userId <= 0L) return
+        if (!SilverLogic.isValidPhone(SilverLogic.normalizePhone(phoneRaw))) {
+            _silverState.value = _silverState.value.copy(error = "מספר הטלפון לא תקין")
+            return
+        }
+        _silverState.value = _silverState.value.copy(busy = true, error = null)
+        viewModelScope.launch(Dispatchers.IO) {
+            silverRepo.ensureActor()
+            val res = silverRepo.isSubscriberPhoneResult(phoneRaw)
+            _silverState.value = _silverState.value.copy(busy = false)
+            when {
+                res.isFailure -> _silverState.value = _silverState.value.copy(
+                    error = "אין חיבור לשרת כרגע — נסה שוב בעוד רגע"
+                )
+                res.getOrDefault(false) -> {
+                    silverCacheGrant(profile.userId, SilverAccess.PAID)
+                    _silverState.value = _silverState.value.copy(
+                        loading = false, granted = true,
+                        access = SilverAccess.PAID,
+                        displayName = profile.fullName,
+                        message = "המספר רשום כמנוי — הגישה פתוחה, בלי תשלום נוסף."
+                    )
+                }
+                else -> _silverState.value = _silverState.value.copy(
+                    error = "המספר הזה לא נמצא כמנוי. אם שילמת עכשיו, " +
+                        "שלח בקשת אישור מהמספר ששילמת ממנו."
+                )
+            }
+        }
     }
 
     fun decideSilverPayment(payment: SilverPaymentDoc, approve: Boolean) {
@@ -2559,7 +2757,12 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             val res = silverRepo.decidePayment(payment, approve)
             _adminBusy.value = false
             snackbarMessage.value = if (res.isSuccess) {
-                if (approve) "התשלום אושר והגישה נפתחה" else "הבקשה נדחתה"
+                when {
+                    approve && payment.status == "approved" ->
+                        "רשומת המנוי הושלמה"
+                    approve -> "התשלום אושר והגישה נפתחה"
+                    else -> "הבקשה נדחתה"
+                }
             } else {
                 res.exceptionOrNull()?.message ?: "הפעולה נכשלה"
             }

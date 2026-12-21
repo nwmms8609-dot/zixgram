@@ -1,13 +1,24 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auto Backup / device-transfer exclusions (finding 11).
+  The TDLib database is the signed-in Telegram session (no database
+  encryption key is set), and the preferences hold the app-lock PIN
+  hash and silver-access grants. None of that may leave the device
+  through cloud backup or device-to-device transfer: restoring it
+  would restore a live Telegram session on another phone. On a new
+  phone the user signs in again, like in the official Telegram app.
+  backup_rules.xml covers API 23-30 (fullBackupContent);
+  data_extraction_rules.xml covers API 31+.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- TDLib session + downloaded media, per account slot. -->
+    <exclude domain="file" path="tdlib/" />
+    <exclude domain="file" path="tdlib_account2/" />
+    <exclude domain="file" path="tdlib_account3/" />
+    <!-- DataStore preferences (PIN hash, settings). -->
+    <exclude domain="file" path="datastore/" />
+    <!-- SharedPreferences: silver grants, account slots, Firebase auth. -->
+    <exclude domain="sharedpref" path="." />
+    <!-- Any SQLite databases. -->
+    <exclude domain="database" path="." />
 </full-backup-content>

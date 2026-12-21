@@ -171,6 +171,11 @@ class DefaultTranslationBackend(
     }
 }
 
+/** Translation UI state is keyed by chat + message: message ids are only
+ *  unique inside one chat, so a bare message id can leak a translation
+ *  onto a different chat's message with the same id. */
+data class TranslationStateKey(val chatId: Long, val messageId: Long)
+
 private data class TranslationCacheKey(
     val chatId: Long,
     val messageId: Long,
@@ -185,35 +190,75 @@ class ZixTranslationManager(
     private val cacheLock = Any()
     private val inFlightKeys = ConcurrentHashMap.newKeySet<TranslationCacheKey>()
 
-    private val _states = MutableStateFlow<Map<Long, MessageTranslationUiState>>(emptyMap())
-    val states: StateFlow<Map<Long, MessageTranslationUiState>> = _states
+    private val _states =
+        MutableStateFlow<Map<TranslationStateKey, MessageTranslationUiState>>(emptyMap())
+    val states: StateFlow<Map<TranslationStateKey, MessageTranslationUiState>> = _states
 
-    private fun updateMessageState(messageId: Long, state: MessageTranslationUiState?) {
+    // Negative cache: a failed auto-translation is not retried on every
+    // message-list update. Manual translation always bypasses it.
+    private val failedAtMs = ConcurrentHashMap<TranslationCacheKey, Long>()
+
+    private fun updateMessageState(
+        chatId: Long,
+        messageId: Long,
+        state: MessageTranslationUiState?
+    ) {
+        val key = TranslationStateKey(chatId, messageId)
         val current = _states.value.toMutableMap()
-        if (state == null) current.remove(messageId) else current[messageId] = state
+        if (state == null) current.remove(key) else current[key] = state
         _states.value = current
+    }
+
+    private fun updateMessageState(message: ChatMessageUi, state: MessageTranslationUiState?) =
+        updateMessageState(message.chatId, message.id, state)
+
+    /** Drops every translation state/cache entry (account switch/logout). */
+    fun clearAll() {
+        _states.value = emptyMap()
+        synchronized(cacheLock) { cache.evictAll() }
+        failedAtMs.clear()
+        inFlightKeys.clear()
+    }
+
+    private fun recentFailure(key: TranslationCacheKey): Boolean {
+        val at = failedAtMs[key] ?: return false
+        if (System.currentTimeMillis() - at < FAILURE_TTL_MS) return true
+        failedAtMs.remove(key)
+        return false
+    }
+
+    private fun recordFailure(key: TranslationCacheKey) {
+        failedAtMs[key] = System.currentTimeMillis()
     }
 
     fun getCachedState(message: ChatMessageUi, targetLangRaw: String): MessageTranslationUiState? {
         val targetLang = normalizeLanguageCode(targetLangRaw).ifBlank { "he" }
         val key = buildCacheKey(message, targetLang) ?: return null
-        return synchronized(cacheLock) { cache.get(key) }
+        synchronized(cacheLock) { cache.get(key) }?.let { return it }
+        return if (recentFailure(key)) {
+            MessageTranslationUiState.Error("התרגום נכשל")
+        } else {
+            null
+        }
     }
 
-    fun toggleShowTranslation(messageId: Long) {
-        val cur = _states.value[messageId] as? MessageTranslationUiState.Translated ?: return
+    fun toggleShowTranslation(chatId: Long, messageId: Long) {
+        val key = TranslationStateKey(chatId, messageId)
+        val cur = _states.value[key] as? MessageTranslationUiState.Translated ?: return
         val toggled = cur.copy(showTranslation = !cur.showTranslation)
-        updateMessageState(messageId, toggled)
+        updateMessageState(chatId, messageId, toggled)
         synchronized(cacheLock) {
             val snapshot = cache.snapshot()
-            snapshot.entries.firstOrNull { it.key.messageId == messageId }?.let { (k, _) ->
+            snapshot.entries.firstOrNull {
+                it.key.chatId == chatId && it.key.messageId == messageId
+            }?.let { (k, _) ->
                 cache.put(k, toggled)
             }
         }
     }
 
-    fun hideOrClearState(messageId: Long) {
-        updateMessageState(messageId, null)
+    fun hideOrClearState(chatId: Long, messageId: Long) {
+        updateMessageState(chatId, messageId, null)
     }
 
     suspend fun translateMessage(
@@ -237,19 +282,23 @@ class ZixTranslationManager(
                 return cached
             }
             if (cached !is MessageTranslationUiState.Error) {
-                updateMessageState(message.id, cached)
+                updateMessageState(message, cached)
                 return cached
             }
         }
 
+        if (isAuto && recentFailure(cacheKey)) {
+            return MessageTranslationUiState.Error("התרגום נכשל")
+        }
+
         if (!inFlightKeys.add(cacheKey)) {
-            return _states.value[message.id]
+            return _states.value[TranslationStateKey(message.chatId, message.id)]
         }
 
         return try {
             withContext(Dispatchers.IO) {
                 if (!isAuto) {
-                    updateMessageState(message.id, MessageTranslationUiState.Detecting)
+                    updateMessageState(message, MessageTranslationUiState.Detecting)
                 }
 
                 val combinedSample = buildCombinedSample(message.text, message.poll)
@@ -259,9 +308,10 @@ class ZixTranslationManager(
 
                 if (detected == targetLang) {
                     val already = MessageTranslationUiState.AlreadyTargetLanguage(targetName)
+                    failedAtMs.remove(cacheKey)
                     synchronized(cacheLock) { cache.put(cacheKey, already) }
                     if (!isAuto) {
-                        updateMessageState(message.id, already)
+                        updateMessageState(message, already)
                     }
                     return@withContext already
                 }
@@ -284,8 +334,9 @@ class ZixTranslationManager(
                         isOnDevice = false,
                         showTranslation = true
                     )
+                    failedAtMs.remove(cacheKey)
                     synchronized(cacheLock) { cache.put(cacheKey, resultState) }
-                    updateMessageState(message.id, resultState)
+                    updateMessageState(message, resultState)
                     return@withContext resultState
                 }
 
@@ -294,7 +345,8 @@ class ZixTranslationManager(
                 val mlSupportedTarget = TranslateLanguage.fromLanguageTag(targetLang) != null
                 if (!mlSupportedSource || !mlSupportedTarget) {
                     val err = MessageTranslationUiState.Error("שפה זו ($sourceName ← $targetName) אינה נתמכת לתרגום במכשיר")
-                    if (!isAuto) updateMessageState(message.id, err)
+                    recordFailure(cacheKey)
+                    if (!isAuto) updateMessageState(message, err)
                     return@withContext err
                 }
 
@@ -309,7 +361,8 @@ class ZixTranslationManager(
                         val err = MessageTranslationUiState.Error(
                             dlRes.exceptionOrNull()?.localizedMessage ?: "הורדת מודל השפה נכשלה"
                         )
-                        if (!isAuto) updateMessageState(message.id, err) else updateMessageState(message.id, null)
+                        recordFailure(cacheKey)
+                        if (!isAuto) updateMessageState(message, err) else updateMessageState(message, null)
                         return@withContext err
                     }
                 }
@@ -327,17 +380,28 @@ class ZixTranslationManager(
                         isOnDevice = true,
                         showTranslation = true
                     )
+                    failedAtMs.remove(cacheKey)
                     synchronized(cacheLock) { cache.put(cacheKey, translatedState) }
-                    updateMessageState(message.id, translatedState)
+                    updateMessageState(message, translatedState)
                     translatedState
                 } else {
                     val err = MessageTranslationUiState.Error(
                         mlResult.exceptionOrNull()?.localizedMessage ?: "התרגום נכשל"
                     )
-                    if (!isAuto) updateMessageState(message.id, err) else updateMessageState(message.id, null)
+                    recordFailure(cacheKey)
+                    if (!isAuto) updateMessageState(message, err) else updateMessageState(message, null)
                     err
                 }
             }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            recordFailure(cacheKey)
+            val err = MessageTranslationUiState.Error(
+                t.localizedMessage ?: "התרגום נכשל"
+            )
+            if (!isAuto) updateMessageState(message, err)
+            err
         } finally {
             inFlightKeys.remove(cacheKey)
         }
@@ -441,6 +505,8 @@ class ZixTranslationManager(
     }
 
     companion object {
+        private const val FAILURE_TTL_MS = 10 * 60 * 1000L
+
         val commonSelectableLanguages: List<Pair<String, String>> = listOf(
             "he" to "עברית",
             "en" to "אנגלית",

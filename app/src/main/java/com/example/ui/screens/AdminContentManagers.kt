@@ -575,6 +575,7 @@ fun AdminUpdatesManager(
     var editNotes by remember { mutableStateOf("") }
     var editMandatory by remember { mutableStateOf(false) }
     var editApkUrl by remember { mutableStateOf("") }
+    var editCheckingUrl by remember { mutableStateOf(false) }
     // Default to the installed build: publishing the current release
     // for other users is the normal case, not an error.
     var versionCodeStr by remember { mutableStateOf(BuildConfig.VERSION_CODE.toString()) }
@@ -666,7 +667,12 @@ fun AdminUpdatesManager(
             }
             OutlinedTextField(
                 value = fallbackApkUrl,
-                onValueChange = { fallbackApkUrl = it },
+                onValueChange = {
+                    // A changed link is a different APK: the version
+                    // read from the old link no longer proves anything.
+                    if (it != fallbackApkUrl) readApkVersionCode = null
+                    fallbackApkUrl = it
+                },
                 label = { Text("או קישור ישיר ל-APK (אם לא נבחר קובץ)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -728,6 +734,16 @@ fun AdminUpdatesManager(
                     val vc = versionCodeStr.toLongOrNull()
                     if (vc == null) {
                         onShowMessage("יש להזין versionCode תקין")
+                        return@ZixGlassButton
+                    }
+                    // Never publish from hand-typed numbers alone: a
+                    // typed code that does not match the real APK is
+                    // what makes the mandatory prompt come back after
+                    // installing. Read the APK (file or link) first.
+                    if (readApkVersionCode == null) {
+                        onShowMessage(
+                            "קודם לחץ \"קרא פרטי עדכון אוטומטית\" כדי לקרוא את הגרסה מה-APK עצמו — לא מפרסמים מגרסה מוקלדת ידנית"
+                        )
                         return@ZixGlassButton
                     }
                     // Equal to the installed build is fine: users below
@@ -858,20 +874,49 @@ fun AdminUpdatesManager(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ZixGlassButton(
-                        text = "שמור עריכה",
+                        text = if (editCheckingUrl) "בודק קישור…" else "שמור עריכה",
                         onClick = {
                             if (editApkUrl.isBlank()) {
                                 onShowMessage("קישור ההורדה לא יכול להיות ריק")
                                 return@ZixGlassButton
                             }
-                            onEditUpdate(upd, editNotes.trim(), editMandatory, editApkUrl.trim()) { ok ->
-                                if (ok) editingUpdate = null
+                            val newUrl = editApkUrl.trim()
+                            if (newUrl == upd.apkUrl) {
+                                onEditUpdate(upd, editNotes.trim(), editMandatory, newUrl) { ok ->
+                                    if (ok) editingUpdate = null
+                                }
+                                return@ZixGlassButton
+                            }
+                            // A changed link must be re-read: saving a
+                            // link to a different version than the doc
+                            // claims re-creates the update loop.
+                            editCheckingUrl = true
+                            scope.launch {
+                                val meta = runCatching {
+                                    ApkMetadataReader.readFromUrl(context, newUrl)
+                                }
+                                editCheckingUrl = false
+                                meta.onSuccess { m ->
+                                    when {
+                                        m.packageName != context.packageName ->
+                                            onShowMessage("הקישור אינו APK של 2ixgram — לא נשמר")
+                                        m.versionCode != upd.versionCode ->
+                                            onShowMessage(
+                                                "הקישור מוביל לגרסה ${m.versionCode} אבל העדכון רשום כ-${upd.versionCode} — לא נשמר"
+                                            )
+                                        else -> onEditUpdate(
+                                            upd, editNotes.trim(), editMandatory, newUrl
+                                        ) { ok -> if (ok) editingUpdate = null }
+                                    }
+                                }.onFailure {
+                                    onShowMessage("קריאת ה-APK מהקישור נכשלה: ${it.message} — לא נשמר")
+                                }
                             }
                         },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("admin_save_update_edit_button"),
-                        enabled = !isBusy,
+                        enabled = !isBusy && !editCheckingUrl,
                         style = ZixGlassButtonStyle.Accent
                     )
                     ZixGlassButton(

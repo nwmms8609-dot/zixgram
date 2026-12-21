@@ -125,7 +125,12 @@ fun Modifier.zixGlass(
     chromaticAberration: Float = 0f,
     depthEffect: Boolean = false,
     recipe: ZixGlassRecipe? = null,
-    dark: Boolean = false
+    dark: Boolean = false,
+    // Floating bars that carry text (chat header, composer, search
+    // rows) pass true in light mode so their tint thickens like the
+    // large menu/sheet surfaces below. Tint only — the Kyant
+    // blur/lens/highlight recipe is untouched.
+    readableLightTint: Boolean = false
 ): Modifier {
     val settings = LocalZixGlassSettings.current
     val main = if (useBackdrop && !settings.performance) {
@@ -154,8 +159,13 @@ fun Modifier.zixGlass(
     // mode long-press menu). The Kyant lens/blur recipe itself is
     // unchanged — only the surface tint alpha rises, like iOS
     // thickening bigger glass elements.
-    val isLargeLightSurface = !dark &&
-        (recipe == ZixGlassRecipe.Dialog || recipe == ZixGlassRecipe.Sheet)
+    // NavBar/TabBar are the always-on floating bars (bottom nav,
+    // filter row, toolbars): in light mode their text mixes with
+    // whatever scrolls underneath at the plain 0.40 tint, exactly
+    // like the menu did before 5.8, so they thicken the same way.
+    val isLargeLightSurface = readableLightTint || (!dark &&
+        (recipe == ZixGlassRecipe.Dialog || recipe == ZixGlassRecipe.Sheet ||
+            recipe == ZixGlassRecipe.NavBar || recipe == ZixGlassRecipe.TabBar))
     // 5.8: 0.74 still let chat text show through the long-press
     // menu in light mode (Noam's screenshot), and the Clear
     // variant cut it to ~0.33. Large light surfaces now sit at

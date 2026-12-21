@@ -215,6 +215,19 @@ object ZixFirebaseRulesHelper {
             isNewerUpdateAvailable(update, currentVersionCode)
 
     /**
+     * True when ANY published mandatory update is newer than the
+     * installed build — even if an even newer optional update exists.
+     * Checking only the single latest doc let a newer optional release
+     * hide an older mandatory one, so the user could dismiss the
+     * prompt and stay below the mandatory floor. The blocking screen
+     * still offers the latest doc (installing it satisfies the floor).
+     */
+    fun hasMandatoryUpdateBlocked(
+        updates: List<AppUpdateDoc>,
+        currentVersionCode: Int
+    ): Boolean = updates.any { isMandatoryUpdateBlocked(it, currentVersionCode) }
+
+    /**
      * Optional (non-mandatory) update prompt shown at app start.
      * Before 4.9 such an update was only visible under
      * About -> Check for update, so users never saw it. It is shown

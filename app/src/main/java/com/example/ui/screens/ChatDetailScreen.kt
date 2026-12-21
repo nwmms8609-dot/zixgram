@@ -115,6 +115,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -140,7 +141,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -192,8 +195,11 @@ import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixChatThemePresets
 import com.example.ui.theme.ZixChatWallpaperPresets
 import com.example.ui.theme.ZixDangerRed
+import com.example.ui.theme.ZixDangerRedLight
 import com.example.ui.theme.ZixSuccessGreen
+import com.example.ui.theme.ZixSuccessGreenLight
 import com.example.ui.theme.chatThemePresetFor
+import com.example.ui.theme.zixReadableOnLight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -282,11 +288,11 @@ fun ChatDetailScreen(
     onPickCustomWallpaperUri: (Uri) -> Unit = {},
     onPickPerChatWallpaperUri: (Uri) -> Unit = {},
     onClearPerChatWallpaper: () -> Unit = {},
-    translationStates: Map<Long, MessageTranslationUiState> = emptyMap(),
+    translationStates: Map<com.example.data.translate.TranslationStateKey, MessageTranslationUiState> = emptyMap(),
     autoTranslateEnabledForChat: Boolean = false,
     hasPerChatTranslateOverride: Boolean = false,
     onTranslateMessage: (ChatMessageUi) -> Unit = {},
-    onToggleTranslationVisibility: (Long) -> Unit = {},
+    onToggleTranslationVisibility: (Long, Long) -> Unit = { _, _ -> },
     onAutoTranslateVisible: (List<ChatMessageUi>) -> Unit = {},
     onToggleChatAutoTranslate: (Boolean?) -> Unit = {},
     onSummarizeChat: () -> Unit = {},
@@ -340,7 +346,19 @@ fun ChatDetailScreen(
         }
     }
 
-    var draftText by rememberSaveable { mutableStateOf("") }
+    // Draft lives in a state holder the screen itself never reads
+    // during composition: only ComposerTextField reads it, so each
+    // keystroke recomposes that small field instead of the whole
+    // chat screen. The screen reads only the derived blank/not-
+    // blank flag (send vs mic), which flips once per draft.
+    // TextFieldValue (not String) keeps the cursor/selection put
+    // when editing in the middle of a message.
+    val draftState = rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue())
+    }
+    val draftHasText by remember {
+        derivedStateOf { draftState.value.text.isNotBlank() }
+    }
     var selectedMessageIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var replyingTo by remember { mutableStateOf<ChatMessageUi?>(null) }
     var editingMessage by remember { mutableStateOf<ChatMessageUi?>(null) }
@@ -357,6 +375,10 @@ fun ChatDetailScreen(
     var inChatSearchQuery by remember { mutableStateOf("") }
     var activeSearchIdx by remember { mutableIntStateOf(0) }
     var showChatMenu by remember { mutableStateOf(false) }
+    // AI disclosure gate: true = translate, false = summarize,
+    // null = no pending action. Chat text leaves the device only
+    // after the user confirms the disclosure dialog below.
+    var pendingChatAiTranslate by remember { mutableStateOf<Boolean?>(null) }
     var showThemeColorPicker by remember { mutableStateOf(false) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
 
@@ -486,7 +508,7 @@ fun ChatDetailScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            val file = File(context.cacheDir, "zix_cam_${System.currentTimeMillis()}.jpg")
+            val file = TdMediaSaver.cameraCaptureFile(context, "zix_cam", "jpg")
             val uri = TdMediaSaver.uriForFile(context, file)
             pendingCameraUri = uri
             takePhotoLauncher.launch(uri)
@@ -500,7 +522,7 @@ fun ChatDetailScreen(
     ) { perms ->
         val ok = perms[Manifest.permission.CAMERA] == true && perms[Manifest.permission.RECORD_AUDIO] == true
         if (ok) {
-            val file = File(context.cacheDir, "zix_vnote_${System.currentTimeMillis()}.mp4")
+            val file = TdMediaSaver.cameraCaptureFile(context, "zix_vnote", "mp4")
             val uri = TdMediaSaver.uriForFile(context, file)
             pendingVideoUri = uri
             captureVideoNoteLauncher.launch(uri)
@@ -567,7 +589,7 @@ fun ChatDetailScreen(
             }
             editingMessage != null -> {
                 editingMessage = null
-                draftText = ""
+                draftState.value = TextFieldValue()
             }
             replyingTo != null -> replyingTo = null
             else -> onBack()
@@ -693,8 +715,14 @@ fun ChatDetailScreen(
         (if (isRecordingVoice || recordedVoicePreview != null) 16.dp else 0.dp) +
         (if (showEmojiPanel) 260.dp else 0.dp)
 
-    val activeThemePreset = remember(chatThemeColorIndex, perChatAccentEnabled) {
-        chatThemePresetFor(if (perChatAccentEnabled) chatThemeColorIndex else null)
+    // In light mode the preset accent is darkened to a readable
+    // variant: it is the outgoing bubble fill behind white text,
+    // the typing/topic label and the send/mic fill, and the bright
+    // presets (blue 2.6:1, amber/emerald similar) fail all three.
+    // Dark mode and the settings swatches keep the original colour.
+    val activeThemePreset = remember(chatThemeColorIndex, perChatAccentEnabled, c.isDark) {
+        val preset = chatThemePresetFor(if (perChatAccentEnabled) chatThemeColorIndex else null)
+        if (c.isDark) preset else preset.copy(accent = zixReadableOnLight(preset.accent))
     }
     val hasCustomWallpaper = remember(customWallpaperPath) {
         customWallpaperPath.isNotBlank() && File(customWallpaperPath).exists()
@@ -899,8 +927,12 @@ fun ChatDetailScreen(
                                 !msg.isSending &&
                                 !msg.isFailed,
                             onOpenComments = { onOpenComments(msg.id) },
-                            translationState = translationStates[msg.id],
-                            onToggleTranslation = { onToggleTranslationVisibility(msg.id) },
+                            translationState = translationStates[
+                                com.example.data.translate.TranslationStateKey(msg.chatId, msg.id)
+                            ],
+                            onToggleTranslation = {
+                                onToggleTranslationVisibility(msg.chatId, msg.id)
+                            },
                             onVotePoll = { optIdx ->
                                 msg.poll?.let { p ->
                                     onVotePoll(msg.id, optIdx, p.options, p.allowsMultipleAnswers)
@@ -1043,7 +1075,8 @@ fun ChatDetailScreen(
                             backdrop = chatBackdrop,
                             sheenAlpha = if (c.isDark) 0.26f else 0.40f,
                             rimAlpha = if (c.isDark) 0.62f else 0.75f,
-                            scrimAlpha = 0f
+                            scrimAlpha = 0f,
+                            readableLightTint = !c.isDark
                         )
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1125,7 +1158,7 @@ fun ChatDetailScreen(
                                     )
                                     Text(
                                         text = "מחובר",
-                                        color = ZixSuccessGreen,
+                                        color = if (c.isDark) ZixSuccessGreen else ZixSuccessGreenLight,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1
@@ -1145,7 +1178,9 @@ fun ChatDetailScreen(
                                 }
                                 Text(
                                     text = topicLabel ?: fallbackSubtitle,
-                                    color = if (connectionState == "ConnectionStateWaitingForNetwork" && topicLabel == null) ZixDangerRed else if (topicLabel != null) activeThemePreset.accent else c.mut,
+                                    color = if (connectionState == "ConnectionStateWaitingForNetwork" && topicLabel == null) {
+                                        if (c.isDark) ZixDangerRed else ZixDangerRedLight
+                                    } else if (topicLabel != null) activeThemePreset.accent else c.mut,
                                     fontSize = 12.sp,
                                     fontWeight = if (topicLabel != null) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1,
@@ -1230,7 +1265,8 @@ fun ChatDetailScreen(
                                 useBackdrop = true,
                                 backdrop = chatBackdrop,
                                 sheenAlpha = if (c.isDark) 0.14f else 0.35f,
-                                rimAlpha = if (c.isDark) 0.34f else 0.65f
+                                rimAlpha = if (c.isDark) 0.34f else 0.65f,
+                                readableLightTint = !c.isDark
                             )
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1419,7 +1455,8 @@ fun ChatDetailScreen(
                             color = c.ac,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = (activeEdit?.text ?: activeReply?.text).orEmpty().ifBlank { "מדיה" },
@@ -1437,7 +1474,7 @@ fun ChatDetailScreen(
                         onClick = {
                             if (activeEdit != null) {
                                 editingMessage = null
-                                draftText = ""
+                                draftState.value = TextFieldValue()
                             } else {
                                 replyingTo = null
                             }
@@ -1990,7 +2027,8 @@ fun ChatDetailScreen(
                                     useBackdrop = true,
                                     backdrop = chatBackdrop,
                                     sheenAlpha = if (c.isDark) 0.14f else 0.35f,
-                                    rimAlpha = if (c.isDark) 0.34f else 0.65f
+                                    rimAlpha = if (c.isDark) 0.34f else 0.65f,
+                                    readableLightTint = !c.isDark
                                 )
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -2009,60 +2047,37 @@ fun ChatDetailScreen(
                                     modifier = Modifier.testTag("composer_emoji_button")
                                 )
                             }
-                            Box(
+                            ComposerTextField(
+                                draftState = draftState,
+                                enabled = canComposeText,
+                                placeholder = when {
+                                    activeEdit != null -> "ערוך הודעה..."
+                                    !canComposeText -> "הודעות טקסט חסומות"
+                                    else -> "הודעה"
+                                },
+                                sendByEnter = sendByEnter,
+                                onSendByEnter = {
+                                    val textToSend = draftState.value.text
+                                    if (textToSend.isNotBlank()) {
+                                        if (activeEdit == null && slowModeBlocked) {
+                                            onShowMessage("מצב איטי פעיל — המתן ${TdMessageFormatter.formatDuration(slowModeRemainingSec)}")
+                                        } else if (activeEdit != null) {
+                                            val isCaption = activeEdit.media != null
+                                            draftState.value = TextFieldValue()
+                                            editingMessage = null
+                                            onEditMessage(activeEdit.id, textToSend, isCaption)
+                                        } else {
+                                            val replyId = replyingTo?.id
+                                            draftState.value = TextFieldValue()
+                                            replyingTo = null
+                                            onSendMessage(textToSend, replyId, false, 0)
+                                        }
+                                    }
+                                },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(horizontal = 4.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (draftText.isEmpty()) {
-                                    Text(
-                                        text = when {
-                                            activeEdit != null -> "ערוך הודעה..."
-                                            !canComposeText -> "הודעות טקסט חסומות"
-                                            else -> "הודעה"
-                                        },
-                                        color = c.mut,
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                }
-                                BasicTextField(
-                                    value = draftText,
-                                    onValueChange = { if (canComposeText) draftText = it },
-                                    enabled = canComposeText,
-                                    maxLines = 4,
-                                    keyboardOptions = KeyboardOptions(
-                                        imeAction = if (sendByEnter) ImeAction.Send else ImeAction.Default
-                                    ),
-                                    keyboardActions = KeyboardActions(
-                                        onSend = {
-                                            if (sendByEnter && draftText.isNotBlank()) {
-                                                if (activeEdit == null && slowModeBlocked) {
-                                                    onShowMessage("מצב איטי פעיל — המתן ${TdMessageFormatter.formatDuration(slowModeRemainingSec)}")
-                                                    return@KeyboardActions
-                                                }
-                                                val textToSend = draftText
-                                                if (activeEdit != null) {
-                                                    val isCaption = activeEdit.media != null
-                                                    draftText = ""
-                                                    editingMessage = null
-                                                    onEditMessage(activeEdit.id, textToSend, isCaption)
-                                                } else {
-                                                    val replyId = replyingTo?.id
-                                                    draftText = ""
-                                                    replyingTo = null
-                                                    onSendMessage(textToSend, replyId, false, 0)
-                                                }
-                                            }
-                                        }
-                                    ),
-                                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink),
-                                    cursorBrush = SolidColor(c.ac),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("chat_message_input")
-                                )
-                            }
+                                    .padding(horizontal = 4.dp, vertical = 8.dp)
+                            )
                             if (canAttachAny) {
                                 ZixGlassIconButton(
                                     icon = Icons.Rounded.AttachFile,
@@ -2074,7 +2089,7 @@ fun ChatDetailScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.width(4.dp))
-                            val showSendMode = draftText.isNotBlank() || activeEdit != null
+                            val showSendMode = draftHasText || activeEdit != null
                             AnimatedContent(
                                 targetState = showSendMode,
                                 transitionSpec = {
@@ -2090,7 +2105,7 @@ fun ChatDetailScreen(
                                 label = "composerSendMicMorph"
                             ) { isSendMode ->
                                 if (isSendMode) {
-                                    val sendActive = draftText.isNotBlank() && (activeEdit != null || !slowModeBlocked)
+                                    val sendActive = draftHasText && (activeEdit != null || !slowModeBlocked)
                                     // One-shot spring pop when the send button
                                     // becomes active — no infinite pulse loop.
                                     var sendPopped by remember(sendActive) { mutableStateOf(false) }
@@ -2147,27 +2162,27 @@ fun ChatDetailScreen(
                                             )
                                             .combinedClickable(
                                                 interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(Color.White.copy(alpha = 0.16f)),
-                                                enabled = draftText.isNotBlank(),
+                                                enabled = draftHasText,
                                                 onClick = {
                                                     if (activeEdit == null && slowModeBlocked) {
                                                         onShowMessage("מצב איטי פעיל — המתן ${TdMessageFormatter.formatDuration(slowModeRemainingSec)}")
                                                         return@combinedClickable
                                                     }
-                                                    val textToSend = draftText
+                                                    val textToSend = draftState.value.text
                                                     if (activeEdit != null) {
                                                         val isCaption = activeEdit.media != null
-                                                        draftText = ""
+                                                        draftState.value = TextFieldValue()
                                                         editingMessage = null
                                                         onEditMessage(activeEdit.id, textToSend, isCaption)
                                                     } else {
                                                         val replyId = replyingTo?.id
-                                                        draftText = ""
+                                                        draftState.value = TextFieldValue()
                                                         replyingTo = null
                                                         onSendMessage(textToSend, replyId, false, 0)
                                                     }
                                                 },
                                                 onLongClick = {
-                                                    if (activeEdit == null && draftText.isNotBlank()) {
+                                                    if (activeEdit == null && draftHasText) {
                                                         showTextSendOptions = true
                                                     }
                                                 }
@@ -2186,7 +2201,7 @@ fun ChatDetailScreen(
                                             Icon(
                                                 imageVector = sendIcon,
                                                 contentDescription = if (activeEdit != null) "שמור עריכה" else "שלח",
-                                                tint = if (draftText.isNotBlank()) Color.White else activeThemePreset.accent,
+                                                tint = if (draftHasText) Color.White else activeThemePreset.accent,
                                                 modifier = Modifier
                                                     .size(21.dp)
                                                     .graphicsLayer {
@@ -2358,7 +2373,15 @@ fun ChatDetailScreen(
                             allowStickersAndGifs = perms.canSendOtherMessages,
                             initialTab = emojiPanelInitialTab,
                             initialStickerSetIdx = emojiPanelInitialSetIdx,
-                            onPickEmoji = { emoji -> draftText += emoji },
+                            onPickEmoji = { emoji ->
+                                val draft = draftState.value
+                                val start = draft.selection.min
+                                val end = draft.selection.max
+                                draftState.value = TextFieldValue(
+                                    text = draft.text.replaceRange(start, end, emoji),
+                                    selection = TextRange(start + emoji.length)
+                                )
+                            },
                             onPickSticker = { sticker ->
                                 if (slowModeBlocked) {
                                     onShowMessage("מצב איטי פעיל — המתן ${TdMessageFormatter.formatDuration(slowModeRemainingSec)}")
@@ -2420,7 +2443,7 @@ fun ChatDetailScreen(
                 text = "סכם צ׳אט",
                 onClick = {
                     showChatMenu = false
-                    onSummarizeChat()
+                    pendingChatAiTranslate = false
                 },
                 modifier = Modifier.testTag("chat_menu_ai_summarize")
             )
@@ -2428,7 +2451,7 @@ fun ChatDetailScreen(
                 text = "תרגם צ׳אט",
                 onClick = {
                     showChatMenu = false
-                    onTranslateChat()
+                    pendingChatAiTranslate = true
                 },
                 modifier = Modifier.testTag("chat_menu_ai_translate")
             )
@@ -2507,7 +2530,7 @@ fun ChatDetailScreen(
             onTakePhoto = {
                 val hasCam = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                 if (hasCam) {
-                    val file = File(context.cacheDir, "zix_cam_${System.currentTimeMillis()}.jpg")
+                    val file = TdMediaSaver.cameraCaptureFile(context, "zix_cam", "jpg")
                     val uri = TdMediaSaver.uriForFile(context, file)
                     pendingCameraUri = uri
                     takePhotoLauncher.launch(uri)
@@ -2519,7 +2542,7 @@ fun ChatDetailScreen(
                 val hasCam = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                 val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 if (hasCam && hasMic) {
-                    val file = File(context.cacheDir, "zix_vnote_${System.currentTimeMillis()}.mp4")
+                    val file = TdMediaSaver.cameraCaptureFile(context, "zix_vnote", "mp4")
                     val uri = TdMediaSaver.uriForFile(context, file)
                     pendingVideoUri = uri
                     captureVideoNoteLauncher.launch(uri)
@@ -2566,10 +2589,10 @@ fun ChatDetailScreen(
         TextSendOptionsDialog(
             onDismiss = { showTextSendOptions = false },
             onSendWithOptions = { silent, scheduleSec ->
-                val text = draftText
+                val text = draftState.value.text
                 val rid = replyingTo?.id
                 showTextSendOptions = false
-                draftText = ""
+                draftState.value = TextFieldValue()
                 replyingTo = null
                 onSendMessage(text, rid, silent, scheduleSec)
             }
@@ -2619,7 +2642,9 @@ fun ChatDetailScreen(
             capabilities = menuCaps,
             hasProtectedContent = chatAccess.hasProtectedContent,
             canReact = canReactInChat,
-            translationState = translationStates[menuMsg.id],
+            translationState = translationStates[
+                com.example.data.translate.TranslationStateKey(menuMsg.chatId, menuMsg.id)
+            ],
             animationsEnabled = animationsEnabled,
             onDismiss = {
                 actionMenuMessage = null
@@ -2634,7 +2659,9 @@ fun ChatDetailScreen(
                 replyingTo = menuMsg
             },
             onTranslate = { onTranslateMessage(menuMsg) },
-            onToggleHideTranslation = { onToggleTranslationVisibility(menuMsg.id) },
+            onToggleHideTranslation = {
+                onToggleTranslationVisibility(menuMsg.chatId, menuMsg.id)
+            },
             onCopy = {
                 clipboard.setText(AnnotatedString(menuMsg.text))
                 onShowMessage("הטקסט הועתק")
@@ -2643,7 +2670,7 @@ fun ChatDetailScreen(
             onEdit = {
                 replyingTo = null
                 editingMessage = menuMsg
-                draftText = menuMsg.text
+                draftState.value = TextFieldValue(menuMsg.text, TextRange(menuMsg.text.length))
             },
             onPinToggle = { onPinOrUnpinMessage(menuMsg.id, menuMsg.isPinned) },
             onDelete = { deleteConfirmIds = longArrayOf(menuMsg.id) to menuCaps.canDeleteForAll },
@@ -2697,6 +2724,49 @@ fun ChatDetailScreen(
                 onReportMessages(optionId, prompt.messageIds, note) { nextPrompt ->
                     reportPrompt = nextPrompt
                 }
+            }
+        )
+    }
+
+    pendingChatAiTranslate?.let { translate ->
+        AlertDialog(
+            onDismissRequest = { pendingChatAiTranslate = null },
+            containerColor = c.card,
+            title = {
+                Text(
+                    if (translate) "תרגום צ׳אט עם AI" else "סיכום צ׳אט עם AI",
+                    color = c.ink,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "טקסט ההודעות האחרונות בצ׳אט (בלי תמונות וקבצים) יישלח " +
+                        "לספק AI חיצוני לצורך ה" + (if (translate) "תרגום" else "סיכום") + ": " +
+                        "קודם ל-Gemini של Google, ואם הוא לא זמין — לספקים חינמיים " +
+                        "אחרים (OVH, LLM7, Kilo או Pollinations).\n\n" +
+                        "אל תשלח צ׳אט עם מידע רגיש שאינך רוצה שייצא מהמכשיר.",
+                    color = c.ink,
+                    fontSize = 14.5.sp,
+                    lineHeight = 21.sp
+                )
+            },
+            confirmButton = {
+                ZixGlassButton(
+                    text = "שלח",
+                    onClick = {
+                        pendingChatAiTranslate = null
+                        if (translate) onTranslateChat() else onSummarizeChat()
+                    },
+                    useBackdrop = false
+                )
+            },
+            dismissButton = {
+                ZixGlassButton(
+                    text = "ביטול",
+                    onClick = { pendingChatAiTranslate = null },
+                    useBackdrop = false
+                )
             }
         )
     }
@@ -2914,4 +2984,54 @@ private fun fetchAndSendLocation(
         }
     }
     onError("לא נמצא מיקום זמין — יש להפעיל GPS בהגדרות המכשיר")
+}
+
+/**
+ * The composer text field, isolated from the chat screen: it is
+ * the only composable that reads the draft state, so typing
+ * recomposes this field alone. [onSendByEnter] is refreshed via
+ * rememberUpdatedState; the parent recreates it whenever the
+ * values it captures (edit target, reply target, slow mode)
+ * change, because those are read in the parent's composition.
+ */
+@Composable
+private fun ComposerTextField(
+    draftState: MutableState<TextFieldValue>,
+    enabled: Boolean,
+    placeholder: String,
+    sendByEnter: Boolean,
+    onSendByEnter: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = LocalZixColors.current
+    val currentOnSendByEnter by rememberUpdatedState(onSendByEnter)
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (draftState.value.text.isEmpty()) {
+            Text(
+                text = placeholder,
+                color = c.mut,
+                style = MaterialTheme.typography.bodyLarge
+            )
+        }
+        BasicTextField(
+            value = draftState.value,
+            onValueChange = { if (enabled) draftState.value = it },
+            enabled = enabled,
+            maxLines = 4,
+            keyboardOptions = KeyboardOptions(
+                imeAction = if (sendByEnter) ImeAction.Send else ImeAction.Default
+            ),
+            keyboardActions = KeyboardActions(
+                onSend = { if (sendByEnter) currentOnSendByEnter() }
+            ),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink),
+            cursorBrush = SolidColor(c.ac),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("chat_message_input")
+        )
+    }
 }

@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -153,9 +154,25 @@ private val ZixChatActionExplanations = mapOf(
 // Messages survive rotation / process recreation as plain strings:
 // "U|HH:mm|text" for the user, "B|HH:mm|text" for the bot. The first two
 // fields have a fixed width, so the text itself may contain any character.
+// Saved-state cap: an unbounded history can blow the saved-state
+// bundle (TransactionTooLargeException) after a long conversation.
+// Keep the greeting plus the most recent messages, and trim any
+// single huge message in the saved copy.
+private const val ZIX_AI_MAX_SAVED_MESSAGES = 100
+private const val ZIX_AI_MAX_SAVED_MESSAGE_CHARS = 8_000
+
+private fun zixCapSavedMessages(messages: List<String>): List<String> {
+    val capped = if (messages.size <= ZIX_AI_MAX_SAVED_MESSAGES) {
+        messages
+    } else {
+        listOf(messages.first()) + messages.takeLast(ZIX_AI_MAX_SAVED_MESSAGES - 1)
+    }
+    return capped.map { it.take(ZIX_AI_MAX_SAVED_MESSAGE_CHARS) }
+}
+
 private val ZixMessagesSaver = listSaver<List<String>, String>(
-    save = { it },
-    restore = { it }
+    save = { zixCapSavedMessages(it) },
+    restore = { zixCapSavedMessages(it) }
 )
 
 private fun zixEncodeMessage(fromUser: Boolean, time: String, text: String): String =
@@ -256,14 +273,18 @@ fun ZixAiChatScreen(
         if (text.isEmpty()) return
         val chatActionExplanation = ZixChatActionExplanations[text]
         if (chatActionExplanation != null) {
-            encodedMessages = encodedMessages +
-                zixEncodeMessage(true, zixNowTime(), text) +
-                zixEncodeMessage(false, zixNowTime(), chatActionExplanation)
+            encodedMessages = zixCapSavedMessages(
+                encodedMessages +
+                    zixEncodeMessage(true, zixNowTime(), text) +
+                    zixEncodeMessage(false, zixNowTime(), chatActionExplanation)
+            )
             return
         }
         val rotationSnapshot = rotation
         rotation += 1
-        val updated = encodedMessages + zixEncodeMessage(true, zixNowTime(), text)
+        val updated = zixCapSavedMessages(
+            encodedMessages + zixEncodeMessage(true, zixNowTime(), text)
+        )
         encodedMessages = updated
         // The model gets the system prompt plus the last 12 messages of
         // the conversation, without the opening greeting.
@@ -278,8 +299,9 @@ fun ZixAiChatScreen(
             try {
                 val reply = withContext(Dispatchers.IO) { zixRemoteReply(history, botProfile.personality) }
                     ?: zixLocalReply(text, rotationSnapshot)
-                encodedMessages =
+                encodedMessages = zixCapSavedMessages(
                     encodedMessages + zixEncodeMessage(false, zixNowTime(), reply)
+                )
             } finally {
                 pendingReplies = (pendingReplies - 1).coerceAtLeast(0)
             }
@@ -459,7 +481,21 @@ fun ZixAiChatScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Disclosure before sending: the text goes to an
+                    // external AI provider, not only on-device.
+                    Text(
+                        text = "ההודעות נשלחות לספק AI חיצוני (Gemini של Google, ובגיבוי OVH / LLM7 / Kilo / Pollinations)",
+                        color = c.mut,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     // Pill composer + round send button.
                     Row(

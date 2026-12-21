@@ -127,6 +127,12 @@ class MainActivity : FragmentActivity() {
     var pendingSilverLink by mutableStateOf<String?>(null)
         private set
 
+    /** Clears the referral link after it was handed to the ViewModel, so
+     *  the same link tapped again later is delivered again. */
+    fun consumePendingSilverLink() {
+        pendingSilverLink = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingSilverLink = intent?.dataString
@@ -236,6 +242,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     LaunchedEffect(pendingSilverLink) {
         if (!pendingSilverLink.isNullOrBlank()) {
             viewModel.onSilverDeepLink(pendingSilverLink)
+            (activity as? MainActivity)?.consumePendingSilverLink()
         }
     }
 
@@ -261,8 +268,10 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
     val latestUpdate = remember(appUpdates) {
         ZixFirebaseRulesHelper.selectLatestUpdate(appUpdates)
     }
-    val isMandatoryUpdateBlocked = remember(latestUpdate) {
-        ZixFirebaseRulesHelper.isMandatoryUpdateBlocked(latestUpdate, BuildConfig.VERSION_CODE)
+    // Any mandatory doc newer than the installed build blocks, even
+    // when a newer optional doc is the latest one (see helper).
+    val isMandatoryUpdateBlocked = remember(appUpdates) {
+        ZixFirebaseRulesHelper.hasMandatoryUpdateBlocked(appUpdates, BuildConfig.VERSION_CODE)
     }
     val isOptionalUpdatePromptVisible = remember(
         latestUpdate, dismissedOptionalUpdateVersionCode
@@ -312,7 +321,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
         state.chats,
         state.archivedChats,
         state.selectedChatFilter,
-        state.chatsSearchQuery
+        state.chatsSearchQuery,
+        state.prefs.hiddenChatIds
     ) { state.filteredChats }
     val filteredContacts = remember(state.contacts, state.contactsSearchQuery) {
         state.filteredContacts
@@ -549,6 +559,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         onEnterCode = viewModel::enterSilverReferralCode,
                         onRequestPayment = viewModel::requestSilverPayment,
                         onRefresh = viewModel::refreshSilverAccess,
+                        onCheckPaidPhone = viewModel::checkSilverPaidPhone,
                         onAdminSignIn = { viewModel.signInGoogleForAdmin(activity) }
                     )
                 } else {
@@ -1354,7 +1365,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         onOpenUnknownSourcesSettings = { viewModel.openUnknownSourcesSettings(appContext) },
                         onOpenExternalLink = openExternalUrl
                     )
-                } else if (isOptionalUpdatePromptVisible && latestUpdate != null) {
+                } else if (!isMandatoryUpdateBlocked && isOptionalUpdatePromptVisible && latestUpdate != null) {
                     OptionalUpdateDialog(
                         update = latestUpdate,
                         downloadState = updateDownloadState,
@@ -1412,6 +1423,25 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                         text = nextPendingAlert.body
                     )
                 }
+            }
+
+            // Mandatory update also before Telegram login: a user stuck
+            // at the login/Google/silver gate must still be able to
+            // install the fix instead of being locked out by the gate
+            // the update was published to repair. (When logged in, the
+            // overlay chain above already shows it, after the PIN lock.)
+            if (state.authState !is AuthUiState.Ready &&
+                isMandatoryUpdateBlocked && latestUpdate != null
+            ) {
+                MandatoryUpdateOverlay(
+                    update = latestUpdate,
+                    downloadState = updateDownloadState,
+                    onStartDownload = { viewModel.downloadAndInstallUpdate(latestUpdate) },
+                    onCancelDownload = viewModel::cancelUpdateDownload,
+                    onRetryPendingInstall = viewModel::retryPendingApkInstall,
+                    onOpenUnknownSourcesSettings = { viewModel.openUnknownSourcesSettings(appContext) },
+                    onOpenExternalLink = openExternalUrl
+                )
             }
 
             // Snackbar notifications

@@ -1678,37 +1678,31 @@ private fun LiquidGlassAppearanceCard(
             }
         }
 
+        // Preview locally while dragging; persist only on drag end so
+        // every finger move is not a DataStore write + root recompose.
         LiquidGlassSliderRow(
             label = "עוצמה כללית",
             value = intensity,
-            onValueChange = {
-                intensity = it
-                onSetGlassIntensity(it)
-            }
+            onValueChange = { intensity = it },
+            onValueChangeFinished = { onSetGlassIntensity(intensity) }
         )
         LiquidGlassSliderRow(
             label = "שבירת אור",
             value = refraction,
-            onValueChange = {
-                refraction = it
-                onSetGlassRefraction(it)
-            }
+            onValueChange = { refraction = it },
+            onValueChangeFinished = { onSetGlassRefraction(refraction) }
         )
         LiquidGlassSliderRow(
             label = "טשטוש",
             value = blur,
-            onValueChange = {
-                blur = it
-                onSetGlassBlur(it)
-            }
+            onValueChange = { blur = it },
+            onValueChangeFinished = { onSetGlassBlur(blur) }
         )
         LiquidGlassSliderRow(
             label = "הברקת שוליים",
             value = rim,
-            onValueChange = {
-                rim = it
-                onSetGlassRim(it)
-            }
+            onValueChange = { rim = it },
+            onValueChangeFinished = { onSetGlassRim(rim) }
         )
 
         Text(
@@ -1741,7 +1735,8 @@ private fun LiquidGlassAppearanceCard(
 private fun LiquidGlassSliderRow(
     label: String,
     value: Float,
-    onValueChange: (Float) -> Unit
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: (() -> Unit)? = null
 ) {
     val c = LocalZixColors.current
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1762,6 +1757,7 @@ private fun LiquidGlassSliderRow(
     ZixGlassSlider(
         value = value,
         onValueChange = onValueChange,
-        valueRange = 0f..1.5f
+        valueRange = 0f..1.5f,
+        onValueChangeFinished = onValueChangeFinished
     )
 }

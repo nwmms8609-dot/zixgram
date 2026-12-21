@@ -14,7 +14,9 @@ val ZixAccentBlueBright = Color(0xFF2AABEE)
 val ZixBgLight = Color(0xFFF0F2F5)
 val ZixCardLight = Color(0xFFFFFFFF)
 val ZixInkLight = Color(0xFF000000)
-val ZixMutLight = Color(0xFF707579)
+// Darkened from #707579 (4.15:1 on the light bg) so secondary
+// text clears 4.5:1 in light mode; dark mode keeps ZixMutDark.
+val ZixMutLight = Color(0xFF5F6468)
 val ZixGlassLight = Color(0xF2FFFFFF)
 val ZixGlassBorderLight = Color(0xFFE6E8EB)
 val ZixShadowLight = Color(0x14000000)
@@ -45,6 +47,11 @@ val ZixSelectedTextDark = Color(0xFF6AB3F3)
 
 val ZixDangerRed = Color(0xFFDC4D5C)
 val ZixSuccessGreen = Color(0xFF3DAE5A)
+// Light-mode text variants: the bright versions are ~4:1 / 2.8:1
+// as small text on white; these clear 4.5:1. Fills/dots keep the
+// bright colours above.
+val ZixDangerRedLight = Color(0xFFBB414E)
+val ZixSuccessGreenLight = Color(0xFF2C7D41)
 val ZixAmber = Color(0xFFE09A2C)
 val ZixPurple = Color(0xFF8A62D6)
 val ZixTeal = Color(0xFF2AA8A0)
@@ -117,13 +124,46 @@ val ZixChatWallpaperPresets = listOf(
     ChatWallpaperPreset(5, "סגול כהה", listOf(Color(0xFF17141F), Color(0xFF17141F)), listOf(Color(0xFFE6E1F2), Color(0xFFE6E1F2)))
 )
 
+/**
+ * Light-mode readable variant of an accent colour. The bright
+ * accents (Telegram blue #2AABEE is 2.6:1, amber/emerald presets
+ * similar) fail as small text on white and behind white text on
+ * filled bubbles/buttons/chips. Darken in small steps until the
+ * colour clears 4.5:1 against white; colours that already pass
+ * (indigo) are returned unchanged. Dark mode never calls this.
+ */
+fun zixReadableOnLight(color: Color): Color {
+    fun luminance(c: Color): Double {
+        fun channel(v: Float): Double {
+            val s = v.toDouble()
+            return if (s <= 0.03928) s / 12.92
+            else Math.pow((s + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(c.red) +
+            0.7152 * channel(c.green) +
+            0.0722 * channel(c.blue)
+    }
+    var result = color
+    repeat(16) {
+        // Contrast against white: (1.0 + 0.05) / (L + 0.05).
+        if (1.05 / (luminance(result) + 0.05) >= 4.5) return result
+        result = Color(
+            red = result.red * 0.92f,
+            green = result.green * 0.92f,
+            blue = result.blue * 0.92f,
+            alpha = result.alpha
+        )
+    }
+    return result
+}
+
 fun lightZixColors(accent: Color = ZixAccentBlue): ZixColors = ZixColors(
     bg = ZixBgLight,
     card = ZixCardLight,
     ink = ZixInkLight,
     mut = ZixMutLight,
-    ac = accent,
-    acs = accent.copy(alpha = 0.18f),
+    ac = zixReadableOnLight(accent),
+    acs = zixReadableOnLight(accent).copy(alpha = 0.18f),
     gl = ZixGlassLight,
     gb = ZixGlassBorderLight,
     sh = ZixShadowLight,

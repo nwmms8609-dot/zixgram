@@ -142,8 +142,7 @@ class TdLibRepository private constructor(
     @Volatile
     internal var myUserId: Long = 0L
 
-    @Volatile
-    private var lastLoadedChatCount: Int = 0
+    private val loadChatsInFlight = AtomicBoolean(false)
 
     @Volatile
     private var tdAuthState: TdApi.AuthorizationState? = null
@@ -1716,14 +1715,24 @@ class TdLibRepository private constructor(
         }
     }
 
+    /**
+     * Loads the next batch of main-list chats. Startup prefetches
+     * automatically up to ~200 chats; beyond that each call loads
+     * exactly one more batch, driven by scrolling near the end of
+     * the list (ChatsScreen), so accounts with more than 200 chats
+     * can reach the rest without loading everything up front.
+     * Concurrent calls collapse into the one already in flight.
+     */
     fun loadChats(limit: Int = 60) {
+        if (!loadChatsInFlight.compareAndSet(false, true)) return
+        val countBefore = chatsMap.size
         _isLoadingChats.value = true
         client.send(TdApi.LoadChats(TdApi.ChatListMain(), limit)) { result ->
+            loadChatsInFlight.set(false)
             _isLoadingChats.value = false
             if (result is TdApi.Ok) {
                 val countNow = chatsMap.size
-                if (countNow > lastLoadedChatCount && countNow < 200) {
-                    lastLoadedChatCount = countNow
+                if (countNow > countBefore && countNow < 200) {
                     loadChats(limit)
                 }
             }

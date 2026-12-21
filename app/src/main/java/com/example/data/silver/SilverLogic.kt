@@ -152,6 +152,8 @@ object SilverLogic {
             // simply not have been flipped to REFERRALS yet.
             SilverAccess.REFERRALS,
             SilverAccess.NONE -> referralCount >= NEEDED_REFERRALS
+            // Explicit revocation wins over everything, referrals too.
+            SilverAccess.REVOKED -> false
         }
 
     /**

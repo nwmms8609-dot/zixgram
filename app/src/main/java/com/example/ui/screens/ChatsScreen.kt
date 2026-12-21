@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -64,6 +65,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -109,6 +111,7 @@ import com.example.ui.components.ZixGlassRecipe
 import com.example.ui.components.rememberZixBackdropState
 import com.example.ui.components.zixBackdropSource
 import com.example.ui.components.zixGlassContainerColor
+import com.example.ui.components.zixExpandedTouchHeight
 import com.example.ui.components.zixPressScale
 import com.example.ui.components.ZixAnim
 import com.example.ui.components.zixRipple
@@ -191,8 +194,39 @@ fun ChatsScreen(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val chatsBackdrop = rememberZixBackdropState()
+
+    // Load the next batch of chats when scrolling near the end of
+    // the loaded list (the repository prefetches ~200 at startup;
+    // without this, chats beyond that were unreachable except by
+    // manual refresh). Main-list filters only: archive/folder
+    // lists load separately. Keyed on chats.size as well so a
+    // landed batch re-checks while still near the end; when the
+    // server has no more, size stops changing and this settles.
+    val chatsListState = rememberLazyListState()
+    val nearChatsEnd by remember {
+        derivedStateOf {
+            val lastVisible = chatsListState.layoutInfo.visibleItemsInfo
+                .lastOrNull()?.index ?: 0
+            val total = chatsListState.layoutInfo.totalItemsCount
+            total > 0 && lastVisible >= total - 12
+        }
+    }
+    val mainListFilter = selectedFilter is ChatListFilter.All ||
+        selectedFilter is ChatListFilter.People ||
+        selectedFilter is ChatListFilter.Groups ||
+        selectedFilter is ChatListFilter.Channels ||
+        selectedFilter is ChatListFilter.Unread
+    LaunchedEffect(nearChatsEnd, chats.size, mainListFilter, searchQuery) {
+        if (nearChatsEnd && mainListFilter && searchQuery.isBlank() &&
+            !searchActive && chats.isNotEmpty()
+        ) {
+            onLoadMore()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
+        state = chatsListState,
         modifier = Modifier.fillMaxSize().zixBackdropSource(chatsBackdrop),
         contentPadding = PaddingValues(
             start = 0.dp,
@@ -621,7 +655,8 @@ fun ChatsScreen(
                                 recipe = ZixGlassRecipe.Button,
                                 tint = zixGlassContainerColor(c.isDark),
                                 sheenAlpha = if (c.isDark) 0.14f else 0.35f,
-                                rimAlpha = if (c.isDark) 0.34f else 0.65f
+                                rimAlpha = if (c.isDark) 0.34f else 0.65f,
+                                readableLightTint = !c.isDark
                             )
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -725,7 +760,8 @@ fun ChatsScreen(
                                     color = if (connectionState == "ConnectionStateWaitingForNetwork") ZixDangerRed else c.ac,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -1224,42 +1260,53 @@ private fun FilterChipTab(
         },
         label = "filterChipTextColor"
     )
-    Box(
-        modifier = modifier
-            .height(34.dp)
-            .zixPressScale(chipInteraction)
-            .then(
-                if (selected) {
-                    Modifier.zixGlass(
-                        shape = ContinuousCapsule,
-                        useBackdrop = true,
-                        recipe = ZixGlassRecipe.Indicator,
-                        tint = c.ac.copy(alpha = if (c.isDark) 0.14f else 0.10f),
-                        sheenAlpha = 0.30f,
-                        rimAlpha = 0.55f,
-                        scrimAlpha = if (c.isDark) 0.24f else 0.08f,
-                        dark = c.isDark
+    // Visual chip stays 34dp; the clickable area is 44dp tall,
+    // overflowing into the capsule's 6dp padding top and bottom.
+    Box(modifier = modifier.zixExpandedTouchHeight(34.dp)) {
+        Box(
+            modifier = Modifier
+                .height(44.dp)
+                .clickable(
+                    interactionSource = chipInteraction,
+                    indication = null,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .height(34.dp)
+                    .zixPressScale(chipInteraction)
+                    .then(
+                        if (selected) {
+                            Modifier.zixGlass(
+                                shape = ContinuousCapsule,
+                                useBackdrop = true,
+                                recipe = ZixGlassRecipe.Indicator,
+                                tint = c.ac.copy(alpha = if (c.isDark) 0.14f else 0.10f),
+                                sheenAlpha = 0.30f,
+                                rimAlpha = 0.55f,
+                                scrimAlpha = if (c.isDark) 0.24f else 0.08f,
+                                dark = c.isDark
+                            )
+                        } else {
+                            Modifier
+                        }
                     )
-                } else {
-                    Modifier
-                }
-            )
-            .clickable(
-                interactionSource = chipInteraction,
-                indication = null,
-                onClick = onClick
-            )
-            .padding(horizontal = 13.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = title,
-            color = textColor,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            fontSize = 13.5.sp,
-            maxLines = 1,
-            softWrap = false
-        )
+                    .padding(horizontal = 13.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = title,
+                    color = textColor,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 13.5.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

@@ -5,7 +5,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -18,9 +20,7 @@ import kotlinx.coroutines.withContext
 import com.example.data.firebase.AppUpdateDoc
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 
 sealed interface UpdateDownloadState {
@@ -98,40 +98,38 @@ class ApkUpdateInstaller(context: Context) {
                 updatesDir.listFiles()?.forEach { old -> old.delete() }
                 val outFile = File(updatesDir, "zixgram_update_v${update.versionCode}.apk")
 
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15_000
-                    readTimeout = 30_000
-                    instanceFollowRedirects = true
-                }
+                // HTTPS only (every redirect hop re-checked) and a
+                // hard size cap: a bad/compromised update link must
+                // not feed the installer arbitrary bytes.
+                val conn = ApkMetadataReader.openHttpsConnection(
+                    urlStr, connectTimeoutMs = 15_000, readTimeoutMs = 30_000
+                )
                 try {
                     val responseCode = conn.responseCode
                     if (responseCode !in 200..299) {
                         throw IllegalStateException("HTTP $responseCode")
                     }
+                    require(conn.contentLengthLong <= ApkMetadataReader.MAX_APK_BYTES) {
+                        "קובץ העדכון גדול מדי"
+                    }
                     val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: update.fileSizeBytes
-                    var downloaded = 0L
-                    val buf = ByteArray(16 * 1024)
                     conn.inputStream.use { input ->
-                        FileOutputStream(outFile).use { output ->
-                            while (true) {
-                                if (cancelRequested.get()) {
-                                    throw CancellationException("Download cancelled")
-                                }
-                                val read = input.read(buf)
-                                if (read == -1) break
-                                output.write(buf, 0, read)
-                                downloaded += read
-                                val prog = if (totalBytes > 0L) {
-                                    (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                                } else {
-                                    0f
-                                }
-                                _state.value = UpdateDownloadState.Downloading(prog, downloaded)
+                        ApkMetadataReader.copyWithCap(input, outFile) { downloaded ->
+                            if (cancelRequested.get()) {
+                                throw CancellationException("Download cancelled")
                             }
-                            output.flush()
+                            val prog = if (totalBytes > 0L) {
+                                (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                            _state.value = UpdateDownloadState.Downloading(prog, downloaded)
                         }
                     }
                     outFile
+                } catch (t: Throwable) {
+                    outFile.delete()
+                    throw t
                 } finally {
                     conn.disconnect()
                 }
@@ -144,7 +142,7 @@ class ApkUpdateInstaller(context: Context) {
             return
         }
 
-        triggerInstall(apkFile.absolutePath)
+        triggerInstall(apkFile.absolutePath, expectedVersionCode = update.versionCode)
     }
 
     fun cancelDownload() {
@@ -153,7 +151,7 @@ class ApkUpdateInstaller(context: Context) {
     }
 
     suspend fun retryPendingInstall(apkPath: String) {
-        triggerInstall(apkPath)
+        triggerInstall(apkPath, expectedVersionCode = null)
     }
 
     fun openUnknownSourcesSettingsIntent(): Intent {
@@ -167,10 +165,23 @@ class ApkUpdateInstaller(context: Context) {
         }
     }
 
-    private suspend fun triggerInstall(apkPath: String) {
+    private suspend fun triggerInstall(apkPath: String, expectedVersionCode: Long?) {
         val file = File(apkPath)
         if (!file.exists() || file.length() <= 0L) {
             _state.value = UpdateDownloadState.Error("קובץ ההתקנה לא נמצא במכשיר.")
+            return
+        }
+        // Verify BEFORE handing anything to the system installer:
+        // the file must really be this app, newer than the installed
+        // build (and exactly the published version when known), and
+        // signed with the same certificate as the installed app.
+        // Android would reject a mismatch anyway, but only after the
+        // user went through the install prompts.
+        val verifyError = withContext(Dispatchers.IO) {
+            verifyApk(file, expectedVersionCode)
+        }
+        if (verifyError != null) {
+            _state.value = UpdateDownloadState.Error(verifyError)
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -212,6 +223,90 @@ class ApkUpdateInstaller(context: Context) {
                 "שגיאה בהפעלת ההתקנה: ${installRes.exceptionOrNull()?.localizedMessage}"
             )
         }
+    }
+
+    /** Null when [file] is a valid update for this app, else a Hebrew error. */
+    private fun verifyApk(file: File, expectedVersionCode: Long?): String? {
+        if (file.length() > ApkMetadataReader.MAX_APK_BYTES) {
+            return "קובץ העדכון גדול מדי ולא יותקן."
+        }
+        val pm = appContext.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val archive: PackageInfo = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(
+                    file.absolutePath,
+                    PackageManager.PackageInfoFlags.of(flags.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageArchiveInfo(file.absolutePath, flags)
+            }
+        } catch (t: Throwable) {
+            null
+        } ?: return "קובץ העדכון אינו APK תקין ולא יותקן."
+        if (archive.packageName != appContext.packageName) {
+            return "קובץ העדכון אינו של 2ixgram ולא יותקן."
+        }
+        val archiveCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            archive.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            archive.versionCode.toLong()
+        }
+        val installed: PackageInfo = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(
+                    appContext.packageName,
+                    PackageManager.PackageInfoFlags.of(flags.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(appContext.packageName, flags)
+            }
+        } catch (t: Throwable) {
+            return "לא ניתן לאמת את העדכון מול הגרסה המותקנת."
+        }
+        val installedCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            installed.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            installed.versionCode.toLong()
+        }
+        if (archiveCode <= installedCode) {
+            return "קובץ העדכון (גרסה $archiveCode) אינו חדש מהמותקן ($installedCode) ולא יותקן."
+        }
+        if (expectedVersionCode != null && expectedVersionCode > 0L &&
+            archiveCode != expectedVersionCode
+        ) {
+            return "קובץ העדכון (גרסה $archiveCode) אינו הגרסה שפורסמה ($expectedVersionCode) ולא יותקן."
+        }
+        val archiveCerts = signingCertHashes(archive)
+        val installedCerts = signingCertHashes(installed)
+        if (archiveCerts.isEmpty() || installedCerts.isEmpty() ||
+            archiveCerts != installedCerts
+        ) {
+            return "חתימת קובץ העדכון אינה תואמת לגרסה המותקנת ולא תותקן."
+        }
+        return null
+    }
+
+    private fun signingCertHashes(info: PackageInfo): Set<String> {
+        val certBytes: List<ByteArray> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners?.map { it.toByteArray() }.orEmpty()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures?.map { it.toByteArray() }.orEmpty()
+        }
+        return certBytes.map { bytes ->
+            MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     private fun ensureReceiverRegistered() {

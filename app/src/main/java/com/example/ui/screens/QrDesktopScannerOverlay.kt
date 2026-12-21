@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.util.Size
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -8,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -156,13 +159,31 @@ fun QrDesktopScannerOverlay(
                                 val preview = Preview.Builder().build().also {
                                     it.setSurfaceProvider(previewView.surfaceProvider)
                                 }
+                                // Cap analysis at 720p and decode at
+                                // most ~7 frames/sec: full-resolution
+                                // frames decoded back-to-back were
+                                // pure heat/battery for a QR code
+                                // that reads fine at 720p.
+                                var lastDecodeMs = 0L
                                 val analysis = ImageAnalysis.Builder()
                                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                    .setResolutionSelector(
+                                        ResolutionSelector.Builder()
+                                            .setResolutionStrategy(
+                                                ResolutionStrategy(
+                                                    Size(1280, 720),
+                                                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                                                )
+                                            )
+                                            .build()
+                                    )
                                     .build()
                                     .also { imageAnalysis ->
                                         imageAnalysis.setAnalyzer(analyzerExecutor) { image ->
                                             try {
-                                                if (detectedLink == null) {
+                                                val nowMs = System.currentTimeMillis()
+                                                if (detectedLink == null && nowMs - lastDecodeMs >= 140L) {
+                                                    lastDecodeMs = nowMs
                                                     val plane = image.planes.firstOrNull()
                                                     if (plane != null) {
                                                         val buffer = plane.buffer

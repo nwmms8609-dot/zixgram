@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.ZixTab
 import com.example.ui.theme.LocalZixColors
 import com.example.ui.theme.ZixDangerRed
+import com.example.ui.theme.ZixDangerRedLight
 import kotlin.math.roundToInt
 
 /**
@@ -186,7 +187,11 @@ private fun zixGlassTint(style: ZixGlassButtonStyle, useBackdrop: Boolean): Colo
     val c = LocalZixColors.current
     return when (style) {
         ZixGlassButtonStyle.Accent -> c.ac.copy(alpha = 0.82f)
-        ZixGlassButtonStyle.Destructive -> ZixDangerRed.copy(alpha = 0.85f)
+        // White label on this fill: the bright red is ~4:1 before
+        // the 0.85 alpha lightens it further, so light mode uses
+        // the darker readable red.
+        ZixGlassButtonStyle.Destructive ->
+            (if (c.isDark) ZixDangerRed else ZixDangerRedLight).copy(alpha = 0.92f)
         ZixGlassButtonStyle.Clear -> zixGlassContainerColor(c.isDark)
             .copy(alpha = 0.22f)
         ZixGlassButtonStyle.Regular -> when {
@@ -231,7 +236,7 @@ private fun Modifier.zixGlassInteractiveSurface(
         label = "zixGlassRimGlow"
     )
     return this
-        .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+        .graphicsLayer { alpha = if (enabled) 1f else 0.58f }
         .zixGlassPressInflate(interactionSource, if (enabled) pressedScale else 1f)
         .shadow(
             elevation = shadowElevation,
@@ -398,7 +403,24 @@ fun ZixGlassIconButton(
     } else {
         zixGlassTint(ZixGlassButtonStyle.Regular, useBackdrop)
     }
-    Box(modifier = modifier.minimumInteractiveComponentSize()) {
+    // The clickable lives on the outer 48dp box, not the visual
+    // circle: minimumInteractiveComponentSize only expands layout,
+    // so a clickable on the inner 36-40dp circle kept the small
+    // touch target (and, uncentered, pooled the extra space at
+    // the bottom-end corner, off the visible button).
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center
+    ) {
         Box(
             modifier = Modifier
                 .size(size.coerceAtLeast(36.dp))
@@ -410,15 +432,7 @@ fun ZixGlassIconButton(
                     pressedScale = 1.10f,
                     useBackdrop = useBackdrop,
                     backdrop = backdrop
-                )
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    enabled = enabled,
-                    role = Role.Button,
-                    onClick = onClick
-                )
-                .semantics { this.contentDescription = contentDescription },
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -721,7 +735,7 @@ fun ZixGlassSwitch(
 ) {
     Box(
         modifier = modifier
-            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.58f }
             .then(
                 if (enabled) {
                     Modifier
@@ -847,7 +861,7 @@ fun ZixGlassSlider(
         modifier = modifier
             .fillMaxWidth()
             .height(44.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.58f }
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(
                     current = value.coerceIn(valueRange.start, valueRange.endInclusive),
@@ -1084,7 +1098,7 @@ fun ZixGlassSegmented(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.58f }
             .zixGlassSurface(
                 shape = shape,
                 tint = zixGlassTint(ZixGlassButtonStyle.Regular, useBackdrop),

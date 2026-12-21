@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  FileProvider scope, narrowed: only TDLib-downloaded media (share /
+  open externally) and camera captures may be handed to other apps.
+  The TDLib database, preferences and the rest of files/cache are
+  NOT shareable. Camera captures live in cache/zix_camera (see
+  TdMediaSaver.cameraCaptureFile).
+-->
 <paths>
-    <files-path name="tdlib_files" path="." />
-    <cache-path name="zix_cache" path="." />
-    <external-cache-path name="zix_ext_cache" path="." />
+    <files-path name="tdlib_media" path="tdlib/files/" />
+    <files-path name="tdlib_media_account2" path="tdlib_account2/files/" />
+    <files-path name="tdlib_media_account3" path="tdlib_account3/files/" />
+    <cache-path name="zix_camera" path="zix_camera/" />
 </paths>

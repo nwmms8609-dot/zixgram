@@ -253,14 +253,14 @@ fun MessageBubbleRow(
                         sheenAlpha = if (c.isDark) 0.16f else 0.35f,
                         rimAlpha = if (c.isDark) 0.38f else 0.65f
                     )
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 quickReactionEmojis.take(7).forEach { emoji ->
                     val alreadyChosen = message.reactions.any { it.emoji == emoji && it.isChosen }
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(if (alreadyChosen) themePreset.accent.copy(alpha = 0.22f) else Color.Transparent)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = zixRipple(c.ink.copy(alpha = 0.10f))) {
@@ -1042,7 +1042,7 @@ private fun MediaBubbleContent(
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(36.dp)
                                     .clip(CircleShape)
                                     .background(Color.White.copy(alpha = 0.22f))
                                     .clickable(onClick = onCancelUpload),
@@ -1052,7 +1052,7 @@ private fun MediaBubbleContent(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "בטל העלאה",
                                     tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -1107,7 +1107,7 @@ private fun MediaBubbleContent(
                     if (media.isUploading) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .fillMaxSize()
                                 .clickable(onClick = onCancelUpload),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1349,7 +1349,7 @@ private fun MediaBubbleContent(
                 if (media.isUploading) {
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.22f))
                             .clickable(onClick = onCancelUpload)
@@ -1360,7 +1360,7 @@ private fun MediaBubbleContent(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "בטל העלאה",
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }

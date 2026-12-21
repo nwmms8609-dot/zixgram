@@ -24,19 +24,18 @@ fun handleFirestoreError(
         .filterIsInstance<FirebaseFirestoreException>()
         .firstOrNull()
     val codeStr = fsEx?.code?.name ?: exception::class.simpleName ?: "UNKNOWN"
-    val rawMessage = fsEx?.message ?: exception.localizedMessage ?: exception.message ?: "Unknown error"
 
+    // Log only the error code + operation. The uid, document path
+    // (which embeds telegram ids) and raw server message stay out of
+    // logcat, including in release builds.
     val diagnosticPayload = buildString {
         append("{")
-        append("\"error\":\"").append(rawMessage.replace("\"", "'")).append("\",")
         append("\"code\":\"").append(codeStr).append("\",")
         append("\"operationType\":\"").append(operationType.name.lowercase()).append("\",")
-        append("\"path\":\"").append((path ?: "").replace("\"", "'")).append("\",")
-        append("\"hasUser\":").append(user != null).append(",")
-        append("\"uid\":\"").append(user?.uid.orEmpty()).append("\"")
+        append("\"hasUser\":").append(user != null)
         append("}")
     }
-    Log.e("ZixFirestoreError", diagnosticPayload, exception)
+    Log.e("ZixFirestoreError", diagnosticPayload)
     return friendlyFirestoreErrorHebrew(exception)
 }
 

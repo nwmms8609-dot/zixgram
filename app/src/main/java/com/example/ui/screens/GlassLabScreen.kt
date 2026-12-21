@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -109,6 +110,10 @@ fun GlassLabScreen(
     onSelectTab: (ZixTab) -> Unit = {}
 ) {
     val c = LocalZixColors.current
+    // System back closes the lab instead of leaving the app.
+    if (onBack != null) {
+        BackHandler { onBack() }
+    }
     val backdrop = rememberZixBackdropState()
     var darkBackdrop by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf(0) } // 0 = lab, 1 = coverage

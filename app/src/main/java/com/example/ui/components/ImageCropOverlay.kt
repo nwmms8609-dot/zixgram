@@ -98,9 +98,19 @@ fun ImageCropOverlay(
         }
     }
 
-    val displayBitmap = remember(sourceBitmap, rotationDeg) {
-        val bmp = sourceBitmap ?: return@remember null
-        if (rotationDeg % 360 == 0) bmp else rotateBitmap(bmp, rotationDeg.toFloat())
+    // Rotation of a full-size bitmap runs on a background dispatcher;
+    // the previous bitmap stays on screen until the rotated one is
+    // ready instead of freezing the UI thread on every tap.
+    var displayBitmap by remember(sourceUri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(sourceBitmap, rotationDeg) {
+        val bmp = sourceBitmap ?: return@LaunchedEffect
+        displayBitmap = if (rotationDeg % 360 == 0) {
+            bmp
+        } else {
+            withContext(Dispatchers.Default) {
+                rotateBitmap(bmp, rotationDeg.toFloat())
+            }
+        }
     }
 
     Box(

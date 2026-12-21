@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.Settings
 import android.util.Log
 import com.example.data.firebase.ZixFirebaseRepository
+import com.example.data.firebase.retryFirestoreListener
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import kotlinx.coroutines.CancellationException
@@ -86,44 +87,60 @@ class SilverRepository(
 
     // ----------------------------------------------------------------- user
 
-    suspend fun fetchUser(tgId: Long): SilverUserDoc? {
-        if (tgId <= 0L) return null
-        val fs = firebaseRepo.firestoreOrNull() ?: return null
+    /**
+     * Like [fetchUser] but a network/server failure is a [Result.failure],
+     * not "user does not exist" — the gate must not lock a payer out
+     * (or mark the access decision as final) on a weak connection.
+     */
+    suspend fun fetchUserResult(tgId: Long): Result<SilverUserDoc?> {
+        if (tgId <= 0L) return Result.success(null)
+        val fs = firebaseRepo.firestoreOrNull()
+            ?: return failure("השרת לא זמין כרגע")
         ensureActor()
         return try {
             val snap = fs.collection(USERS).document(tgId.toString()).get().await()
-            if (snap.exists()) parseUser(snap) else null
+            Result.success(if (snap.exists()) parseUser(snap) else null)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             Log.w(TAG, "fetchUser failed", t)
-            null
+            Result.failure(t)
         }
     }
+
+    suspend fun fetchUser(tgId: Long): SilverUserDoc? =
+        fetchUserResult(tgId).getOrNull()
 
     /**
      * True when [phoneRaw] belongs to an approved subscriber
      * (`silver_subscribers/{phoneHash}` with a granted access). This is
      * what makes a paid phone recognised after an update, reinstall or
      * Telegram account switch, without entering or paying again.
+     * [Result.failure] on network/server error — not "not a subscriber".
      */
-    suspend fun isSubscriberPhone(phoneRaw: String): Boolean {
+    suspend fun isSubscriberPhoneResult(phoneRaw: String): Result<Boolean> {
         val hash = SilverLogic.phoneHash(SilverLogic.normalizePhone(phoneRaw))
-        if (hash.isBlank()) return false
-        val fs = firebaseRepo.firestoreOrNull() ?: return false
+        if (hash.isBlank()) return Result.success(false)
+        val fs = firebaseRepo.firestoreOrNull()
+            ?: return failure("השרת לא זמין כרגע")
         ensureActor()
         return try {
             val snap = fs.collection(SUBSCRIBERS).document(hash).get().await()
-            snap.exists() && SilverLogic.isAccessGranted(
-                SilverAccess.fromWire(snap.getString("access")), 0
+            Result.success(
+                snap.exists() && SilverLogic.isAccessGranted(
+                    SilverAccess.fromWire(snap.getString("access")), 0
+                )
             )
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             Log.w(TAG, "isSubscriberPhone failed", t)
-            false
+            Result.failure(t)
         }
     }
+
+    suspend fun isSubscriberPhone(phoneRaw: String): Boolean =
+        isSubscriberPhoneResult(phoneRaw).getOrDefault(false)
 
     fun observeUser(tgId: Long): Flow<SilverUserDoc?> = flow {
         ensureActor()
@@ -139,13 +156,13 @@ class SilverRepository(
                     if (err != null) {
                         Log.w(TAG, "observeUser failed", err)
                         trySend(null)
-                        close()
+                        close(err)
                         return@addSnapshotListener
                     }
                     trySend(if (snap != null && snap.exists()) parseUser(snap) else null)
                 }
             awaitClose { reg.remove() }
-        })
+        }.retryFirestoreListener())
     }
 
     /**
@@ -527,7 +544,7 @@ class SilverRepository(
                     if (err != null) {
                         Log.w(TAG, "observePaymentConfig failed", err)
                         trySend(SilverPaymentConfig())
-                        close()
+                        close(err)
                         return@addSnapshotListener
                     }
                     trySend(
@@ -536,7 +553,7 @@ class SilverRepository(
                     )
                 }
             awaitClose { reg.remove() }
-        })
+        }.retryFirestoreListener())
     }
 
     // ---------------------------------------------------------------- admin
@@ -555,7 +572,7 @@ class SilverRepository(
                     if (err != null) {
                         Log.w(TAG, "observePayments failed", err)
                         trySend(emptyList())
-                        close()
+                        close(err)
                         return@addSnapshotListener
                     }
                     val items = snap?.documents
@@ -565,7 +582,7 @@ class SilverRepository(
                     trySend(items)
                 }
             awaitClose { reg.remove() }
-        })
+        }.retryFirestoreListener())
     }
 
     fun observeReferrals(): Flow<List<SilverReferralDoc>> = flow {
@@ -582,7 +599,7 @@ class SilverRepository(
                     if (err != null) {
                         Log.w(TAG, "observeReferrals failed", err)
                         trySend(emptyList())
-                        close()
+                        close(err)
                         return@addSnapshotListener
                     }
                     val items = snap?.documents
@@ -592,7 +609,7 @@ class SilverRepository(
                     trySend(items)
                 }
             awaitClose { reg.remove() }
-        })
+        }.retryFirestoreListener())
     }
 
     fun observeSilverUsers(): Flow<List<SilverUserDoc>> = flow {
@@ -609,7 +626,7 @@ class SilverRepository(
                     if (err != null) {
                         Log.w(TAG, "observeSilverUsers failed", err)
                         trySend(emptyList())
-                        close()
+                        close(err)
                         return@addSnapshotListener
                     }
                     val items = snap?.documents
@@ -622,12 +639,18 @@ class SilverRepository(
                     trySend(items)
                 }
             awaitClose { reg.remove() }
-        })
+        }.retryFirestoreListener())
     }
 
     /**
-     * Approves or rejects a pending payment. Approval also flips the
-     * payer's `silver_users` access to "paid", in the same batch.
+     * Approves or rejects a payment. Approval also flips the payer's
+     * `silver_users` access to "paid" and (re)writes the subscriber
+     * records, in the same batch. Idempotent: approving an already
+     * approved payment only completes the subscriber records (payments
+     * approved before subscriber records existed), and a missing
+     * `silver_users` doc does not fail the whole approval — the rules
+     * cannot create that doc with paid access, so the subscriber
+     * record by phone is what opens the gate in that case.
      */
     suspend fun decidePayment(
         payment: SilverPaymentDoc,
@@ -642,35 +665,38 @@ class SilverRepository(
             val paymentRef = fs.collection(PAYMENTS).document(payment.id)
             val snap = paymentRef.get().await()
             if (!snap.exists()) return failure("התשלום לא נמצא")
-            if (snap.getString("status") != "pending") {
-                return failure("התשלום הזה כבר טופל")
-            }
+            val status = snap.getString("status").orEmpty()
+            if (!approve && status == "rejected") return Result.success(Unit)
             val tgId = snap.getLong("telegramUserId") ?: payment.telegramUserId
 
             val batch = fs.batch()
-            batch.update(
-                paymentRef,
-                mapOf<String, Any>(
-                    "status" to if (approve) "approved" else "rejected",
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-            if (approve) {
-                if (tgId <= 0L) return failure("התשלום לא משויך למשתמש")
+            if (status != if (approve) "approved" else "rejected") {
                 batch.update(
-                    fs.collection(USERS).document(tgId.toString()),
+                    paymentRef,
                     mapOf<String, Any>(
-                        "access" to SilverAccess.PAID.wire,
+                        "status" to if (approve) "approved" else "rejected",
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
+            }
+            if (approve) {
+                if (tgId <= 0L) return failure("התשלום לא משויך למשתמש")
+                val userRef = fs.collection(USERS).document(tgId.toString())
+                val userSnap = userRef.get().await()
+                if (userSnap.exists()) {
+                    batch.update(
+                        userRef,
+                        mapOf<String, Any>(
+                            "access" to SilverAccess.PAID.wire,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
                 // Register the payer as a subscriber keyed by phone
                 // hash: the number entered at registration and the
                 // number the payment was sent from. From now on this
                 // phone is recognised on every entry/update/reinstall
                 // and is never asked to pay again.
-                val userSnap = fs.collection(USERS).document(tgId.toString())
-                    .get().await()
                 val hashes = linkedSetOf<String>()
                 userSnap.getString("phoneHash")?.takeIf { it.isNotBlank() }
                     ?.let { hashes.add(it) }
@@ -680,6 +706,12 @@ class SilverRepository(
                 )
                 SilverLogic.phoneHash(senderPhone).takeIf { it.isNotBlank() }
                     ?.let { hashes.add(it) }
+                if (!userSnap.exists() && hashes.isEmpty()) {
+                    return failure(
+                        "אין מסמך משתמש ואין מספר טלפון מלא בתשלום — " +
+                            "אי אפשר להשלים רשומת מנוי"
+                    )
+                }
                 for (hash in hashes) {
                     val subRef = fs.collection(SUBSCRIBERS).document(hash)
                     val subExists = subRef.get().await().exists()

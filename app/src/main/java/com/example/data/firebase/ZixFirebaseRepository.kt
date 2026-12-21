@@ -326,7 +326,7 @@ class ZixFirebaseRepository(context: Context) {
                 }
             }
         awaitClose { reg.remove() }
-    }
+    }.retryFirestoreListener()
 
     fun observeContactLinks(): Flow<List<ContactLinkItem>> = callbackFlow {
         val fs = firestore
@@ -361,7 +361,7 @@ class ZixFirebaseRepository(context: Context) {
                 }
             }
         awaitClose { reg.remove() }
-    }
+    }.retryFirestoreListener()
 
     fun observeUpdates(): Flow<List<AppUpdateDoc>> = callbackFlow {
         val fs = firestore
@@ -384,7 +384,7 @@ class ZixFirebaseRepository(context: Context) {
                 }
             }
         awaitClose { reg.remove() }
-    }
+    }.retryFirestoreListener()
 
     fun observeAlertsForUser(uid: String): Flow<List<AdminAlertDoc>> {
         val fs = firestore ?: return callbackFlow {
@@ -404,7 +404,7 @@ class ZixFirebaseRepository(context: Context) {
                     }
                 }
             awaitClose { reg.remove() }
-        }
+        }.retryFirestoreListener()
         val mineFlow = callbackFlow<List<AdminAlertDoc>> {
             val reg = fs.collection("alerts")
                 .whereArrayContains("targetUids", uid)
@@ -418,7 +418,7 @@ class ZixFirebaseRepository(context: Context) {
                     }
                 }
             awaitClose { reg.remove() }
-        }
+        }.retryFirestoreListener()
         return combine(allFlow, mineFlow) { a, b ->
             (a + b).distinctBy { it.id }
                 .sortedByDescending { it.createdAt?.seconds ?: 0L }
@@ -446,7 +446,7 @@ class ZixFirebaseRepository(context: Context) {
                 }
             }
         awaitClose { reg.remove() }
-    }
+    }.retryFirestoreListener()
 
     suspend fun reportUserOnline(
         telegramUserId: Long,
@@ -683,6 +683,7 @@ class ZixFirebaseRepository(context: Context) {
             .addSnapshotListener { snap, err ->
                 if (err != null) {
                     trySend(ZixAiBotProfile())
+                    close(err)
                     return@addSnapshotListener
                 }
                 if (snap != null && snap.exists()) {
@@ -700,7 +701,7 @@ class ZixFirebaseRepository(context: Context) {
                 }
             }
         awaitClose { reg.remove() }
-    }
+    }.retryFirestoreListener()
 
     suspend fun saveZixAiBotProfile(profile: ZixAiBotProfile): Result<Unit> {
         val fs = firestore ?: return Result.failure(IllegalStateException("Firestore אינו זמין"))

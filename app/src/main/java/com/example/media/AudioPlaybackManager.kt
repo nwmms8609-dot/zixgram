@@ -31,11 +31,19 @@ class AudioPlaybackManager {
     private var player: MediaPlayer? = null
     private var tickerJob: Job? = null
 
+    // True between prepareAsync() and onPrepared: start()/pause()
+    // are illegal in that window, so a tap then cancels instead.
+    private var preparing: Boolean = false
+
     private val _state = MutableStateFlow(AudioPlaybackUiState())
     val state: StateFlow<AudioPlaybackUiState> = _state.asStateFlow()
 
     fun togglePlay(messageId: Long, localPath: String, onError: (String) -> Unit = {}) {
         val current = _state.value
+        if (current.activeMessageId == messageId && preparing) {
+            stop()
+            return
+        }
         if (current.activeMessageId == messageId && player != null) {
             if (current.isPlaying) {
                 runCatching { player?.pause() }
@@ -60,29 +68,52 @@ class AudioPlaybackManager {
         }
 
         try {
-            val mp = MediaPlayer().apply {
-                setDataSource(localPath)
-                prepare()
-                applySpeed(this, _state.value.speed)
-                setOnCompletionListener {
-                    tickerJob?.cancel()
-                    _state.value = _state.value.copy(
-                        isPlaying = false,
-                        positionMs = 0
-                    )
-                    runCatching { seekTo(0) }
-                }
-                start()
-            }
+            // prepareAsync: synchronous prepare() blocked the main
+            // thread on file I/O. Playback starts in onPrepared.
+            val mp = MediaPlayer()
             player = mp
+            preparing = true
             _state.value = _state.value.copy(
                 activeMessageId = messageId,
                 activePath = localPath,
-                isPlaying = true,
+                isPlaying = false,
                 positionMs = 0,
-                durationMs = mp.duration.coerceAtLeast(1)
+                durationMs = 0
             )
-            startTicker()
+            mp.setOnPreparedListener { prepared ->
+                if (player !== prepared) return@setOnPreparedListener
+                preparing = false
+                applySpeed(prepared, _state.value.speed)
+                runCatching { prepared.start() }
+                    .onFailure {
+                        stop()
+                        onError("לא ניתן לנגן את קובץ השמע")
+                        return@setOnPreparedListener
+                    }
+                _state.value = _state.value.copy(
+                    isPlaying = true,
+                    positionMs = 0,
+                    durationMs = prepared.duration.coerceAtLeast(1)
+                )
+                startTicker()
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                if (player === failed) {
+                    stop()
+                    onError("לא ניתן לנגן את קובץ השמע")
+                }
+                true
+            }
+            mp.setOnCompletionListener {
+                tickerJob?.cancel()
+                _state.value = _state.value.copy(
+                    isPlaying = false,
+                    positionMs = 0
+                )
+                runCatching { it.seekTo(0) }
+            }
+            mp.setDataSource(localPath)
+            mp.prepareAsync()
         } catch (t: Throwable) {
             stop()
             onError("לא ניתן לנגן את קובץ השמע: ${t.message ?: "שגיאה"}")
@@ -116,6 +147,8 @@ class AudioPlaybackManager {
     fun stop() {
         tickerJob?.cancel()
         tickerJob = null
+        preparing = false
+        // stop() is illegal while preparing; release() below is enough.
         runCatching { player?.stop() }
         runCatching { player?.release() }
         player = null
