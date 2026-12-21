@@ -891,7 +891,7 @@ fun QrCodeCard(
     ) {
         if (bitmap != null) {
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = bitmap!!.asImageBitmap(),
                 contentDescription = "קוד QR לקישור מכשיר",
                 modifier = Modifier.fillMaxSize()
             )

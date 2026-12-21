@@ -182,7 +182,7 @@ fun ImageCropOverlay(
                     CircularProgressIndicator(color = ZixAccentBlue)
                 } else {
                     Image(
-                        bitmap = displayBitmap.asImageBitmap(),
+                        bitmap = displayBitmap!!.asImageBitmap(),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

@@ -321,7 +321,7 @@ class ZixTranslationManager(
                 }
 
                 updateMessageState(
-                    message.id,
+                    message,
                     MessageTranslationUiState.Translating(effectiveSourceCode, sourceName)
                 )
 
@@ -368,7 +368,7 @@ class ZixTranslationManager(
                 }
 
                 updateMessageState(
-                    message.id,
+                    message,
                     MessageTranslationUiState.Translating(effectiveSourceCode, sourceName)
                 )
 
