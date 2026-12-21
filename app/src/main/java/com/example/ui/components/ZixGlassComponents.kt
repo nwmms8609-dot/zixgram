@@ -1337,24 +1337,34 @@ fun ZixGlassCheckbox(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .zixGlassInteractiveSurface(
-                    shape = shape,
-                    tint = if (checked) {
-                        c.ac.copy(alpha = 0.85f)
-                    } else {
-                        zixGlassTint(ZixGlassButtonStyle.Regular, useBackdrop = false)
-                    },
-                    interactionSource = interactionSource,
-                    enabled = enabled,
-                    pressedScale = 1.10f,
-                    useBackdrop = false,
-                    shadowElevation = 4.dp
-                ),
-            contentAlignment = Alignment.Center
-        ) {
+        // 5.8: accent/grey base recorded as backdrop, glass tile
+        // above refracts it — real Kyant, not a flat fill.
+        val tileBackdrop = rememberZixBackdropState()
+        Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .zixBackdropSource(tileBackdrop)
+                    .background(
+                        if (checked) c.ac else Color(0x59788291),
+                        shape
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .zixGlassInteractiveSurface(
+                        shape = shape,
+                        tint = Color.White.copy(alpha = 0.16f),
+                        interactionSource = interactionSource,
+                        enabled = enabled,
+                        pressedScale = 1.10f,
+                        useBackdrop = true,
+                        backdrop = tileBackdrop,
+                        shadowElevation = 4.dp
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
             if (fill > 0.01f) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
@@ -1362,6 +1372,7 @@ fun ZixGlassCheckbox(
                     tint = Color.White.copy(alpha = fill),
                     modifier = Modifier.size((18f * (0.7f + 0.3f * fill)).dp)
                 )
+            }
             }
         }
     }
@@ -1403,26 +1414,42 @@ fun ZixGlassRadioButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .zixGlassInteractiveSurface(
-                    shape = CircleShape,
-                    tint = zixGlassTint(ZixGlassButtonStyle.Regular, useBackdrop = false),
-                    interactionSource = interactionSource,
-                    enabled = enabled,
-                    pressedScale = 1.10f,
-                    useBackdrop = false,
-                    shadowElevation = 4.dp
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (dot > 0.01f) {
-                Box(
-                    modifier = Modifier
-                        .size((14f * dot).dp)
-                        .background(c.ac, CircleShape)
-                )
+        // 5.8: base disc recorded as backdrop, glass ring above
+        // refracts it; selected dot is a white glass bead on the
+        // accent disc (like the switch thumb).
+        val discBackdrop = rememberZixBackdropState()
+        Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .zixBackdropSource(discBackdrop)
+                    .background(
+                        if (selected) c.ac else Color(0x33788291),
+                        CircleShape
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .zixGlassInteractiveSurface(
+                        shape = CircleShape,
+                        tint = Color.White.copy(alpha = 0.16f),
+                        interactionSource = interactionSource,
+                        enabled = enabled,
+                        pressedScale = 1.10f,
+                        useBackdrop = true,
+                        backdrop = discBackdrop,
+                        shadowElevation = 4.dp
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (dot > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .size((12f * dot).dp)
+                            .background(Color.White.copy(alpha = 0.92f), CircleShape)
+                    )
+                }
             }
         }
     }

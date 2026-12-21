@@ -414,13 +414,16 @@ fun ZixSwitch(
         label = "switchThumbStretch"
     )
 
+    // 5.8: the track is recorded as a Kyant backdrop and the
+    // thumb is a real lens refracting it (Noam asked for real
+    // glass on switches/buttons too), not a flat white disc.
+    val trackBackdrop = rememberZixBackdropState()
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .width(50.dp)
             .height(30.dp)
             .clip(RoundedCornerShape(15.dp))
-            .background(trackColor)
             .toggleable(
                 value = checked,
                 interactionSource = switchInteraction,
@@ -431,6 +434,13 @@ fun ZixSwitch(
             .padding(3.dp),
         contentAlignment = Alignment.CenterStart
     ) {
+        Box(
+            modifier = Modifier
+                .offset(x = (-3).dp, y = (-3).dp)
+                .size(width = 50.dp, height = 30.dp)
+                .zixBackdropSource(trackBackdrop)
+                .background(trackColor, RoundedCornerShape(15.dp))
+        )
         // Glass thumb: opaque white at rest (iOS transient glass),
         // clear lens while pressed, stretched like a droplet.
         Box(
@@ -445,8 +455,11 @@ fun ZixSwitch(
                 .zixGlass(
                     shape = CircleShape,
                     tint = Color.White.copy(
-                        alpha = if (switchPressed) 0.35f else 0.92f
+                        alpha = if (switchPressed) 0.18f else 0.55f
                     ),
+                    useBackdrop = true,
+                    backdrop = trackBackdrop,
+                    recipe = ZixGlassRecipe.Button,
                     sheenAlpha = 0f,
                     rimAlpha = if (switchPressed) 0.9f else 0.5f,
                     blurRadius = (8f * (1f - (thumbStretch - 1f) / 0.35f)).dp,
