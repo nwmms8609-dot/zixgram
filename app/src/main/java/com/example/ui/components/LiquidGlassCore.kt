@@ -156,13 +156,21 @@ fun Modifier.zixGlass(
     // thickening bigger glass elements.
     val isLargeLightSurface = !dark &&
         (recipe == ZixGlassRecipe.Dialog || recipe == ZixGlassRecipe.Sheet)
+    // 5.8: 0.74 still let chat text show through the long-press
+    // menu in light mode (Noam's screenshot), and the Clear
+    // variant cut it to ~0.33. Large light surfaces now sit at
+    // 0.92 white — iOS thickens big glass the same way — and
+    // Clear barely thins them, so menu text stays readable.
+    // Lens/blur/highlight recipe untouched.
     val baseTintAlpha = if (isLargeLightSurface) {
-        maxOf(tint.alpha, 0.74f)
+        maxOf(tint.alpha, 0.92f)
     } else {
         minOf(tint.alpha, 0.40f)
     }
     val surfaceTint = tint.copy(
-        alpha = (baseTintAlpha * if (settings.clear) 0.45f else 1f)
+        alpha = (baseTintAlpha * if (settings.clear) {
+            if (isLargeLightSurface) 0.92f else 0.45f
+        } else 1f)
     )
 
     if (main != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

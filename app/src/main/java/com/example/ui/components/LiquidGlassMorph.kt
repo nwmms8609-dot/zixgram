@@ -137,14 +137,14 @@ enum class ZixMorphAnchor(val isStart: Boolean, val isTop: Boolean) {
 private object ZixMorphSprings {
     // Leading edge: response ~0.35, zeta 0.53 -> overshoot of the step
     // is exp(-pi*zeta/sqrt(1-zeta^2)) ~= 14% ~= 1/7 of the travel.
-    val menuLeadingOpen = spring<Float>(dampingRatio = 0.68f, stiffness = 460f, visibilityThreshold = 0.001f)
-    val menuLeadingClose = spring<Float>(dampingRatio = 0.95f, stiffness = 700f, visibilityThreshold = 0.001f)
+    val menuLeadingOpen = spring<Float>(dampingRatio = 0.72f, stiffness = 620f, visibilityThreshold = 0.01f)
+    val menuLeadingClose = spring<Float>(dampingRatio = 0.98f, stiffness = 900f, visibilityThreshold = 0.01f)
     // Size / content focus.
-    val menuOpen = spring<Float>(dampingRatio = 0.88f, stiffness = 260f, visibilityThreshold = 0.001f)
-    val menuClose = spring<Float>(dampingRatio = 0.98f, stiffness = 520f, visibilityThreshold = 0.001f)
+    val menuOpen = spring<Float>(dampingRatio = 0.90f, stiffness = 380f, visibilityThreshold = 0.01f)
+    val menuClose = spring<Float>(dampingRatio = 1.0f, stiffness = 700f, visibilityThreshold = 0.01f)
     // Sheet.
-    val sheetPresent = spring<Float>(dampingRatio = 0.85f, stiffness = 195f, visibilityThreshold = 0.001f)
-    val sheetDismiss = spring<Float>(dampingRatio = 1.0f, stiffness = 247f, visibilityThreshold = 0.001f)
+    val sheetPresent = spring<Float>(dampingRatio = 0.88f, stiffness = 300f, visibilityThreshold = 0.01f)
+    val sheetDismiss = spring<Float>(dampingRatio = 1.0f, stiffness = 420f, visibilityThreshold = 0.01f)
     // Glass press: swell up, one soft bounce, calm settle.
     val pressDown = spring<Float>(dampingRatio = 0.55f, stiffness = 650f, visibilityThreshold = 0.001f)
     val pressUp = spring<Float>(dampingRatio = 0.90f, stiffness = 450f, visibilityThreshold = 0.001f)
@@ -210,12 +210,12 @@ private fun Modifier.zixMorphGlass(shape: Shape, thickness: Float, recipe: ZixGl
 private fun Modifier.zixFocusMorph(progress: Float, pivotX: Float, pivotY: Float): Modifier =
     this.graphicsLayer {
         val p = progress.coerceIn(0f, 1f)
-        val scale = lerpF(1.08f, 1f, p)
+        val scale = lerpF(1.04f, 1f, p)
         scaleX = scale
         scaleY = scale
         alpha = lerpF(0.15f, 1f, smoothstep(0f, 0.55f, p))
         transformOrigin = TransformOrigin(pivotX, pivotY)
-        val blurPx = (1f - p) * 6.dp.toPx()
+        val blurPx = 0f // 5.8: per-frame content blur made menus stutter
         renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
             BlurEffect(blurPx, blurPx, TileMode.Clamp)
         } else {
@@ -950,7 +950,7 @@ fun ZixGlassMenuOverlay(
 
     val late = smoothstep(0.72f, 1f, sizeProgress.value)
     val shape = RoundedCornerShape(lerpF(44f, 30f, late).dp)
-    val scrimAlpha = 0.22f * sizeProgress.value.coerceIn(0f, 1f)
+    val scrimAlpha = (if (c.isDark) 0.22f else 0.34f) * sizeProgress.value.coerceIn(0f, 1f)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // Pivot on the corner nearest the source button.
     val pivotX = when (alignment) {

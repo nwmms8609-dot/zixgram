@@ -48,7 +48,7 @@ object ZixAnim {
     /** Slightly snappier curve Telegram uses for sheets and menus. */
     val SheetEasing: Easing = CubicBezierEasing(0.32f, 0.72f, 0.0f, 1.0f)
 
-    const val ScreenDurationMs = 220
+    const val ScreenDurationMs = 200
     const val TabDurationMs = 180
     const val SheetDurationMs = 300
     const val PopupDurationMs = 160
