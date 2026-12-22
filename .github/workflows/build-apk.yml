@@ -138,7 +138,7 @@ jobs:
           fi
 
       - name: Run unit tests
-        run: ./gradlew testReleaseUnitTest --stacktrace
+        run: ./gradlew :app:testReleaseUnitTest --stacktrace
 
       - name: Build release APK
         run: ./gradlew assembleRelease --stacktrace
