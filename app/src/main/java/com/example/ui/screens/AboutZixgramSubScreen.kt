@@ -81,9 +81,10 @@ object ZixAboutContent {
         "ברוכים הבאים\nהאפליקציה הזו לא רשמית ונבנתה על ידי צוות Zix. אנחנו מפתחים כבר עשרות אפליקציות, וזו האפליקציה שתמיד, אבל תמיד, נעדכן אותה!"
 
     val WHATS_NEW_INTRO =
-        "גרסה ${BuildConfig.VERSION_NAME} היא עדכון תיקונים גדול מסריקה מלאה של האפליקציה — בלי לגעת בזכוכית."
+        "גרסה ${BuildConfig.VERSION_NAME} מוסיפה זוהר צבעוני מונפש לכרטיס פרטי האפליקציה במסך האודות, כמו במסך ה-HyperOS — בלי לגעת בזכוכית."
 
     val WHATS_NEW_POINTS = listOf(
+        "• זוהר מונפש: כרטיס ׳פרטי האפליקציה׳ באודות זוהר בגרדיאנט רך שמשנה צבעים לאט — סגול, ורוד, כחול וטורקיז — במצב בהיר וכהה.",
         "• מצב בהיר קריא יותר: ניווט, סינון, כותרת צ׳אט, חיפוש ושורת הקלדה מעובים מעל תמונות, וצבעים בניגודיות טובה יותר.",
         "• חלקות: הקלדה כבר לא מרנדרת את כל הצ׳אט, תמונות נטענות חכם יותר, ורשימת צ׳אטים טוענת המשך בגלילה.",
         "• שער כסף: רשת חלשה כבר לא נועלת מי ששילם, יש תמיד ׳כבר שילמת?׳ עם הזנת טלפון, ואישור תשלום לא נכפל.",
@@ -300,7 +301,7 @@ fun AboutZixgramSubScreen(
 
         // 2. App Identity, Version (7-tap Diagnostics), Check Updates
         item {
-            SettingsGroupCard(title = "פרטי האפליקציה") {
+            SettingsGroupCard(title = "פרטי האפליקציה", animatedGlow = true) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),

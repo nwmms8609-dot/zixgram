@@ -5,6 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,6 +68,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -174,14 +181,49 @@ fun SettingsSubScreenScaffold(
 @Composable
 fun SettingsGroupCard(
     title: String? = null,
+    animatedGlow: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = LocalZixColors.current
+    // HyperOS-style glow (Noam's reference videos, 2026-12-22): a soft
+    // gradient that slowly drifts purple -> pink -> blue -> teal behind
+    // the card content. Only the About "app details" card enables it;
+    // every other card keeps the flat card color. Pastel in light mode
+    // and deep jewel tones in dark mode keep the existing text readable.
+    val glowBrush = if (animatedGlow) {
+        val transition = rememberInfiniteTransition(label = "aboutGlow")
+        val phase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 12000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "aboutGlowPhase"
+        )
+        val palette = if (c.isDark) listOf(
+            Color(0xFF3B1D5E), Color(0xFF5E1D4E), Color(0xFF16365E), Color(0xFF0E4A4A)
+        ) else listOf(
+            Color(0xFFF6C6E8), Color(0xFFC9C2F5), Color(0xFFBFE3F7), Color(0xFFC8F0E4)
+        )
+        val n = palette.size
+        val pos = phase * n
+        val i = pos.toInt().coerceIn(0, n - 1)
+        val f = pos - i
+        Brush.linearGradient(
+            colors = listOf(
+                lerp(palette[i], palette[(i + 1) % n], f),
+                lerp(palette[(i + 1) % n], palette[(i + 2) % n], f),
+                lerp(palette[(i + 2) % n], palette[(i + 3) % n], f)
+            )
+        )
+    } else null
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(c.card)
+            .then(if (glowBrush != null) Modifier.background(glowBrush) else Modifier)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
