@@ -3739,9 +3739,9 @@ class TdLibRepository private constructor(
             val outboxRead = chatsMap[chatId]?.lastReadOutboxMessageId ?: 0L
             val rawMsgs = activeMessagesMap.values
                 .filter { it.chatId == chatId }
+                .sortedWith(compareByDescending<TdApi.Message> { it.date }.thenByDescending { it.id })
             // 6.2: seed deletion archive from loaded history.
             rawMsgs.forEach { recentSeenMessages[it.chatId to it.id] = it }
-                .sortedWith(compareByDescending<TdApi.Message> { it.date }.thenByDescending { it.id })
             val trackedFiles = HashSet<Int>(rawMsgs.size * 2)
             val previousUi = if (lastMessageUiChatId == chatId) lastMessageUiById else emptyMap()
             val list = rawMsgs.map { msg ->
