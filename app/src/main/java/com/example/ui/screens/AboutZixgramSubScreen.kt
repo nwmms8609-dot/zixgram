@@ -81,10 +81,10 @@ object ZixAboutContent {
         "ברוכים הבאים\nהאפליקציה הזו לא רשמית ונבנתה על ידי צוות Zix. אנחנו מפתחים כבר עשרות אפליקציות, וזו האפליקציה שתמיד, אבל תמיד, נעדכן אותה!"
 
     val WHATS_NEW_INTRO =
-        "גרסה ${BuildConfig.VERSION_NAME} מוסיפה זוהר צבעוני מונפש לכרטיס פרטי האפליקציה במסך האודות, כמו במסך ה-HyperOS — בלי לגעת בזכוכית."
+        "גרסה ${BuildConfig.VERSION_NAME} מרחיבה את הזוהר הצבעוני המונפש לכל מסך האודות, מהכרטיס הראשון עד למטה — כמו במסך ה-HyperOS, בלי לגעת בזכוכית."
 
     val WHATS_NEW_POINTS = listOf(
-        "• זוהר מונפש: כרטיס ׳פרטי האפליקציה׳ באודות זוהר בגרדיאנט רך שמשנה צבעים לאט — סגול, ורוד, כחול וטורקיז — במצב בהיר וכהה.",
+        "• זוהר מונפש: כל מסך האודות זוהר בגרדיאנט רך שמשנה צבעים לאט — סגול, ורוד, כחול וטורקיז — מאחורי כל הכרטיסים, במצב בהיר וכהה.",
         "• מצב בהיר קריא יותר: ניווט, סינון, כותרת צ׳אט, חיפוש ושורת הקלדה מעובים מעל תמונות, וצבעים בניגודיות טובה יותר.",
         "• חלקות: הקלדה כבר לא מרנדרת את כל הצ׳אט, תמונות נטענות חכם יותר, ורשימת צ׳אטים טוענת המשך בגלילה.",
         "• שער כסף: רשת חלשה כבר לא נועלת מי ששילם, יש תמיד ׳כבר שילמת?׳ עם הזנת טלפון, ואישור תשלום לא נכפל.",
@@ -241,7 +241,8 @@ fun AboutZixgramSubScreen(
     SettingsSubScreenScaffold(
         title = "אודות 2ixgram",
         glassEnabled = glassEnabled,
-        onBack = onBack
+        onBack = onBack,
+        animatedGlowBackground = true
     ) {
         // 1. Welcome Hero Card
         item {
@@ -249,7 +250,7 @@ fun AboutZixgramSubScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(c.card)
+                    .background(c.card.copy(alpha = 0.72f))
                     .padding(18.dp)
                     .testTag("about_welcome_card")
             ) {
@@ -267,7 +268,7 @@ fun AboutZixgramSubScreen(
         if (aboutAnnouncements.isNotEmpty()) {
             items(aboutAnnouncements.size) { idx ->
                 val ann = aboutAnnouncements[idx]
-                SettingsGroupCard(title = ann.title) {
+                SettingsGroupCard(title = ann.title, cardAlpha = 0.72f) {
                     if (ann.imageUrl.isNotBlank()) {
                         AsyncImage(
                             model = ann.imageUrl,
@@ -301,7 +302,7 @@ fun AboutZixgramSubScreen(
 
         // 2. App Identity, Version (7-tap Diagnostics), Check Updates
         item {
-            SettingsGroupCard(title = "פרטי האפליקציה", animatedGlow = true) {
+            SettingsGroupCard(title = "פרטי האפליקציה", cardAlpha = 0.72f) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -378,7 +379,7 @@ fun AboutZixgramSubScreen(
 
         // 3. What's New in This Version
         item {
-            SettingsGroupCard(title = "מה חדש בגרסה ${BuildConfig.VERSION_NAME}") {
+            SettingsGroupCard(title = "מה חדש בגרסה ${BuildConfig.VERSION_NAME}", cardAlpha = 0.72f) {
                 Text(
                     text = ZixAboutContent.WHATS_NEW_INTRO,
                     color = c.ink,
@@ -406,7 +407,7 @@ fun AboutZixgramSubScreen(
 
         // 4. Policies & Legal Expandable Sections
         item {
-            SettingsGroupCard(title = "מידע משפטי ומדיניות") {
+            SettingsGroupCard(title = "מידע משפטי ומדיניות", cardAlpha = 0.72f) {
                 ExpandablePolicyRow(
                     icon = Icons.Rounded.Description,
                     title = "תנאי שימוש",
@@ -514,7 +515,7 @@ fun AboutZixgramSubScreen(
 
         // 5. Dynamic Contact Links (hidden completely if empty) & Share App
         item {
-            SettingsGroupCard(title = if (enabledContactLinks.isNotEmpty()) "יצירת קשר ושיתוף" else "שיתוף") {
+            SettingsGroupCard(title = if (enabledContactLinks.isNotEmpty()) "יצירת קשר ושיתוף" else "שיתוף", cardAlpha = 0.72f) {
                 if (enabledContactLinks.isNotEmpty()) {
                     enabledContactLinks.forEachIndexed { idx, linkItem ->
                         AboutActionRow(

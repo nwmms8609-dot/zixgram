@@ -126,13 +126,23 @@ fun SettingsSubScreenScaffold(
     glassEnabled: Boolean,
     onBack: () -> Unit,
     trailingAction: (@Composable () -> Unit)? = null,
+    animatedGlowBackground: Boolean = false,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
 ) {
     BackHandler { onBack() }
     val c = LocalZixColors.current
+    // Whole-screen HyperOS-style glow (About, Noam 2026-12-22): the same
+    // animated gradient as the 6.0 card glow, now behind every card on
+    // the screen, from the first card to below the last text.
+    val glowBrush = if (animatedGlowBackground) rememberAnimatedGlowBrush() else null
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (glowBrush != null) Modifier.background(glowBrush) else Modifier)
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -176,53 +186,64 @@ fun SettingsSubScreenScaffold(
         }
         content()
     }
+    }
+}
+
+/** HyperOS-style animated glow gradient: purple -> pink -> blue -> teal,
+ *  12s cycle, pastel in light mode and deep jewel tones in dark mode so
+ *  existing text stays readable. Shared by the card glow and the
+ *  whole-screen About background. */
+@Composable
+fun rememberAnimatedGlowBrush(): Brush {
+    val c = LocalZixColors.current
+    val transition = rememberInfiniteTransition(label = "aboutGlow")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "aboutGlowPhase"
+    )
+    val palette = if (c.isDark) listOf(
+        Color(0xFF3B1D5E), Color(0xFF5E1D4E), Color(0xFF16365E), Color(0xFF0E4A4A)
+    ) else listOf(
+        Color(0xFFF6C6E8), Color(0xFFC9C2F5), Color(0xFFBFE3F7), Color(0xFFC8F0E4)
+    )
+    val n = palette.size
+    val pos = phase * n
+    val i = pos.toInt().coerceIn(0, n - 1)
+    val f = pos - i
+    return Brush.linearGradient(
+        colors = listOf(
+            lerp(palette[i], palette[(i + 1) % n], f),
+            lerp(palette[(i + 1) % n], palette[(i + 2) % n], f),
+            lerp(palette[(i + 2) % n], palette[(i + 3) % n], f)
+        )
+    )
 }
 
 @Composable
 fun SettingsGroupCard(
     title: String? = null,
     animatedGlow: Boolean = false,
+    cardAlpha: Float = 1f,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = LocalZixColors.current
     // HyperOS-style glow (Noam's reference videos, 2026-12-22): a soft
     // gradient that slowly drifts purple -> pink -> blue -> teal behind
-    // the card content. Only the About "app details" card enables it;
-    // every other card keeps the flat card color. Pastel in light mode
+    // the card content. The About screen now puts this glow behind the
+    // whole screen (see SettingsSubScreenScaffold) with translucent
+    // cards; every other card keeps the flat card color. Pastel in light mode
     // and deep jewel tones in dark mode keep the existing text readable.
-    val glowBrush = if (animatedGlow) {
-        val transition = rememberInfiniteTransition(label = "aboutGlow")
-        val phase by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 12000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "aboutGlowPhase"
-        )
-        val palette = if (c.isDark) listOf(
-            Color(0xFF3B1D5E), Color(0xFF5E1D4E), Color(0xFF16365E), Color(0xFF0E4A4A)
-        ) else listOf(
-            Color(0xFFF6C6E8), Color(0xFFC9C2F5), Color(0xFFBFE3F7), Color(0xFFC8F0E4)
-        )
-        val n = palette.size
-        val pos = phase * n
-        val i = pos.toInt().coerceIn(0, n - 1)
-        val f = pos - i
-        Brush.linearGradient(
-            colors = listOf(
-                lerp(palette[i], palette[(i + 1) % n], f),
-                lerp(palette[(i + 1) % n], palette[(i + 2) % n], f),
-                lerp(palette[(i + 2) % n], palette[(i + 3) % n], f)
-            )
-        )
-    } else null
+    val glowBrush = if (animatedGlow) rememberAnimatedGlowBrush() else null
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(c.card)
+            .background(c.card.copy(alpha = cardAlpha))
             .then(if (glowBrush != null) Modifier.background(glowBrush) else Modifier)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
