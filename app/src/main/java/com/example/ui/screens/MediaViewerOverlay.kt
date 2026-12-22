@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -28,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
@@ -69,6 +73,9 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
 import com.example.data.tdlib.ChatMessageUi
 import com.example.data.tdlib.MediaKind
@@ -106,7 +113,6 @@ fun MediaViewerOverlay(
         onDismiss()
     }
 
-    BackHandler { handleClose() }
 
     LaunchedEffect(mediaMessages.isEmpty()) {
         if (mediaMessages.isEmpty()) {
@@ -129,6 +135,50 @@ fun MediaViewerOverlay(
 
     var countdownSec by remember(currentMessage?.id, currentMedia?.selfDestructTimeSec) {
         mutableIntStateOf(currentMedia?.selfDestructTimeSec ?: 0)
+    }
+
+    // 6.3 real fullscreen video: rotate, hide system bars + app UI,
+    // floating exit button, back exits fullscreen first.
+    var isFullscreen by remember { mutableStateOf(false) }
+    val activity = context as? Activity
+    val isVideoCurrent = currentMedia?.kind == MediaKind.VIDEO ||
+        currentMedia?.kind == MediaKind.ANIMATION ||
+        currentMedia?.kind == MediaKind.VIDEO_NOTE
+    fun applyFullscreen(enabled: Boolean) {
+        val act = activity ?: return
+        val window = act.window
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (enabled) {
+            val portraitVideo = (currentMedia?.height ?: 0) > (currentMedia?.width ?: 0) &&
+                (currentMedia?.width ?: 0) > 0
+            act.requestedOrientation = if (portraitVideo) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    LaunchedEffect(isFullscreen) { applyFullscreen(isFullscreen) }
+    BackHandler {
+        if (isFullscreen) isFullscreen = false else handleClose()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            // Always restore orientation/system bars when leaving viewer.
+            val act = activity
+            if (act != null) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                val window = act.window
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
     }
 
     LaunchedEffect(pagerState.currentPage, currentMedia?.fileId, currentMedia?.isDownloaded, streamVideos) {
@@ -202,6 +252,7 @@ fun MediaViewerOverlay(
                                 streamingFactory = streamingDataSourceFactory,
                                 isCurrentPage = isCurrentPage,
                                 isViewOnce = media.isSecretOrViewOnce,
+                                onFullscreenToggle = { isFullscreen = !isFullscreen },
                                 onFallbackDownload = { onRequestDownload(media.fileId) }
                             )
                         } else {
@@ -215,8 +266,8 @@ fun MediaViewerOverlay(
             }
         }
 
-        // Top controls bar
-        Row(
+        // Top controls bar (hidden in fullscreen)
+        if (!isFullscreen) Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
@@ -286,6 +337,15 @@ fun MediaViewerOverlay(
                         useBackdrop = false
                     )
                 }
+                if (isVideoCurrent) {
+                    ZixGlassIconButton(
+                        icon = Icons.Rounded.Fullscreen,
+                        contentDescription = "מסך מלא",
+                        onClick = { isFullscreen = true },
+                        modifier = Modifier.testTag("media_viewer_fullscreen"),
+                        useBackdrop = false
+                    )
+                }
                 if (!hasProtectedContent) {
                     ZixGlassIconButton(
                         icon = Icons.Rounded.SaveAlt,
@@ -312,7 +372,24 @@ fun MediaViewerOverlay(
             }
         }
 
-        if (!currentMessage?.caption.isNullOrBlank()) {
+        if (isFullscreen) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(16.dp)
+            ) {
+                ZixGlassIconButton(
+                    icon = Icons.Rounded.FullscreenExit,
+                    contentDescription = "יציאה ממסך מלא",
+                    onClick = { isFullscreen = false },
+                    modifier = Modifier.testTag("media_viewer_fullscreen_exit"),
+                    useBackdrop = false
+                )
+            }
+        }
+
+        if (!isFullscreen && !currentMessage?.caption.isNullOrBlank()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -340,6 +417,7 @@ private fun ExoPlayerVideoStage(
     streamingFactory: DataSource.Factory?,
     isCurrentPage: Boolean,
     isViewOnce: Boolean,
+    onFullscreenToggle: () -> Unit = {},
     onFallbackDownload: () -> Unit
 ) {
     val context = LocalContext.current
@@ -445,12 +523,14 @@ private fun ExoPlayerVideoStage(
                         useController = !isLoopingAnim && !isRound
                         controllerShowTimeoutMs = 2600
                         setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        setFullscreenButtonClickListener { onFullscreenToggle() }
                     }
                 },
                 update = { view ->
                     if (view.player !== exoPlayer) {
                         view.player = exoPlayer
                     }
+                    view.setFullscreenButtonClickListener { onFullscreenToggle() }
                 },
                 modifier = Modifier.fillMaxSize()
             )

@@ -1699,6 +1699,16 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun sendStickerFile(chatId: Long, localPath: String) {
+        mediaRepo.sendStickerFile(chatId, localPath) { err ->
+            if (err != null) snackbarMessage.value = err
+        }
+    }
+
+    fun setChat3dEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setChat3dEnabled(enabled) }
+    }
+
     fun sendSavedGif(chatId: Long, gif: SavedGifUi, replyToMessageId: Long?) {
         if (gif.fileId <= 0) return
         mediaRepo.sendSavedAnimation(chatId, gif, replyToMessageId) { err ->

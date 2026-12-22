@@ -963,7 +963,38 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                             onSwitchAccount = viewModel::switchAccountSlot,
                                             onAddAccount = viewModel::addAccount,
                                             onSetPowerSaving = viewModel::setPowerSavingMode,
-                                            onSubmitFeedback = viewModel::submitFeedback
+                                            onSubmitFeedback = viewModel::submitFeedback,
+                                            chats = state.chats,
+                                            activeMessages = state.activeMessages,
+                                            activeChatId = state.activeMessages.firstOrNull()?.chatId ?: 0L,
+                                            activeChatTitle = state.activeMessages.firstOrNull()
+                                                ?.let { viewModel.getChatTitle(it.chatId) } ?: "",
+                                            onSetChat3d = viewModel::setChat3dEnabled,
+                                            onOpenChat = { chatId -> viewModel.openChat(chatId) },
+                                            onSendText = { chatId, text ->
+                                                viewModel.sendTextMessage(chatId, text)
+                                            },
+                                            onSendPhoto = { chatId, path, w, h ->
+                                                viewModel.sendQueuedAttachment(
+                                                    chatId = chatId,
+                                                    attachment = com.example.data.tdlib.QueuedAttachment(
+                                                        kind = com.example.data.tdlib.PendingAttachmentKind.PHOTO,
+                                                        localPath = path,
+                                                        displayName = "zix-edit.jpg",
+                                                        mimeType = "image/jpeg",
+                                                        width = w,
+                                                        height = h
+                                                    ),
+                                                    caption = "",
+                                                    sendAsFile = false,
+                                                    silent = false,
+                                                    scheduleEpochSec = 0,
+                                                    replyToMessageId = null
+                                                )
+                                            },
+                                            onSendStickerFile = viewModel::sendStickerFile,
+                                            onDownloadFile = viewModel::downloadFile,
+                                            onShowMessage = viewModel::showDemoMessage
                                         )
                                     }
                                     SettingsSection.ABOUT -> AboutZixgramSubScreen(
@@ -1093,6 +1124,7 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                     stickerQuickSwitchEnabled = state.prefs.stickerQuickSwitchEnabled,
                                     perChatBackgroundEnabled = state.prefs.perChatBackgroundEnabled,
                                     compactBubbleDensity = state.prefs.compactBubbleDensity,
+                                    chat3dEnabled = state.prefs.chat3dEnabled,
                                     chatThemeColorIndex = state.prefs.chatThemeColors[screen.chatId],
                                     activeChatPresence = activeChatPresence,
                                     fontSizeScale = state.prefs.chatFontSizeScale,

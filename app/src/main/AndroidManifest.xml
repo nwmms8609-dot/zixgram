@@ -67,6 +67,9 @@
                     android:pathPrefix="/zixgram" />
             </intent-filter>
         </activity>
+        <receiver
+            android:name=".data.features.ZixReminderReceiver"
+            android:exported="false" />
         <service
             android:name=".notifications.ZixFirebaseMessagingService"
             android:exported="false">

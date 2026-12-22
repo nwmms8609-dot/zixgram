@@ -199,6 +199,18 @@ class TdMediaRepository(private val tdRepo: TdLibRepository) {
         sendContent(chatId, content, replyToMessageId, disableNotification = false, scheduleEpochSec = 0, onDone = onDone)
     }
 
+    /** 6.3: send a locally-made sticker file (webp) as a real sticker. */
+    fun sendStickerFile(
+        chatId: Long,
+        localPath: String,
+        emoji: String = "⭐",
+        onDone: (String?) -> Unit
+    ) {
+        val sticker = TdApi.InputSticker(TdApi.InputFileLocal(localPath), null, 512, 512)
+        val content = TdApi.InputMessageSticker(sticker, emoji)
+        sendContent(chatId, content, null, disableNotification = false, scheduleEpochSec = 0, onDone = onDone)
+    }
+
     fun sendSavedAnimation(
         chatId: Long,
         gif: SavedGifUi,

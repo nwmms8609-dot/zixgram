@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Forward
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -100,6 +101,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.ZixImageRequests
 import com.example.data.tdlib.ChatMessageUi
+import com.example.data.features.zixCheckSpam
 import com.example.data.tdlib.ChatSummary
 import com.example.data.tdlib.MediaKind
 import com.example.data.tdlib.MediaPreviewUi
@@ -1755,6 +1757,7 @@ fun MessageActionDialog(
     onSelectMultiple: () -> Unit,
     onShare: () -> Unit,
     onSaveMedia: () -> Unit,
+    onReminder: () -> Unit = {},
     onReport: () -> Unit
 ) {
     val c = LocalZixColors.current
@@ -1816,8 +1819,24 @@ fun MessageActionDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    val spamCheck = remember(message.id, message.text) {
+                        zixCheckSpam(message.text)
+                    }
+                    if (!message.isOutgoing && spamCheck.isSuspicious) {
+                        Text(
+                            text = "⚠️ הודעה חשודה (ציון ${spamCheck.score}/100):\n" +
+                                spamCheck.reasons.joinToString("\n") { "• $it" },
+                            color = ZixDangerRed,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
                     if (capabilities.canReply) {
                         MsgActionItem(Icons.AutoMirrored.Rounded.Reply, "השב") { close { onReply() } }
+                    }
+                    MsgActionItem(Icons.Rounded.Notifications, "תזכורת מהודעה") {
+                        close { onReminder() }
                     }
                     if (ZixTranslationManager.hasTranslatableContent(message)) {
                         val isTranslatedShown = (translationState as? MessageTranslationUiState.Translated)?.showTranslation == true

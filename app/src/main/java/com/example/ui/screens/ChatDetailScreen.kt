@@ -118,6 +118,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -154,6 +155,9 @@ import com.example.data.prefs.ZixBackgroundType
 import com.example.data.prefs.ZixSendButtonStyle
 import com.example.data.tdlib.ActiveChatPresenceUi
 import com.example.data.tdlib.ChatAccessStateUi
+import com.example.data.features.ZixReminders
+import com.example.data.features.zixCheckSpam
+import com.example.data.features.zixTomorrowMorningMs
 import com.example.data.tdlib.ChatMessageUi
 import com.example.data.tdlib.ChatSummary
 import com.example.data.tdlib.ContactUi
@@ -237,6 +241,7 @@ fun ChatDetailScreen(
     stickerQuickSwitchEnabled: Boolean = true,
     perChatBackgroundEnabled: Boolean = true,
     compactBubbleDensity: Boolean = false,
+    chat3dEnabled: Boolean = false,
     animationsEnabled: Boolean = true,
     chatThemeColorIndex: Int? = null,
     activeChatPresence: ActiveChatPresenceUi = ActiveChatPresenceUi(),
@@ -310,6 +315,31 @@ fun ChatDetailScreen(
     val density = LocalDensity.current
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
+    // 6.3 3D chat: gentle parallax from the accelerometer, off by default.
+    var tiltX by remember { mutableFloatStateOf(0f) }
+    var tiltY by remember { mutableFloatStateOf(0f) }
+    var reminderForMessage by remember { mutableStateOf<ChatMessageUi?>(null) }
+    if (chat3dEnabled) {
+        DisposableEffect(Unit) {
+            val sensorManager = context.getSystemService(Context.SENSOR_SERVICE)
+                as? android.hardware.SensorManager
+            val sensor = sensorManager?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+            val listener = object : android.hardware.SensorEventListener {
+                override fun onSensorChanged(event: android.hardware.SensorEvent?) {
+                    val values = event?.values ?: return
+                    tiltX = (values[0] / 9.8f).coerceIn(-1f, 1f)
+                    tiltY = (values[1] / 9.8f).coerceIn(-1f, 1f)
+                }
+                override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) = Unit
+            }
+            if (sensor != null) {
+                sensorManager.registerListener(
+                    listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_UI
+                )
+            }
+            onDispose { sensorManager?.unregisterListener(listener) }
+        }
+    }
     val coroutineScope = rememberCoroutineScope()
 
     // New-message enter animation: remember the newest message id that
@@ -841,7 +871,22 @@ fun ChatDetailScreen(
                     val isFreshMessage = initialMaxMessageId != null &&
                         msg.id > (initialMaxMessageId ?: Long.MAX_VALUE)
                     val bubbleContent: @Composable () -> Unit = {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (chat3dEnabled) {
+                                    Modifier.graphicsLayer {
+                                        rotationY = tiltX * 4f
+                                        rotationX = (tiltY - 0.5f) * 3f
+                                        cameraDistance = 18f * density.density
+                                        shadowElevation = 6f
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    ) {
                         if (showDateHeader) {
                             DateSeparatorPill(label = msg.dateGroupLabel)
                         }
@@ -953,6 +998,18 @@ fun ChatDetailScreen(
                                 )
                             }
                         )
+                        if (!msg.isOutgoing) {
+                            val spam = remember(msg.id, msg.text) { zixCheckSpam(msg.text) }
+                            if (spam.isSuspicious) {
+                                Text(
+                                    text = "⚠️ הודעה חשודה: " + spam.reasons.firstOrNull().orEmpty(),
+                                    color = ZixDangerRed,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
                     }
                     if (isFreshMessage) {
@@ -2695,10 +2752,58 @@ fun ChatDetailScreen(
                 )
             },
             onSaveMedia = { menuMsg.media?.let(onSaveMedia) },
+            onReminder = { reminderForMessage = menuMsg },
             onReport = {
                 onReportMessages(byteArrayOf(), longArrayOf(menuMsg.id), "") { nextPrompt ->
                     reportPrompt = nextPrompt
                 }
+            }
+        )
+    }
+
+    reminderForMessage?.let { remMsg ->
+        AlertDialog(
+            onDismissRequest = { reminderForMessage = null },
+            containerColor = c.card,
+            title = { Text("⏰ תזכורת מהודעה", color = c.ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        remMsg.text.ifBlank { remMsg.caption }.ifBlank { "הודעה" },
+                        color = c.mut, fontSize = 13.5.sp, maxLines = 3
+                    )
+                    listOf(
+                        "בעוד שעה" to System.currentTimeMillis() + 3_600_000L,
+                        "בעוד 3 שעות" to System.currentTimeMillis() + 3 * 3_600_000L,
+                        "מחר ב-09:00" to zixTomorrowMorningMs()
+                    ).forEach { (label, atMs) ->
+                        ZixGlassButton(
+                            text = label,
+                            onClick = {
+                                ZixReminders.add(
+                                    context = context,
+                                    chatId = remMsg.chatId,
+                                    chatTitle = title,
+                                    text = remMsg.text.ifBlank { remMsg.caption }
+                                        .ifBlank { "הודעה" },
+                                    atMs = atMs
+                                )
+                                reminderForMessage = null
+                                onShowMessage("התזכורת נקבעה: $label")
+                            },
+                            style = ZixGlassButtonStyle.Accent,
+                            useBackdrop = false,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                ZixGlassButton(
+                    text = "ביטול",
+                    onClick = { reminderForMessage = null },
+                    useBackdrop = false
+                )
             }
         )
     }

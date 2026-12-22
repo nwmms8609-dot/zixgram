@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.data.features.DeletedMessageUi
+import com.example.data.tdlib.ChatMessageUi
+import com.example.data.tdlib.ChatSummary
 import com.example.data.prefs.ZixPrefsState
 import com.example.ui.components.ZixGlassButton
 import com.example.ui.components.ZixGlassButtonStyle
@@ -42,7 +44,19 @@ fun ZixToolsSubScreen(
     onSwitchAccount: (Int) -> Unit,
     onAddAccount: () -> Unit,
     onSetPowerSaving: (Boolean) -> Unit,
-    onSubmitFeedback: (stars: Int, text: String, screenshotBase64: String) -> Unit = { _, _, _ -> }
+    onSubmitFeedback: (stars: Int, text: String, screenshotBase64: String) -> Unit = { _, _, _ -> },
+    // 6.3 hub wiring (defaults keep other call sites compiling).
+    chats: List<ChatSummary> = emptyList(),
+    activeMessages: List<ChatMessageUi> = emptyList(),
+    activeChatId: Long = 0L,
+    activeChatTitle: String = "",
+    onSetChat3d: (Boolean) -> Unit = {},
+    onOpenChat: (Long) -> Unit = {},
+    onSendText: (Long, String) -> Unit = { _, _ -> },
+    onSendPhoto: (Long, String, Int, Int) -> Unit = { _, _, _, _ -> },
+    onSendStickerFile: (Long, String) -> Unit = { _, _ -> },
+    onDownloadFile: (Int) -> Unit = {},
+    onShowMessage: (String) -> Unit = {}
 ) {
     val c = LocalZixColors.current
     val context = LocalContext.current
@@ -97,6 +111,23 @@ fun ZixToolsSubScreen(
         glassEnabled = glassEnabled,
         onBack = onBack
     ) {
+        item {
+            Zix63HubCards(
+                chats = chats,
+                activeMessages = activeMessages,
+                activeChatId = activeChatId,
+                activeChatTitle = activeChatTitle,
+                chat3dEnabled = prefs.chat3dEnabled,
+                onSetChat3d = onSetChat3d,
+                onOpenChat = onOpenChat,
+                onSendText = onSendText,
+                onSendPhoto = onSendPhoto,
+                onSendStickerFile = onSendStickerFile,
+                onDownloadFile = onDownloadFile,
+                onShowMessage = onShowMessage
+            )
+        }
+
         item {
             SettingsGroupCard(title = "דירוג ודיווח") {
                 Text(

@@ -101,7 +101,9 @@ data class ZixPrefsState(
     // archived on Telegram's side).
     val ghostReadMode: Boolean = false,
     val hiddenChatIds: Set<Long> = emptySet(),
-    val lockedChatIds: Set<Long> = emptySet()
+    val lockedChatIds: Set<Long> = emptySet(),
+    // 6.3: 3D chat depth/parallax, user can turn it off.
+    val chat3dEnabled: Boolean = false
 ) {
     val hasPasscode: Boolean get() = pinSaltBase64.isNotBlank() && pinHashBase64.isNotBlank()
 }
@@ -163,6 +165,7 @@ class ZixPreferencesRepository(private val context: Context) {
         val GLASS_CLEAR = booleanPreferencesKey("zix_glass_clear")
         val GLASS_PERFORMANCE = booleanPreferencesKey("zix_glass_performance")
         val GHOST_READ_MODE = booleanPreferencesKey("zix_ghost_read_mode")
+        val CHAT_3D_ENABLED = booleanPreferencesKey("zix_chat_3d_enabled")
         val HIDDEN_CHAT_IDS = stringPreferencesKey("zix_hidden_chat_ids")
         val LOCKED_CHAT_IDS = stringPreferencesKey("zix_locked_chat_ids")
         fun featureKey(index: Int) = if (index == ZixFeaturesCatalog.IDX_SNOW) {
@@ -245,7 +248,8 @@ class ZixPreferencesRepository(private val context: Context) {
             glassPerformance = prefs[Keys.GLASS_PERFORMANCE] ?: false,
             ghostReadMode = prefs[Keys.GHOST_READ_MODE] ?: false,
             hiddenChatIds = parseChatIdSet(prefs[Keys.HIDDEN_CHAT_IDS].orEmpty()),
-            lockedChatIds = parseChatIdSet(prefs[Keys.LOCKED_CHAT_IDS].orEmpty())
+            lockedChatIds = parseChatIdSet(prefs[Keys.LOCKED_CHAT_IDS].orEmpty()),
+            chat3dEnabled = prefs[Keys.CHAT_3D_ENABLED] ?: false
         )
     }
 
@@ -575,6 +579,10 @@ class ZixPreferencesRepository(private val context: Context) {
             if (hidden) set.add(chatId) else set.remove(chatId)
             prefs[Keys.HIDDEN_CHAT_IDS] = set.sorted().joinToString(",")
         }
+    }
+
+    suspend fun setChat3dEnabled(enabled: Boolean) {
+        context.zixDataStore.edit { it[Keys.CHAT_3D_ENABLED] = enabled }
     }
 
     suspend fun setChatLocked(chatId: Long, locked: Boolean) {
