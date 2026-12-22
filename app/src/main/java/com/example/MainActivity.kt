@@ -66,6 +66,7 @@ import com.example.ui.ZixScreen
 import com.example.ui.ZixTab
 import com.example.ui.ZixViewModel
 import com.example.ui.components.SnowOverlay
+import com.example.ui.components.ZixSplashOverlay
 import com.example.ui.components.ZixAnim
 import com.example.ui.components.ZixBackgroundLayer
 import com.example.ui.components.LocalZixBackdrop
@@ -138,7 +139,10 @@ class MainActivity : FragmentActivity() {
         pendingSilverLink = intent?.dataString
         enableEdgeToEdge()
         setContent {
-            ZixApp()
+            Box(modifier = Modifier.fillMaxSize()) {
+                ZixApp()
+                ZixSplashOverlay()
+            }
         }
     }
 
