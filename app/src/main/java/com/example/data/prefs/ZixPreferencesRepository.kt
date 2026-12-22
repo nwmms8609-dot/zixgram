@@ -651,4 +651,63 @@ class ZixPreferencesRepository(private val context: Context) {
     private fun serializeChatBooleanMap(map: Map<Long, Boolean>): String {
         return map.entries.joinToString(",") { "${it.key}:${it.value}" }
     }
+
+    // 6.2 backup/restore: export every preference except secrets
+    // (PIN salt/hash, legacy PIN, reporting email) as typed JSON.
+    suspend fun exportBackupJson(): String {
+        val prefs = context.zixDataStore.data.first()
+        val excluded = setOf(
+            Keys.PIN_SALT_B64.name, Keys.PIN_HASH_B64.name,
+            Keys.LEGACY_PASSCODE_PIN.name, Keys.REPORTING_EMAIL.name
+        )
+        val values = org.json.JSONObject()
+        prefs.asMap().forEach { (key, value) ->
+            if (key.name in excluded) return@forEach
+            val entry = org.json.JSONObject()
+            when (value) {
+                is Boolean -> entry.put("t", "b").put("v", value)
+                is Int -> entry.put("t", "i").put("v", value)
+                is Long -> entry.put("t", "l").put("v", value)
+                is Float -> entry.put("t", "f").put("v", value.toDouble())
+                is String -> entry.put("t", "s").put("v", value)
+                else -> return@forEach
+            }
+            values.put(key.name, entry)
+        }
+        return org.json.JSONObject()
+            .put("app", "2ixgram-backup")
+            .put("version", 1)
+            .put("values", values)
+            .toString(2)
+    }
+
+    /** Returns number of restored settings, or -1 for a bad file. */
+    suspend fun importBackupJson(raw: String): Int {
+        val root = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return -1
+        if (root.optString("app") != "2ixgram-backup") return -1
+        val values = root.optJSONObject("values") ?: return -1
+        var count = 0
+        context.zixDataStore.edit { prefs ->
+            val names = values.keys()
+            while (names.hasNext()) {
+                val name = names.next()
+                if (name in setOf(
+                        Keys.PIN_SALT_B64.name, Keys.PIN_HASH_B64.name,
+                        Keys.LEGACY_PASSCODE_PIN.name
+                    )
+                ) continue
+                val entry = values.optJSONObject(name) ?: continue
+                when (entry.optString("t")) {
+                    "b" -> prefs[booleanPreferencesKey(name)] = entry.optBoolean("v")
+                    "i" -> prefs[intPreferencesKey(name)] = entry.optInt("v")
+                    "l" -> prefs[longPreferencesKey(name)] = entry.optLong("v")
+                    "f" -> prefs[floatPreferencesKey(name)] = entry.optDouble("v").toFloat()
+                    "s" -> prefs[stringPreferencesKey(name)] = entry.optString("v")
+                    else -> continue
+                }
+                count++
+            }
+        }
+        return count
+    }
 }

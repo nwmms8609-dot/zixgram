@@ -5,6 +5,8 @@ import android.os.Build
 import android.util.Log
 import com.example.BuildConfig
 import com.example.data.downloads.DownloadManager
+import com.example.data.features.DeletedMessagesStore
+import com.example.data.features.ZixMessageNotifications
 import com.example.data.downloads.DownloadPriority
 import com.example.data.downloads.ManagedDownload
 import kotlinx.coroutines.CoroutineScope
@@ -95,6 +97,10 @@ class TdLibRepository private constructor(
     internal val filesMap = ConcurrentHashMap<Int, TdApi.File>()
     private val downloadedFiles = ConcurrentHashMap<Int, String>()
     internal val activeMessagesMap = ConcurrentHashMap<Long, TdApi.Message>()
+    // 6.2: recent incoming/outgoing messages by (chatId, messageId),
+    // used to archive deletions and bounded to ~600 entries.
+    private val recentSeenMessages =
+        ConcurrentHashMap<Pair<Long, Long>, TdApi.Message>()
     internal val failedMessageErrors = ConcurrentHashMap<Long, String>()
     internal val pendingTempUploadPaths = ConcurrentHashMap<String, Boolean>()
     private val activeMessageFileIds = ConcurrentHashMap.newKeySet<Int>()
@@ -598,6 +604,25 @@ class TdLibRepository private constructor(
             }
             is TdApi.UpdateNewMessage -> {
                 val msg = obj.message
+                // 6.2: remember recent messages so a later deletion can
+                // be archived locally, and notify about new incoming
+                // messages when the app/chat is not in front.
+                recentSeenMessages[msg.chatId to msg.id] = msg
+                if (recentSeenMessages.size > 600) {
+                    recentSeenMessages.keys.take(200).forEach { recentSeenMessages.remove(it) }
+                }
+                if (!msg.isOutgoing && msg.chatId != activeChatId) {
+                    val chat = chatsMap[msg.chatId]
+                    val muted = (chat?.notificationSettings?.muteFor ?: 0) > 0
+                    if (!muted && !ZixMessageNotifications.appInForeground) {
+                        ZixMessageNotifications.show(
+                            appContext,
+                            msg.chatId,
+                            chat?.title.orEmpty(),
+                            TdMessageFormatter.formatMessagePreview(msg.content)
+                        )
+                    }
+                }
                 if (msg.chatId == activeChatId) {
                     val topicFilter = activeForumTopicId
                     val msgTopicId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId
@@ -725,6 +750,21 @@ class TdLibRepository private constructor(
                 _sendErrorEvents.tryEmit(errText)
             }
             is TdApi.UpdateDeleteMessages -> {
+                // 6.2 deleted-message archive (local only).
+                if (!obj.fromCache) {
+                    val title = chatsMap[obj.chatId]?.title.orEmpty()
+                    obj.messageIds.forEach { mid ->
+                        val known = activeMessagesMap[mid]
+                            ?: recentSeenMessages[obj.chatId to mid]
+                        if (known != null && !known.isOutgoing) {
+                            DeletedMessagesStore.add(
+                                appContext, title,
+                                TdMessageFormatter.formatMessagePreview(known.content)
+                            )
+                        }
+                        recentSeenMessages.remove(obj.chatId to mid)
+                    }
+                }
                 if (obj.chatId == activeChatId && !obj.fromCache) {
                     obj.messageIds.forEach { activeMessagesMap.remove(it) }
                     publishActiveMessages()
@@ -3258,7 +3298,7 @@ class TdLibRepository private constructor(
 
         val cleanPublicQuery = clean.removePrefix("@").trim()
         val looksLikeUsername = cleanPublicQuery.length >= 3 && cleanPublicQuery.matches(Regex("[A-Za-z0-9_]+"))
-        val pendingCalls = AtomicInteger(if (looksLikeUsername) 4 else 3)
+        val pendingCalls = AtomicInteger(if (looksLikeUsername) 5 else 4)
         fun markSearchPartDone() {
             if (pendingCalls.decrementAndGet() <= 0 && searchGeneration.get() == gen) {
                 _isSearching.value = false
@@ -3454,6 +3494,32 @@ class TdLibRepository private constructor(
                     )
                 }.orEmpty()
                 _globalMessageResults.value = found
+            }
+            markSearchPartDone()
+        }
+
+        // 6.2 media search: photos/videos matching the query (caption
+        // or file name), merged under the text results.
+        client.send(
+            TdApi.SearchMessages(
+                null, clean, "", 25,
+                TdApi.SearchMessagesFilterPhotoAndVideo(), null, 0, 0
+            )
+        ) { res ->
+            if (searchGeneration.get() == gen && res is TdApi.FoundMessages) {
+                val media = res.messages?.map { msg ->
+                    GlobalSearchMessageUi(
+                        chatId = msg.chatId,
+                        messageId = msg.id,
+                        chatTitle = chatsMap[msg.chatId]?.title ?: "צ’אט",
+                        preview = "🖼 " + TdMessageFormatter.formatMessagePreview(msg.content),
+                        formattedTime = TdMessageFormatter.formatChatTime(msg.date)
+                    )
+                }.orEmpty()
+                val existing = _globalMessageResults.value
+                val seen = existing.map { it.chatId to it.messageId }.toSet()
+                _globalMessageResults.value =
+                    existing + media.filter { (it.chatId to it.messageId) !in seen }
             }
             markSearchPartDone()
         }
@@ -3673,6 +3739,8 @@ class TdLibRepository private constructor(
             val outboxRead = chatsMap[chatId]?.lastReadOutboxMessageId ?: 0L
             val rawMsgs = activeMessagesMap.values
                 .filter { it.chatId == chatId }
+            // 6.2: seed deletion archive from loaded history.
+            rawMsgs.forEach { recentSeenMessages[it.chatId to it.id] = it }
                 .sortedWith(compareByDescending<TdApi.Message> { it.date }.thenByDescending { it.id })
             val trackedFiles = HashSet<Int>(rawMsgs.size * 2)
             val previousUi = if (lastMessageUiChatId == chatId) lastMessageUiById else emptyMap()

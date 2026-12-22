@@ -298,6 +298,8 @@ fun ChatDetailScreen(
     onSummarizeChat: () -> Unit = {},
     onTranslateChat: () -> Unit = {},
     onVotePoll: (Long, Int, List<PollOptionUi>, Boolean) -> Unit = { _, _, _, _ -> },
+    voiceTranscripts: Map<Long, String?> = emptyMap(),
+    onTranscribeVoice: (Long, String?, String) -> Unit = { _, _, _ -> },
     onShowMessage: (String) -> Unit,
     onLoadOlder: () -> Unit,
     initialTargetMessageId: Long? = null,
@@ -940,7 +942,16 @@ fun ChatDetailScreen(
                             },
                             animatedBubbleThemes = animatedBubbleThemes,
                             compactDensity = compactBubbleDensity,
-                            animationsEnabled = animationsEnabled
+                            animationsEnabled = animationsEnabled,
+                            voiceTranscript = voiceTranscripts[msg.id],
+                            voiceTranscriptRequested = voiceTranscripts.containsKey(msg.id),
+                            onTranscribeVoice = {
+                                onTranscribeVoice(
+                                    msg.id,
+                                    msg.media?.localPath,
+                                    msg.media?.mimeType.orEmpty()
+                                )
+                            }
                         )
                     }
                     }

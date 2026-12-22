@@ -197,6 +197,46 @@ fun AdminPanelSubScreen(
             }
         }
 
+        // 6.2 automatic crash reports from users' devices.
+        item {
+            var crashes by remember { mutableStateOf<List<String>>(emptyList()) }
+            var crashesLoaded by remember { mutableStateOf(false) }
+            LaunchedEffect(isServerAdminVerified) {
+                if (!isServerAdminVerified) return@LaunchedEffect
+                com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                    .collection("crash_reports")
+                    .orderBy(
+                        "createdAtMs",
+                        com.google.firebase.firestore.Query.Direction.DESCENDING
+                    )
+                    .limit(20)
+                    .get()
+                    .addOnSuccessListener { snap ->
+                        crashes = snap.documents.map { doc ->
+                            val v = doc.getString("versionName").orEmpty()
+                            val device = doc.getString("device").orEmpty()
+                            val first = doc.getString("stack").orEmpty()
+                                .lineSequence().firstOrNull().orEmpty()
+                            "גרסה $v • $device\n$first"
+                        }
+                        crashesLoaded = true
+                    }
+                    .addOnFailureListener { crashesLoaded = true }
+            }
+            SettingsGroupCard(title = "דיווחי קריסות (${crashes.size})") {
+                if (!crashesLoaded) {
+                    Text("טוען…", color = c.mut, fontSize = 13.sp)
+                } else if (crashes.isEmpty()) {
+                    Text("אין דיווחי קריסות. 🎉", color = c.mut, fontSize = 13.5.sp)
+                } else {
+                    crashes.forEachIndexed { idx, line ->
+                        Text(line, color = c.ink, fontSize = 12.5.sp)
+                        if (idx < crashes.lastIndex) HorizontalDivider(color = c.line)
+                    }
+                }
+            }
+        }
+
         if (firebaseUid.isNullOrBlank() || !isServerAdminVerified) {
             item {
                 SettingsGroupCard(title = "אימות מנהל בשרת (Google Sign-In + Firestore UID)") {

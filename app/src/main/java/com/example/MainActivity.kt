@@ -81,6 +81,7 @@ import com.example.ui.components.ZixLiquidBottomBar
 import com.example.ui.components.rememberZixBackdropState
 import com.example.ui.components.zixBackdropSource
 import com.example.ui.screens.AboutZixgramSubScreen
+import com.example.ui.screens.ZixToolsSubScreen
 import com.example.ui.screens.AccountSettingsSubScreen
 import com.example.ui.screens.AdminPanelSubScreen
 import com.example.ui.screens.AnnouncementPopupPreviewDialog
@@ -134,8 +135,27 @@ class MainActivity : FragmentActivity() {
         pendingSilverLink = null
     }
 
+    override fun onResume() {
+        super.onResume()
+        com.example.data.features.ZixMessageNotifications.appInForeground = true
+    }
+
+    override fun onPause() {
+        com.example.data.features.ZixMessageNotifications.appInForeground = false
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 6.2 reliable notifications: ask once for the runtime permission.
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 6201
+            )
+        }
         pendingSilverLink = intent?.dataString
         enableEdgeToEdge()
         setContent {
@@ -925,6 +945,26 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                         onUpdateMediaPrefs = viewModel::setStorageMediaPrefs,
                                         onOpenAbout = { viewModel.openSettingsSection(SettingsSection.ABOUT) }
                                     )
+                                    SettingsSection.TOOLS -> {
+                                        val deleted by viewModel.deletedMessages
+                                            .collectAsStateWithLifecycle()
+                                        ZixToolsSubScreen(
+                                            prefs = state.prefs,
+                                            glassEnabled = glassEnabled,
+                                            deletedMessages = deleted,
+                                            accountSlots = viewModel.knownAccountSlots,
+                                            activeAccountSlot = viewModel.activeAccountSlot,
+                                            accountName = viewModel::accountSlotName,
+                                            onBack = viewModel::closeSettingsSection,
+                                            onExportBackup = viewModel::exportSettingsBackup,
+                                            onImportBackup = viewModel::importSettingsBackup,
+                                            onRefreshDeleted = viewModel::refreshDeletedMessages,
+                                            onClearDeleted = viewModel::clearDeletedMessages,
+                                            onSwitchAccount = viewModel::switchAccountSlot,
+                                            onAddAccount = viewModel::addAccount,
+                                            onSetPowerSaving = viewModel::setPowerSavingMode
+                                        )
+                                    }
                                     SettingsSection.ABOUT -> AboutZixgramSubScreen(
                                         diagnostics = state.loginDiagnostics,
                                         glassEnabled = glassEnabled,
@@ -1176,6 +1216,9 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                     onVotePoll = { msgId, optIdx, opts, multi ->
                                         viewModel.votePoll(screen.chatId, msgId, optIdx, opts, multi)
                                     },
+                                    voiceTranscripts = viewModel.voiceTranscripts
+                                        .collectAsStateWithLifecycle().value,
+                                    onTranscribeVoice = viewModel::transcribeVoice,
                                     onShowMessage = viewModel::showDemoMessage,
                                     onLoadOlder = { viewModel.loadOlderMessages(screen.chatId) },
                                     initialTargetMessageId = screen.targetMessageId,

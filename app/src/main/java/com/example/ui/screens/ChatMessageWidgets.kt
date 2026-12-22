@@ -188,7 +188,10 @@ fun MessageBubbleRow(
     onVotePoll: (Int) -> Unit = {},
     animatedBubbleThemes: Boolean = false,
     compactDensity: Boolean = false,
-    animationsEnabled: Boolean = true
+    animationsEnabled: Boolean = true,
+    voiceTranscript: String? = null,
+    voiceTranscriptRequested: Boolean = false,
+    onTranscribeVoice: () -> Unit = {}
 ) {
     val c = LocalZixColors.current
     val scope = rememberCoroutineScope()
@@ -543,7 +546,10 @@ fun MessageBubbleRow(
                         audioPlayback = audioPlayback,
                         onClick = { onMediaClick(media) },
                         onCyclePlaybackSpeed = onCyclePlaybackSpeed,
-                        onCancelUpload = { onCancelUpload(media.fileId) }
+                        onCancelUpload = { onCancelUpload(media.fileId) },
+                        voiceTranscript = voiceTranscript,
+                        voiceTranscriptRequested = voiceTranscriptRequested,
+                        onTranscribeVoice = onTranscribeVoice
                     )
                     if (message.text.isNotBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
@@ -866,7 +872,10 @@ private fun MediaBubbleContent(
     audioPlayback: AudioPlaybackUiState,
     onClick: () -> Unit,
     onCyclePlaybackSpeed: () -> Unit,
-    onCancelUpload: () -> Unit = {}
+    onCancelUpload: () -> Unit = {},
+    voiceTranscript: String? = null,
+    voiceTranscriptRequested: Boolean = false,
+    onTranscribeVoice: () -> Unit = {}
 ) {
     val c = LocalZixColors.current
     val fg = if (isOutgoing) Color.White else c.ink
@@ -1202,6 +1211,32 @@ private fun MediaBubbleContent(
                             }
                         }
                     }
+                }
+            }
+            // 6.2 voice transcription (free Gemini tier).
+            if (media.kind == MediaKind.VOICE && !media.isSecretOrViewOnce) {
+                if (!voiceTranscriptRequested) {
+                    Text(
+                        text = "תמלל הודעה קולית",
+                        color = fg,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (isOutgoing) Color.White.copy(alpha = 0.22f)
+                                else c.ac.copy(alpha = 0.16f)
+                            )
+                            .clickable(onClick = onTranscribeVoice)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                } else {
+                    Text(
+                        text = voiceTranscript ?: "מתמלל…",
+                        color = fg,
+                        fontSize = 13.5.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
             }
         }

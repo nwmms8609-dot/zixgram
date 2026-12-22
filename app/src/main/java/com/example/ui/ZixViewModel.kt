@@ -142,6 +142,7 @@ enum class SettingsSection {
     POWER,
     HELP,
     ABOUT,
+    TOOLS,
     ADMIN_PANEL
 }
 
@@ -436,6 +437,79 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
             .putInt("active_slot", slot)
             .commit()
         restartAppProcess()
+    }
+
+    // 6.2 quick account switch: remember each slot's display name so
+    // the switcher shows who is who instead of "חשבון 2".
+    fun accountSlotName(slot: Int): String {
+        if (slot == activeAccountSlot) {
+            val p = tdRepo.profile.value
+            val name = p.fullName.ifBlank { p.username }
+            if (name.isNotBlank()) {
+                accountPrefs.edit().putString("slot_${slot}_name", name).apply()
+                return name
+            }
+        }
+        return accountPrefs.getString("slot_${slot}_name", null)
+            ?.takeIf { it.isNotBlank() } ?: "חשבון $slot"
+    }
+
+    // 6.2 backup / restore of settings (file chosen by the user).
+    fun exportSettingsBackup(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val json = runCatching { prefsRepo.exportBackupJson() }.getOrNull()
+            if (json == null) {
+                snackbarMessage.value = "הגיבוי נכשל"
+            } else {
+                onReady(json)
+            }
+        }
+    }
+
+    fun importSettingsBackup(raw: String) {
+        viewModelScope.launch {
+            val count = runCatching { prefsRepo.importBackupJson(raw) }
+                .getOrDefault(-1)
+            snackbarMessage.value = if (count >= 0) {
+                "ההגדרות שוחזרו ($count הגדרות)"
+            } else {
+                "קובץ גיבוי לא תקין"
+            }
+        }
+    }
+
+    // 6.2 deleted-message archive (local).
+    private val _deletedMessages =
+        MutableStateFlow<List<com.example.data.features.DeletedMessageUi>>(emptyList())
+    val deletedMessages: StateFlow<List<com.example.data.features.DeletedMessageUi>> =
+        _deletedMessages.asStateFlow()
+
+    fun refreshDeletedMessages() {
+        _deletedMessages.value =
+            com.example.data.features.DeletedMessagesStore.list(getApplication())
+    }
+
+    fun clearDeletedMessages() {
+        com.example.data.features.DeletedMessagesStore.clear(getApplication())
+        refreshDeletedMessages()
+    }
+
+    // 6.2 voice transcription state by message id (null = loading).
+    private val _voiceTranscripts = MutableStateFlow<Map<Long, String?>>(emptyMap())
+    val voiceTranscripts: StateFlow<Map<Long, String?>> = _voiceTranscripts.asStateFlow()
+
+    fun transcribeVoice(messageId: Long, localPath: String?, mimeType: String) {
+        if (localPath.isNullOrBlank()) {
+            snackbarMessage.value = "ההודעה הקולית עוד לא ירדה למכשיר"
+            return
+        }
+        if (_voiceTranscripts.value.containsKey(messageId)) return
+        _voiceTranscripts.value = _voiceTranscripts.value + (messageId to null)
+        viewModelScope.launch(Dispatchers.IO) {
+            val text = com.example.data.features.transcribeVoiceFile(localPath, mimeType)
+            _voiceTranscripts.value = _voiceTranscripts.value +
+                (messageId to (text ?: "התמלול לא זמין כרגע (מכסה חינמית/רשת)"))
+        }
     }
 
     private fun restartAppProcess() {

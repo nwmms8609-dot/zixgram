@@ -12,6 +12,12 @@ import coil.size.Precision
 import java.io.File
 
 class ZixgramApp : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        // 6.2 automatic crash reporting (uploaded next launch).
+        com.example.data.features.CrashReporter.install(this)
+    }
+
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .memoryCache {

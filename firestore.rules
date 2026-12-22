@@ -472,6 +472,28 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // 6.2 automatic crash reports: signed-in users create, admin reads.
+    match /crash_reports/{reportId} {
+      allow create: if isSignedIn() &&
+                       request.resource.data.keys().hasOnly([
+                         'versionName', 'versionCode', 'device', 'androidSdk',
+                         'thread', 'stack', 'createdAtMs'
+                       ]) &&
+                       request.resource.data.versionName is string &&
+                       request.resource.data.versionName.size() <= 40 &&
+                       request.resource.data.versionCode is int &&
+                       request.resource.data.device is string &&
+                       request.resource.data.device.size() <= 120 &&
+                       request.resource.data.androidSdk is int &&
+                       request.resource.data.thread is string &&
+                       request.resource.data.thread.size() <= 80 &&
+                       request.resource.data.stack is string &&
+                       request.resource.data.stack.size() <= 4000 &&
+                       request.resource.data.createdAtMs is int;
+      allow get, list, delete: if isAdmin();
+      allow update: if false;
+    }
+
     // Server-managed admin UID allowlist
     match /admins/{adminUid} {
       allow get: if isValidDocId(adminUid) && isSignedIn() && (request.auth.uid == adminUid || isAdmin());

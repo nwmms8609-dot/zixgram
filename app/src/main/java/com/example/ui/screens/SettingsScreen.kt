@@ -248,6 +248,14 @@ fun SettingsScreen(
                         onClick = { onOpenSection(SettingsSection.HELP) }
                     ),
                     SettingRowItem(
+                        icon = Icons.Rounded.Folder,
+                        title = "כלים וגיבוי",
+                        subtitle = "גיבוי הגדרות, הודעות שנמחקו, מעבר חשבונות",
+                        iconBg = ZixTeal,
+                        testTag = "setting_tools",
+                        onClick = { onOpenSection(SettingsSection.TOOLS) }
+                    ),
+                    SettingRowItem(
                         icon = Icons.Rounded.Info,
                         title = "אודות 2ixgram",
                         subtitle = "גרסה, תנאי שימוש, פרטיות, רישיונות ושיתוף",
