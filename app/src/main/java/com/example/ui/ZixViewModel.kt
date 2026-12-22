@@ -513,6 +513,35 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // 6.2 rating / bug report: one document per user (anti-spam),
+    // screenshot captured by the app itself, version + device attached.
+    fun submitFeedback(stars: Int, text: String, screenshotBase64: String) {
+        val uid = firebaseRepo.currentFirebaseUser()?.uid
+        if (uid.isNullOrBlank()) {
+            snackbarMessage.value = "צריך חיבור Google כדי לשלוח דירוג"
+            return
+        }
+        val data = hashMapOf<String, Any>(
+            "stars" to stars.coerceIn(1, 5),
+            "text" to text.take(1000),
+            "screenshot" to screenshotBase64.take(700_000),
+            "versionName" to com.example.BuildConfig.VERSION_NAME,
+            "versionCode" to com.example.BuildConfig.VERSION_CODE,
+            "device" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+            "updatedAtMs" to System.currentTimeMillis()
+        )
+        com.google.firebase.firestore.FirebaseFirestore.getInstance()
+            .collection("feedback")
+            .document(uid)
+            .set(data)
+            .addOnSuccessListener {
+                snackbarMessage.value = "תודה! הדירוג נשלח לצוות Zix ⭐"
+            }
+            .addOnFailureListener {
+                snackbarMessage.value = "השליחה נכשלה, נסה שוב"
+            }
+    }
+
     private fun restartAppProcess() {
         val context = getApplication<Application>()
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)

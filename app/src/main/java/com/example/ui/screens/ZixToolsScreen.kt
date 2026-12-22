@@ -41,7 +41,8 @@ fun ZixToolsSubScreen(
     onClearDeleted: () -> Unit,
     onSwitchAccount: (Int) -> Unit,
     onAddAccount: () -> Unit,
-    onSetPowerSaving: (Boolean) -> Unit
+    onSetPowerSaving: (Boolean) -> Unit,
+    onSubmitFeedback: (stars: Int, text: String, screenshotBase64: String) -> Unit = { _, _, _ -> }
 ) {
     val c = LocalZixColors.current
     val context = LocalContext.current
@@ -74,11 +75,47 @@ fun ZixToolsSubScreen(
 
     LaunchedEffect(Unit) { onRefreshDeleted() }
 
+    // 6.2 rating: capture this screen before the dialog opens.
+    val view = androidx.compose.ui.platform.LocalView.current
+    var feedbackShot by remember {
+        mutableStateOf<android.graphics.Bitmap?>(null)
+    }
+    var showFeedback by remember { mutableStateOf(false) }
+    if (showFeedback) {
+        FeedbackDialog(
+            screenshot = feedbackShot,
+            onDismiss = { showFeedback = false },
+            onSubmit = { stars, text, shot ->
+                showFeedback = false
+                onSubmitFeedback(stars, text, shot)
+            }
+        )
+    }
+
     SettingsSubScreenScaffold(
         title = "כלים וגיבוי",
         glassEnabled = glassEnabled,
         onBack = onBack
     ) {
+        item {
+            SettingsGroupCard(title = "דירוג ודיווח") {
+                Text(
+                    "דרג את האפליקציה או דווח על בעיה. יצורף צילום של המסך הנוכחי, ואפשר לטשטש פרטים לפני שליחה.",
+                    color = c.mut, fontSize = 13.sp
+                )
+                ZixGlassButton(
+                    text = "⭐ דרג / דווח על בעיה",
+                    onClick = {
+                        feedbackShot = captureAppScreen(view)
+                        showFeedback = true
+                    },
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
         item {
             SettingsGroupCard(title = "גיבוי ושחזור הגדרות") {
                 Text(

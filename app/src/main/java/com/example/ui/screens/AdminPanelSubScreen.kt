@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -232,6 +233,71 @@ fun AdminPanelSubScreen(
                     crashes.forEachIndexed { idx, line ->
                         Text(line, color = c.ink, fontSize = 12.5.sp)
                         if (idx < crashes.lastIndex) HorizontalDivider(color = c.line)
+                    }
+                }
+            }
+        }
+
+        // 6.2 ratings / bug reports with in-app screenshots.
+        item {
+            var feedback by remember {
+                mutableStateOf<List<Triple<String, String, String>>>(emptyList())
+            }
+            var feedbackLoaded by remember { mutableStateOf(false) }
+            LaunchedEffect(isServerAdminVerified) {
+                if (!isServerAdminVerified) return@LaunchedEffect
+                com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                    .collection("feedback")
+                    .orderBy(
+                        "updatedAtMs",
+                        com.google.firebase.firestore.Query.Direction.DESCENDING
+                    )
+                    .limit(30)
+                    .get()
+                    .addOnSuccessListener { snap ->
+                        feedback = snap.documents.map { doc ->
+                            Triple(
+                                "⭐".repeat((doc.getLong("stars") ?: 0L).toInt()),
+                                doc.getString("text").orEmpty(),
+                                doc.getString("screenshot").orEmpty()
+                            )
+                        }
+                        feedbackLoaded = true
+                    }
+                    .addOnFailureListener { feedbackLoaded = true }
+            }
+            SettingsGroupCard(title = "דירוגים ודיווחים (${feedback.size})") {
+                if (!feedbackLoaded) {
+                    Text("טוען…", color = c.mut, fontSize = 13.sp)
+                } else if (feedback.isEmpty()) {
+                    Text("אין דירוגים עדיין.", color = c.mut, fontSize = 13.5.sp)
+                } else {
+                    feedback.forEachIndexed { idx, (stars, text, shot) ->
+                        Text(stars, fontSize = 15.sp)
+                        if (text.isNotBlank()) {
+                            Text(text, color = c.ink, fontSize = 13.5.sp)
+                        }
+                        if (shot.isNotBlank()) {
+                            val bmp = remember(shot) {
+                                runCatching {
+                                    val bytes = android.util.Base64.decode(
+                                        shot, android.util.Base64.DEFAULT
+                                    )
+                                    android.graphics.BitmapFactory
+                                        .decodeByteArray(bytes, 0, bytes.size)
+                                }.getOrNull()
+                            }
+                            if (bmp != null) {
+                                androidx.compose.foundation.Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "צילום מסך מהדיווח",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                )
+                            }
+                        }
+                        if (idx < feedback.lastIndex) HorizontalDivider(color = c.line)
                     }
                 }
             }

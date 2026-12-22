@@ -962,7 +962,8 @@ fun ZixApp(viewModel: ZixViewModel = viewModel()) {
                                             onClearDeleted = viewModel::clearDeletedMessages,
                                             onSwitchAccount = viewModel::switchAccountSlot,
                                             onAddAccount = viewModel::addAccount,
-                                            onSetPowerSaving = viewModel::setPowerSavingMode
+                                            onSetPowerSaving = viewModel::setPowerSavingMode,
+                                            onSubmitFeedback = viewModel::submitFeedback
                                         )
                                     }
                                     SettingsSection.ABOUT -> AboutZixgramSubScreen(
