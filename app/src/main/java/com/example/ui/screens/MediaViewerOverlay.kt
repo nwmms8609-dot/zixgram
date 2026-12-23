@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -139,7 +140,7 @@ fun MediaViewerOverlay(
 
     // 6.3 real fullscreen video: rotate, hide system bars + app UI,
     // floating exit button, back exits fullscreen first.
-    var isFullscreen by remember { mutableStateOf(false) }
+    var isFullscreen by rememberSaveable { mutableStateOf(false) }
     val activity = context as? Activity
     val isVideoCurrent = currentMedia?.kind == MediaKind.VIDEO ||
         currentMedia?.kind == MediaKind.ANIMATION ||
