@@ -56,7 +56,12 @@ fun ZixToolsSubScreen(
     onSendPhoto: (Long, String, Int, Int) -> Unit = { _, _, _, _ -> },
     onSendStickerFile: (Long, String) -> Unit = { _, _ -> },
     onDownloadFile: (Int) -> Unit = {},
-    onShowMessage: (String) -> Unit = {}
+    onShowMessage: (String) -> Unit = {},
+    onCloudBackup: () -> Unit = {},
+    onCloudRestore: () -> Unit = {},
+    scheduledMessages: List<Pair<Long, String>> = emptyList(),
+    onRefreshScheduled: () -> Unit = {},
+    onCancelScheduled: (Long) -> Unit = {}
 ) {
     val c = LocalZixColors.current
     val context = LocalContext.current
@@ -166,11 +171,51 @@ fun ZixToolsSubScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 ZixGlassButton(
+                    text = "☁️ גבה לענן (הודעות שמורות)",
+                    onClick = onCloudBackup,
+                    style = ZixGlassButtonStyle.Accent,
+                    useBackdrop = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ZixGlassButton(
+                    text = "☁️ שחזר מהענן",
+                    onClick = onCloudRestore,
+                    useBackdrop = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ZixGlassButton(
                     text = "שחזר הגדרות מקובץ",
                     onClick = { openDoc.launch(arrayOf("application/json", "*/*")) },
                     useBackdrop = false,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+        }
+
+        item {
+            SettingsGroupCard(title = "⏰ הודעות מתוזמנות בצ'אט הפעיל") {
+                Text(
+                    "לתזמן: לחיצה ארוכה על כפתור השליחה בצ'אט. כאן רואים ומבטלים מתוזמנות של הצ'אט הפתוח.",
+                    color = c.mut, fontSize = 13.sp
+                )
+                ZixGlassButton(
+                    text = "רענן רשימה",
+                    onClick = onRefreshScheduled,
+                    useBackdrop = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (scheduledMessages.isEmpty()) {
+                    Text("אין הודעות מתוזמנות בצ'אט הפעיל", color = c.mut, fontSize = 13.sp)
+                }
+                scheduledMessages.forEach { (mid, label) ->
+                    Text(label, color = c.ink, fontSize = 14.sp)
+                    ZixGlassButton(
+                        text = "בטל הודעה זו",
+                        onClick = { onCancelScheduled(mid) },
+                        useBackdrop = false,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 

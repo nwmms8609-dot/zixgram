@@ -138,6 +138,7 @@ class TdLibRepository private constructor(
 
     @Volatile
     private var activeChatId: Long? = null
+    internal val currentActiveChatId: Long? get() = activeChatId
 
     @Volatile
     private var activeForumTopicId: Int? = null
@@ -3481,7 +3482,7 @@ class TdLibRepository private constructor(
             }
         }
 
-        client.send(TdApi.SearchMessages(null, clean, "", 25, null, null, 0, 0)) { res ->
+        client.send(TdApi.SearchMessages(null, clean, "", 50, null, null, 0, 0)) { res ->
             if (searchGeneration.get() == gen && res is TdApi.FoundMessages) {
                 val found = res.messages?.map { msg ->
                     val title = chatsMap[msg.chatId]?.title ?: "צ’אט"
@@ -3523,6 +3524,44 @@ class TdLibRepository private constructor(
             }
             markSearchPartDone()
         }
+    }
+
+    // 6.4 cloud backup: latest backup document in Saved Messages.
+    fun fetchCloudBackupJson(onDone: (String?) -> Unit) {
+        val selfId = myUserId
+        if (selfId == 0L) { onDone(null); return }
+        client.send(TdApi.SearchChatMessages(selfId, null, "2ixgram-backup", null, 0L, 0, 20, TdApi.SearchMessagesFilterDocument())) { obj ->
+            val msgs = (obj as? TdApi.FoundChatMessages)?.messages.orEmpty()
+            val doc = msgs.firstNotNullOfOrNull { m ->
+                ((m.content as? TdApi.MessageDocument)?.document)?.takeIf {
+                    it.fileName?.startsWith("2ixgram-backup") == true
+                }
+            }
+            val file = doc?.document
+            if (file == null) { onDone(null); return@send }
+            client.send(TdApi.DownloadFile(file.id, 32, 0, 0, true)) { res ->
+                val f = res as? TdApi.File
+                val path = f?.local?.path
+                val text = if (!path.isNullOrEmpty()) runCatching { File(path).readText() }.getOrNull() else null
+                onDone(text)
+            }
+        }
+    }
+
+    // 6.4 scheduled messages of a chat (list + cancel).
+    fun loadScheduledMessages(chatId: Long, onDone: (List<Pair<Long, String>>) -> Unit) {
+        client.send(TdApi.GetChatScheduledMessages(chatId)) { obj ->
+            val msgs = (obj as? TdApi.Messages)?.messages.orEmpty()
+            onDone(msgs.map { m ->
+                val whenSec = (m.schedulingState as? TdApi.MessageSchedulingStateSendAtDate)?.sendDate ?: 0
+                val preview = TdMessageFormatter.formatMessagePreview(m.content)
+                m.id to ((if (whenSec > 0) TdMessageFormatter.formatChatTime(whenSec) + " · " else "") + preview)
+            })
+        }
+    }
+
+    fun cancelScheduledMessage(chatId: Long, messageId: Long, onDone: () -> Unit) {
+        client.send(TdApi.DeleteChatScheduledMessages(chatId, longArrayOf(messageId))) { onDone() }
     }
 
     fun openPrivateChatWithUser(userId: Long, onReady: (Long) -> Unit) {
@@ -3636,20 +3675,30 @@ class TdLibRepository private constructor(
     private fun prefetchChatAvatar(chat: TdApi.Chat) {
         val file = chat.photo?.small ?: return
         chatAvatarFileIds.add(file.id)
-        requestFileDownloadIfSmall(file)
+        requestFileDownloadIfSmall(file, isAvatar = true)
     }
 
     private fun prefetchUserAvatar(user: TdApi.User) {
         val file = user.profilePhoto?.small ?: return
         contactAvatarFileIds.add(file.id)
-        requestFileDownloadIfSmall(file)
+        requestFileDownloadIfSmall(file, isAvatar = true)
+    }
+
+    internal fun requestChatAvatarDownload(chat: TdApi.Chat) {
+        chat.photo?.small?.let { chatAvatarFileIds.add(it.id); requestFileDownloadIfSmall(it, isAvatar = true) }
+        chat.photo?.big?.let { chatAvatarFileIds.add(it.id); requestFileDownloadIfSmall(it, isAvatar = true) }
+    }
+
+    internal fun requestUserAvatarDownload(user: TdApi.User) {
+        user.profilePhoto?.small?.let { contactAvatarFileIds.add(it.id); requestFileDownloadIfSmall(it, isAvatar = true) }
+        user.profilePhoto?.big?.let { contactAvatarFileIds.add(it.id); requestFileDownloadIfSmall(it, isAvatar = true) }
     }
 
     internal fun registerStickerOrGifFileId(fileId: Int) {
         if (fileId > 0) stickerOrGifFileIds.add(fileId)
     }
 
-    internal fun requestFileDownloadIfSmall(file: TdApi.File?) {
+    internal fun requestFileDownloadIfSmall(file: TdApi.File?, isAvatar: Boolean = false) {
         if (file == null) return
         // The mapper calls this on every publish with the File object frozen
         // inside the message/chat. Storing that stale object used to erase
@@ -3672,7 +3721,7 @@ class TdLibRepository private constructor(
             downloadedFiles[latest.id] = path
         } else if (latest.local?.canBeDownloaded == true && latest.local?.isDownloadingActive == false) {
             val size = latest.expectedSize
-            if (size in 1L..2_500_000L) {
+            if (size in 1L..2_500_000L || (isAvatar && size == 0L)) {
                 // One automatic request per file; retry only after 30s so a
                 // download that failed while offline can still recover.
                 val nowMs = System.currentTimeMillis()
@@ -4294,7 +4343,28 @@ class TdLibRepository private constructor(
         call: TdApi.Call,
         ready: TdApi.CallStateReady
     ): Boolean {
-        if (voipRunning && voipCallId == call.id) return true
+        if (voipRunning && voipCallId == call.id) {
+            // A duplicate Ready update must not resurrect audioAvailable
+            // after the engine already reported FAILED for this call.
+            if (voipFailed) {
+                lastVoipFailureReason = "מנוע הקול נכשל להתחבר"
+                return false
+            }
+            return true
+        }
+        // Snapshot signaling that arrived before Ready BEFORE stopping
+        // the previous engine state: stopVoipEngineLocked clears the
+        // buffer, and the peer's first (init) signaling packet can
+        // legitimately arrive before our own CallStateReady — the peer
+        // reaches Ready and starts its engine first, especially on
+        // outgoing calls. Dropping that packet left the engine waiting
+        // for init forever: call connected, no audio in either
+        // direction. It is replayed into the new engine below, in
+        // arrival order, and restored if start() fails so a later
+        // duplicate Ready update can retry with it intact.
+        val earlySignaling = pendingCallSignaling
+            .filter { it.first == call.id }
+            .map { it.second }
         stopVoipEngineLocked()
         val engine = ZixVoipEngines.create(appContext) ?: run {
             lastVoipFailureReason = "מנוע הקול לא נארז בגרסה הזו"
@@ -4303,6 +4373,7 @@ class TdLibRepository private constructor(
                 "call ready without audio: tgcalls library present=" +
                     ZixVoipEngines.nativeLibraryPresent()
             )
+            earlySignaling.forEach { pendingCallSignaling += call.id to it }
             return false
         }
         val started = runCatching {
@@ -4358,6 +4429,7 @@ class TdLibRepository private constructor(
             lastVoipFailureReason = engine.failureReason
                 ?: lastVoipFailureReason ?: "מנוע הקול לא התחיל"
             runCatching { engine.stop() }
+            earlySignaling.forEach { pendingCallSignaling += call.id to it }
             return false
         }
         lastVoipFailureReason = null
@@ -4366,10 +4438,17 @@ class TdLibRepository private constructor(
         voipRunning = true
         voipFailed = false
         signalingSendErrors = 0
-        pendingCallSignaling.filter { it.first == call.id }.forEach { (_, data) ->
-            runCatching { engine.receiveSignalingData(call.id, data) }
+        if (earlySignaling.isNotEmpty()) {
+            Log.d(
+                "ZixCall",
+                "replaying ${earlySignaling.size} early signaling packets " +
+                    "into engine callId=${call.id}"
+            )
         }
-        pendingCallSignaling.clear()
+        earlySignaling.forEach { data ->
+            runCatching { engine.receiveSignalingData(call.id, data) }
+                .onFailure { Log.w("ZixCall", "early signaling replay failed", it) }
+        }
         return true
     }
 

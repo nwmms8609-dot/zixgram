@@ -479,6 +479,48 @@ class ZixViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // 6.4 cloud backup via Saved Messages (Telegram cloud).
+    fun cloudBackupSettings() {
+        viewModelScope.launch {
+            val json = runCatching { prefsRepo.exportBackupJson() }.getOrNull()
+            val selfId = tdRepo.myUserId
+            if (json == null || selfId == 0L) {
+                snackbarMessage.value = "גיבוי הענן נכשל"
+                return@launch
+            }
+            val ctx = getApplication<Application>()
+            val out = File(ctx.cacheDir, "2ixgram-backup.json")
+            runCatching { out.writeText(json) }
+            mediaRepo.sendDocument(selfId, out.absolutePath, "גיבוי הגדרות 2ixgram", null, false, 0) { err ->
+                snackbarMessage.value = if (err == null) "הגיבוי נשמר בענן (הודעות שמורות)" else "גיבוי הענן נכשל: $err"
+            }
+        }
+    }
+
+    fun cloudRestoreSettings() {
+        tdRepo.fetchCloudBackupJson { json ->
+            if (json.isNullOrBlank()) {
+                snackbarMessage.value = "לא נמצא גיבוי בענן"
+            } else {
+                importSettingsBackup(json)
+            }
+        }
+    }
+
+    private val _scheduledMessages = MutableStateFlow<List<Pair<Long, String>>>(emptyList())
+    val scheduledMessages: StateFlow<List<Pair<Long, String>>> = _scheduledMessages.asStateFlow()
+
+    fun refreshScheduledMessages() {
+        val cid = tdRepo.currentActiveChatId ?: 0L
+        if (cid == 0L) { _scheduledMessages.value = emptyList(); return }
+        tdRepo.loadScheduledMessages(cid) { _scheduledMessages.value = it }
+    }
+
+    fun cancelScheduledMessage(messageId: Long) {
+        val cid = tdRepo.currentActiveChatId ?: return
+        tdRepo.cancelScheduledMessage(cid, messageId) { refreshScheduledMessages() }
+    }
+
     // 6.2 deleted-message archive (local).
     private val _deletedMessages =
         MutableStateFlow<List<com.example.data.features.DeletedMessageUi>>(emptyList())

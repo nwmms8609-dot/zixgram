@@ -4,8 +4,10 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
@@ -93,6 +95,10 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
             append(" · מיקרופון: ").append(if (micMuted) "מושתק" else "פתוח")
             append(if (micPermission) ", הרשאה יש" else ", אין הרשאה!")
             append(" · פלט: ").append(if (speakerOn) "רמקול" else "אפרכסת")
+            // The actually-selected communication device, not just the
+            // requested one: a leftover Bluetooth/wired selection can
+            // route call audio to a device that is not really there.
+            actualOutputDeviceName()?.let { append(" (בפועל: ").append(it).append(")") }
             if (volume != null) append(" · ווליום ").append(volume)
             append(" · שרתים ").append(serverCount)
             if (protocolVersion.isNotEmpty()) append(" · גרסה ").append(protocolVersion)
@@ -112,6 +118,7 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
         onStateChanged: (engineState: Int) -> Unit,
         onDiagnosticChanged: (String) -> Unit
     ): Boolean {
+        failureReason = null
         diagnosticListener = onDiagnosticChanged
         // The native engine needs the org.webrtc Java classes from
         // TGX's :tgcalls AAR at runtime; without them newInstance
@@ -263,11 +270,56 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
 
     override fun setSpeaker(speakerOn: Boolean) {
         this.speakerOn = speakerOn
+        audioManager?.let { applyOutputDevice(it, speakerOn) }
+        publishDiagnostic()
+    }
+
+    /**
+     * Selects the built-in speaker or earpiece as the communication
+     * device. On API 31+ the deprecated isSpeakerphoneOn flag alone
+     * does not reliably move routing when another communication
+     * device (Bluetooth headset, wired) is currently selected, which
+     * can send call audio to a device the user is not listening to;
+     * setCommunicationDevice is the supported way. Falls back to the
+     * legacy flag when the device is not listed or the call fails.
+     */
+    private fun applyOutputDevice(am: AudioManager, speakerOn: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val wantedType = if (speakerOn) {
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+            } else {
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+            }
+            val device = runCatching {
+                am.availableCommunicationDevices.firstOrNull { it.type == wantedType }
+            }.getOrNull()
+            if (device != null &&
+                runCatching { am.setCommunicationDevice(device) }.getOrDefault(false)
+            ) {
+                return
+            }
+        }
         runCatching {
             @Suppress("DEPRECATION")
-            audioManager?.isSpeakerphoneOn = speakerOn
+            am.isSpeakerphoneOn = speakerOn
         }
-        publishDiagnostic()
+    }
+
+    /** Hebrew name of the device Android actually routes call audio to. */
+    private fun actualOutputDeviceName(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        val device = runCatching { audioManager?.communicationDevice }.getOrNull()
+            ?: return null
+        return when (device.type) {
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "אפרכסת"
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "רמקול"
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET -> "בלוטות'"
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_USB_HEADSET -> "אוזניות"
+            else -> "אחר"
+        }
     }
 
     override fun stop() {
@@ -285,8 +337,10 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
             previousSpeakerOn = am.isSpeakerphoneOn
             am.mode = AudioManager.MODE_IN_COMMUNICATION
             am.isMicrophoneMute = false
-            @Suppress("DEPRECATION")
-            am.isSpeakerphoneOn = false
+            // Explicitly claim the earpiece: without this, a Bluetooth
+            // or wired device selected by a previous call/app can stay
+            // the communication device and swallow the call audio.
+            applyOutputDevice(am, speakerOn = false)
             speakerOn = false
             micMuted = false
             val focusRequest = AudioFocusRequest.Builder(
@@ -316,6 +370,9 @@ class TgCallsVoipEngine(private val appContext: Context) : ZixVoipEngine {
                 audioFocusRequest = null
                 audioFocusGranted = false
                 am.isMicrophoneMute = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching { am.clearCommunicationDevice() }
+                }
                 @Suppress("DEPRECATION")
                 am.isSpeakerphoneOn = previousSpeakerOn
                 am.mode = previousAudioMode

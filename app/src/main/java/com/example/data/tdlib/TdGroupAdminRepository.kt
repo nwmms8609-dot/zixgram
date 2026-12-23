@@ -40,6 +40,36 @@ class TdGroupAdminRepository(private val tdRepo: TdLibRepository) {
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    init {
+        // Avatar files often finish downloading AFTER loadChatInfo already
+        // published avatarPath=null (only already-cached photos showed).
+        // Refresh the open profile/members when a download completes.
+        tdRepo.scope.launch {
+            tdRepo.fileUpdateFlow.collect { file ->
+                if (file.local?.isDownloadingCompleted != true) return@collect
+                _chatInfo.value?.let { info ->
+                    if (info.avatarPath == null) {
+                        val chat = tdRepo.chatsMap[info.chatId]
+                        val user = if (info.privateUserId != 0L) tdRepo.usersMap[info.privateUserId] else null
+                        val path = tdRepo.resolveFilePath(chat?.photo?.big)
+                            ?: tdRepo.resolveFilePath(chat?.photo?.small)
+                            ?: user?.let { tdRepo.resolveFilePath(it.profilePhoto?.big) ?: tdRepo.resolveFilePath(it.profilePhoto?.small) }
+                        if (path != null) _chatInfo.value = info.copy(avatarPath = path)
+                    }
+                }
+                if (_members.value.any { it.avatarPath == null }) {
+                    _members.value = _members.value.map { m ->
+                        if (m.avatarPath != null) m else {
+                            val u = tdRepo.usersMap[m.userId]
+                            val path = u?.let { tdRepo.resolveFilePath(it.profilePhoto?.small) }
+                            if (path != null) m.copy(avatarPath = path) else m
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private var currentMemberFilter: MemberFilterTab = MemberFilterTab.ALL
     private var currentMemberQuery: String = ""
 
@@ -65,8 +95,7 @@ class TdGroupAdminRepository(private val tdRepo: TdLibRepository) {
                 return@sendTd
             }
             tdRepo.chatsMap[chat.id] = chat
-            chat.photo?.small?.let { tdRepo.requestFileDownloadIfSmall(it) }
-            chat.photo?.big?.let { tdRepo.requestFileDownloadIfSmall(it) }
+            tdRepo.requestChatAvatarDownload(chat)
 
             when (val type = chat.type) {
                 is TdApi.ChatTypePrivate -> loadPrivateChatInfo(chat, type.userId)
@@ -83,7 +112,7 @@ class TdGroupAdminRepository(private val tdRepo: TdLibRepository) {
             val user = userObj as? TdApi.User ?: tdRepo.usersMap[userId]
             if (user != null) {
                 tdRepo.usersMap[user.id] = user
-                user.profilePhoto?.big?.let { tdRepo.requestFileDownloadIfSmall(it) }
+                tdRepo.requestUserAvatarDownload(user)
             }
             tdRepo.sendTd(TdApi.GetUserFullInfo(userId)) { fullObj ->
                 val full = fullObj as? TdApi.UserFullInfo
@@ -341,7 +370,7 @@ class TdGroupAdminRepository(private val tdRepo: TdLibRepository) {
             userId = userId,
             name = fullName,
             username = username,
-            avatarPath = user?.let { tdRepo.resolveFilePath(it.profilePhoto?.small) },
+            avatarPath = user?.also { tdRepo.requestUserAvatarDownload(it) }?.let { tdRepo.resolveFilePath(it.profilePhoto?.small) },
             initials = TdMessageFormatter.initialsOf(fullName),
             colorIndex = TdMessageFormatter.colorIndexFor(userId, ZixAvatarPalette.size),
             role = role,
