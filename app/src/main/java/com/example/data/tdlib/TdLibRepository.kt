@@ -3561,7 +3561,7 @@ class TdLibRepository private constructor(
     }
 
     fun cancelScheduledMessage(chatId: Long, messageId: Long, onDone: () -> Unit) {
-        client.send(TdApi.DeleteChatScheduledMessages(chatId, longArrayOf(messageId))) { onDone() }
+        client.send(TdApi.DeleteMessages(chatId, longArrayOf(messageId), true)) { onDone() }
     }
 
     fun openPrivateChatWithUser(userId: Long, onReady: (Long) -> Unit) {
